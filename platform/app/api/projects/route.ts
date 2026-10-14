@@ -10,12 +10,18 @@ export async function POST(request: Request) {
   const { data: userData } = await supabase.auth.getUser();
   if (!userData.user) return NextResponse.json({ error: 'Not signed in' }, { status: 401 });
 
-  const { name } = await request.json().catch(() => ({ name: undefined }));
+  const { name, mode } = await request.json().catch(() => ({ name: undefined, mode: undefined }));
 
   const slug = randomSlug();
   const { data, error } = await supabase
     .from('platform_projects')
-    .insert({ user_id: userData.user.id, slug, status: 'chatting', app_name: name || null })
+    .insert({
+      user_id: userData.user.id,
+      slug,
+      status: 'chatting',
+      app_name: name || null,
+      mode: mode === 'freeform' ? 'freeform' : 'template',
+    })
     .select()
     .single();
 

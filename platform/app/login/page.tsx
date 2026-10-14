@@ -46,35 +46,72 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gray-50">
-      <form onSubmit={handleSubmit} className="w-full max-w-sm space-y-4 rounded-lg border bg-white p-8 shadow-sm">
-        <h1 className="text-xl font-semibold">App Builder</h1>
-        <p className="text-sm text-gray-500">{mode === 'signIn' ? '로그인' : '회원가입'}</p>
+    <div
+      className="relative flex min-h-screen items-center justify-center overflow-hidden px-4"
+      style={{ background: 'var(--background)' }}
+    >
+      <div
+        className="pointer-events-none absolute -top-40 left-1/2 h-96 w-[48rem] -translate-x-1/2 rounded-full opacity-30 blur-3xl"
+        style={{ background: 'linear-gradient(135deg, var(--primary), transparent 70%)' }}
+      />
 
-        <input
-          type="email"
-          placeholder="이메일"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          required
-          className="w-full rounded border px-3 py-2 text-sm"
-        />
-        <input
-          type="password"
-          placeholder="비밀번호"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          required
-          className="w-full rounded border px-3 py-2 text-sm"
-        />
+      <form
+        onSubmit={handleSubmit}
+        className="relative w-full max-w-sm space-y-5 rounded-2xl border p-8 shadow-xl backdrop-blur-sm"
+        style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+      >
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-2">
+            <div
+              className="flex h-9 w-9 items-center justify-center rounded-xl text-base font-bold text-white"
+              style={{ background: 'linear-gradient(135deg, var(--primary), var(--primary-hover))' }}
+            >
+              ✦
+            </div>
+            <h1 className="text-lg font-semibold">App Builder</h1>
+          </div>
+          <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+            {mode === 'signIn' ? '다시 만나서 반가워요 — 계속 만들어볼까요?' : '대화만으로 앱을 만들어보세요'}
+          </p>
+        </div>
 
-        {error && <p className="text-sm text-red-600">{error}</p>}
-        {notice && <p className="text-sm text-green-700">{notice}</p>}
+        <div className="space-y-3">
+          <input
+            type="email"
+            placeholder="이메일"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+            className="w-full rounded-lg border px-3.5 py-2.5 text-sm outline-none transition focus:ring-2"
+            style={{ borderColor: 'var(--border)', background: 'var(--surface-muted)' }}
+          />
+          <input
+            type="password"
+            placeholder="비밀번호"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+            className="w-full rounded-lg border px-3.5 py-2.5 text-sm outline-none transition focus:ring-2"
+            style={{ borderColor: 'var(--border)', background: 'var(--surface-muted)' }}
+          />
+        </div>
+
+        {error && (
+          <p className="rounded-lg px-3 py-2 text-sm" style={{ background: 'var(--accent-red-bg)', color: 'var(--accent-red)' }}>
+            {error}
+          </p>
+        )}
+        {notice && (
+          <p className="rounded-lg px-3 py-2 text-sm" style={{ background: 'var(--accent-green-bg)', color: 'var(--accent-green)' }}>
+            {notice}
+          </p>
+        )}
 
         <button
           type="submit"
           disabled={submitting}
-          className="w-full rounded bg-blue-600 py-2 text-sm font-medium text-white disabled:opacity-50"
+          className="w-full rounded-lg py-2.5 text-sm font-medium transition disabled:opacity-50"
+          style={{ background: 'var(--primary)', color: 'var(--primary-foreground)' }}
         >
           {submitting ? '처리 중...' : mode === 'signIn' ? '로그인' : '가입하기'}
         </button>
@@ -86,7 +123,8 @@ export default function LoginPage() {
             setError(null);
             setNotice(null);
           }}
-          className="w-full text-center text-sm text-gray-500 underline"
+          className="w-full text-center text-sm transition hover:opacity-80"
+          style={{ color: 'var(--text-muted)' }}
         >
           {mode === 'signIn' ? '계정이 없으신가요? 가입하기' : '이미 계정이 있으신가요? 로그인'}
         </button>

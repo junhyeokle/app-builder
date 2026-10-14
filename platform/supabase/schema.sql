@@ -10,6 +10,9 @@ create table if not exists public.platform_projects (
   spec jsonb,
   status text not null default 'chatting', -- chatting | generating | ready | failed
   apk_url text,
+  -- 'template' (the reliable V0.1/V0.2 pipeline) or 'freeform' (experimental,
+  -- see generator/freeform.js and ROADMAP.md) - set once at creation.
+  mode text not null default 'template',
   -- Chat transcript as [{role: 'user'|'ai', text: string}, ...]. V0.1
   -- conversations are short and bounded (analyze.js asks at most 3
   -- clarifying questions, then finalizes) - if V0.2 adds a long-running

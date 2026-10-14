@@ -11,10 +11,18 @@ export default async function ProjectsPage() {
     .order('created_at', { ascending: false });
 
   return (
-    <div className="mx-auto max-w-2xl p-8">
-      <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-xl font-semibold">내 프로젝트</h1>
-        <div className="flex items-center gap-4">
+    <div className="mx-auto w-full max-w-3xl px-6 py-10">
+      <div className="mb-8 flex items-center justify-between">
+        <div className="flex items-center gap-2.5">
+          <div
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-sm font-bold text-white"
+            style={{ background: 'linear-gradient(135deg, var(--primary), var(--primary-hover))' }}
+          >
+            ✦
+          </div>
+          <h1 className="text-lg font-semibold">내 프로젝트</h1>
+        </div>
+        <div className="flex items-center gap-3">
           <NewProjectButton />
           <LogoutButton />
         </div>

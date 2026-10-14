@@ -14,7 +14,7 @@ export function LogoutButton() {
   }
 
   return (
-    <button onClick={handleClick} className="text-sm text-gray-500 underline">
+    <button onClick={handleClick} className="text-sm transition hover:opacity-80" style={{ color: 'var(--text-muted)' }}>
       로그아웃
     </button>
   );

@@ -48,6 +48,65 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
     });
   }
 
+  // Freeform (experimental, generator/freeform-analyze.js -> freeform.js) is
+  // a completely separate path from the template pipeline - no modification
+  // support yet (modify.js assumes the template's types/services/screen
+  // file layout, which freeform output doesn't follow). See ROADMAP.md.
+  // Unlike the old single-shot version, freeform now has its own discovery
+  // conversation (freeform-analyze.js) before any code gets generated - it
+  // only calls freeform.js once the conversation resolves what the app
+  // actually needs (including whether it needs auth at all).
+  if (project.mode === 'freeform') {
+    if (MODIFIABLE_STATUSES.includes(project.status)) {
+      return NextResponse.json({
+        type: 'unsupported',
+        message: '프리폼으로 만든 앱은 아직 수정 기능을 지원하지 않습니다 (실험적 기능이라 생성까지만 지원돼요).',
+      });
+    }
+
+    const messages: ChatMsg[] = [...existingMessages, { role: 'user', text: message }];
+    try {
+      const result = runGeneratorScript('freeform-analyze.js', slug, message);
+
+      if (result.type === 'question') {
+        messages.push({ role: 'ai', text: result.question as string });
+        await supabase.from('platform_projects').update({ status: 'chatting', messages }).eq('slug', slug);
+        return NextResponse.json({ type: 'question', question: result.question });
+      }
+
+      // type === 'freeform_discovery_complete'
+      const generateOk = result.generateOk as boolean;
+      if (!generateOk) {
+        messages.push({ role: 'ai', text: '생성에 실패했습니다 (실험적 기능이라 아직 실패할 수 있어요). 다른 설명으로 다시 시도해보세요.' });
+        await supabase.from('platform_projects').update({ status: 'failed', messages }).eq('slug', slug);
+        return NextResponse.json({
+          type: 'spec',
+          generateOk: false,
+          note: '생성에 실패했습니다.',
+          appName: project.app_name,
+          error: (result.error as string) || '',
+        });
+      }
+
+      const note = (result.note as string) || '앱이 생성됐습니다.';
+      messages.push({ role: 'ai', text: note });
+      const appName = project.app_name || (result.appName as string);
+      await supabase.from('platform_projects').update({ app_name: appName, status: 'ready', messages }).eq('slug', slug);
+      return NextResponse.json({ type: 'spec', appName, note, generateOk: true });
+    } catch (err) {
+      const e = err as { stdout?: string; message: string };
+      messages.push({ role: 'ai', text: '생성에 실패했습니다 (실험적 기능이라 아직 실패할 수 있어요). 다른 설명으로 다시 시도해보세요.' });
+      await supabase.from('platform_projects').update({ status: 'failed', messages }).eq('slug', slug);
+      return NextResponse.json({
+        type: 'spec',
+        generateOk: false,
+        note: '생성에 실패했습니다.',
+        appName: project.app_name,
+        error: (e.stdout || e.message || '').toString().slice(-2000),
+      });
+    }
+  }
+
   try {
     if (MODIFIABLE_STATUSES.includes(project.status)) {
       const result = runGeneratorScript('modify.js', slug, message);

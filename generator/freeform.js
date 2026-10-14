@@ -1,0 +1,263 @@
+// EXPERIMENTAL freeform generation path - lives entirely separately from
+// generate.js/analyze.js/modify.js (the reliable, template-based V0.1/V0.2
+// pipeline, which this does NOT touch or depend on). See ROADMAP.md.
+//
+// Instead of copying a fixed scaffold and filling 3 slot files, this gives
+// the model a bare Expo+TS project skeleton (deps/config only - no src/ at
+// all) and asks it to design and write the ENTIRE app: navigation, auth,
+// screens, data layer, SQL schema. The only things NOT left to the model's
+// creativity are the two safety-critical conventions every app sharing this
+// one Supabase project must follow regardless of shape: table name
+// prefixing (avoid collisions) and per-project auth storage key (avoid
+// session leakage across apps) - both documented bugs we already hit and
+// fixed in the template path, so they're taught up front here instead.
+// Whether the app needs authentication AT ALL is NOT hard-coded here - it's
+// decided by the discovery conversation (freeform-analyze.js) and passed in
+// as part of the description. Earlier versions forced auth unconditionally,
+// which the user correctly called out as "still following the template in
+// spirit" even with the file-structure template removed.
+//
+// Normal entry point is freeform-analyze.js (the discovery conversation),
+// which calls this script once discovery is done with a synthesized,
+// technically-detailed description. Calling this directly still works for
+// quick manual testing but skips the discovery conversation entirely.
+//
+// Usage: node freeform.js <projectId> "<app description>" [--json]
+
+require('dotenv').config();
+const fs = require('fs');
+const path = require('path');
+const { execSync } = require('child_process');
+const { GoogleGenerativeAI } = require('@google/generative-ai');
+const { Client } = require('pg');
+
+const ROOT = path.resolve(__dirname, '..');
+const SCAFFOLD_DIR = path.join(ROOT, 'app-template');
+const OUT_BASE = process.env.GENERATED_PROJECTS_DIR || path.join(ROOT, '..', 'app-builder-generated-projects');
+
+// Only bare project infrastructure - no app code (src/) at all. This is
+// genuinely inert tooling/config, not part of what we're letting the model
+// design freely.
+const SKIP_DIRS = new Set(['node_modules', '.expo', 'dist', '.git', 'src', 'supabase']);
+
+function copyBareSkeleton(destDir) {
+  fs.mkdirSync(destDir, { recursive: true });
+
+  function walk(relDir) {
+    const srcDir = path.join(SCAFFOLD_DIR, relDir);
+    for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
+      const relPath = path.join(relDir, entry.name);
+      if (entry.isDirectory()) {
+        if (SKIP_DIRS.has(entry.name)) continue;
+        walk(relPath);
+        continue;
+      }
+      if (entry.name === '.env') continue;
+      const destPath = path.join(destDir, relPath);
+      fs.mkdirSync(path.dirname(destPath), { recursive: true });
+      fs.copyFileSync(path.join(SCAFFOLD_DIR, relPath), destPath);
+    }
+  }
+  walk('.');
+
+  fs.cpSync(path.join(SCAFFOLD_DIR, 'node_modules'), path.join(destDir, 'node_modules'), { recursive: true });
+}
+
+function buildPrompt(projectId, description, tablePrefix) {
+  return `You are building a complete, working mobile app from scratch - a React Native (Expo, Expo Router, TypeScript) app with a Supabase backend. You have full creative freedom over the app's structure: how many screens, what navigation pattern, what data model(s), what UI - whatever best fits the user's idea. This is NOT a single-list-screen template; design whatever shape genuinely fits.
+
+User's app request: "${description}"
+
+Hard requirements (non-negotiable infrastructure conventions - everything else, INCLUDING whether this app needs accounts/login at all, is your creative call driven by the description above):
+
+1. Multiple generated apps share ONE Supabase project. Every table you create MUST be named "${tablePrefix}__<your_table_name>" (always starting with this exact prefix) to avoid colliding with other apps' tables. If (and only if) the app above needs per-user data ownership, every such table needs a "user_id uuid not null references auth.users(id) on delete cascade" column and row-level security policies scoped to "auth.uid() = user_id" for select/insert/update/delete (see example below). If the app has no accounts and no per-user data, tables can skip user_id/RLS entirely - still use the table prefix regardless.
+
+2. If the app uses Supabase Auth at all, the client (wherever you create it, e.g. src/lib/supabase.ts) MUST use this exact pattern so each app's login session doesn't leak into other apps sharing this origin:
+
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { createClient } from '@supabase/supabase-js';
+import 'react-native-url-polyfill/auto';
+
+export const supabase = createClient(
+  process.env.EXPO_PUBLIC_SUPABASE_URL!,
+  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY!,
+  { auth: { storage: AsyncStorage, storageKey: 'sb-${projectId}-auth-token', autoRefreshToken: true, persistSession: true, detectSessionInUrl: false } }
+);
+
+3. Only add real signup/login (Supabase Auth) if the description above actually calls for user accounts, personalized/private data, or multi-user ownership of content. If it doesn't need any of that (e.g. a single-player game, a public read-only tool, a personal utility with no sharing), do NOT add any signup/login screens or flows at all - keep it simple and skip auth entirely. Follow whatever the description above explicitly resolved about this; don't second-guess it.
+
+4. This project's TypeScript config resolves timer types ambiguously in this React Native/Expo environment - NEVER type a setInterval/setTimeout ref as "NodeJS.Timeout" (it will fail to compile here). Always use "ReturnType<typeof setInterval>" / "ReturnType<typeof setTimeout>" instead.
+
+5. Only use packages that are already installed in this project (expo, expo-router, react-native, @supabase/supabase-js, @react-native-async-storage/async-storage, react-native-url-polyfill, @expo/vector-icons, @react-navigation/native, react-native-gesture-handler, react-native-reanimated, react-native-safe-area-context, react-native-screens). Do not import anything else - if you need an icon, use @expo/vector-icons; do not invent dependencies that aren't in this list.
+
+6. Use Expo Router (file-based routing under src/app/). Root layout at src/app/_layout.tsx.
+
+7. The preview this app runs in is Expo Web (react-native-web) - NEVER use React Native's Alert.alert() for errors or confirmations, it silently does nothing on web and makes the app look frozen/broken. Always show errors/messages as inline UI (a Text element with an error style), never Alert.alert.
+
+7b. When conditionally applying a style with "condition && {...}" inside a style array (e.g. style={[styles.cell, isSelected && {backgroundColor: '...'}]}), make sure "condition" is an actual boolean, never a number that could be 0 (e.g. use "count > 0 && {...}" or "!!count && {...}", never "count && {...}") - a falsy number like 0 leaks into the style array and fails TypeScript's style type.
+
+8. Example of the required table/RLS pattern IF the app has per-user owned data (adapt the actual columns to your own table, but follow this exact structure for ownership + policies; skip user_id/RLS entirely for tables that aren't per-user, e.g. shared public data):
+create table if not exists public.${tablePrefix}__example (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+alter table public.${tablePrefix}__example enable row level security;
+create policy "owner select" on public.${tablePrefix}__example for select using (auth.uid() = user_id);
+create policy "owner insert" on public.${tablePrefix}__example for insert with check (auth.uid() = user_id);
+create policy "owner update" on public.${tablePrefix}__example for update using (auth.uid() = user_id);
+create policy "owner delete" on public.${tablePrefix}__example for delete using (auth.uid() = user_id);
+
+Respond with ONLY a single JSON object (no markdown fences, no commentary), in this exact shape:
+{
+  "appName": "<human readable app name>",
+  "note": "<a sentence or two, in the same language as the request, explaining what you built and any notable design decisions>",
+  "files": {
+    "<relative file path, e.g. src/app/_layout.tsx>": "<full file content as a string>"
+  },
+  "schemaSql": "<the full SQL script creating every table/policy this app needs>"
+}
+
+Write every file the app actually needs (screens, components, lib/services, types) under "files". Do not include package.json, tsconfig.json, app.json, or anything outside src/ - those already exist.`;
+}
+
+async function callGeminiWithRetry(model, prompt) {
+  const maxAttempts = 4;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const result = await model.generateContent(prompt);
+      return result.response.text();
+    } catch (err) {
+      const retryable = err?.status === 503 || err?.status === 429;
+      if (!retryable || attempt === maxAttempts) throw err;
+      const waitMs = attempt * 6000;
+      console.log(`  (busy, retrying in ${waitMs / 1000}s...)`);
+      await new Promise((r) => setTimeout(r, waitMs));
+    }
+  }
+}
+
+function parseJsonResponse(text) {
+  const cleaned = text.trim().replace(/^```json\s*/i, '').replace(/^```\s*/, '').replace(/```\s*$/, '');
+  return JSON.parse(cleaned);
+}
+
+async function applySchema(sql) {
+  const client = new Client({ connectionString: process.env.DATABASE_URL });
+  await client.connect();
+  try {
+    await client.query(sql);
+  } finally {
+    await client.end();
+  }
+}
+
+async function main() {
+  const asJson = process.argv.at(-1) === '--json';
+  const args = asJson ? process.argv.slice(2, -1) : process.argv.slice(2);
+  const [projectId, description] = args;
+
+  if (!projectId || !description) {
+    console.error('Usage: node freeform.js <projectId> "<app description>" [--json]');
+    process.exit(1);
+  }
+
+  const tablePrefix = projectId.replace(/-/g, '_');
+  const destDir = path.join(OUT_BASE, projectId);
+
+  console.log(`[1/5] Calling Gemini Pro for full freeform generation: "${description}"...`);
+  const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+  const model = genAI.getGenerativeModel({
+    model: 'gemini-3.1-pro-preview',
+    generationConfig: { maxOutputTokens: 32768 },
+  });
+  const prompt = buildPrompt(projectId, description, tablePrefix);
+  const text = await callGeminiWithRetry(model, prompt);
+
+  let result;
+  try {
+    result = parseJsonResponse(text);
+  } catch (err) {
+    console.error('Failed to parse model response as JSON:', err.message);
+    console.error('--- raw response (last 3000 chars) ---');
+    console.error(text.slice(-3000));
+    process.exit(1);
+  }
+
+  console.log(`[2/5] Assembling project at ${path.relative(ROOT, destDir)}...`);
+  fs.rmSync(destDir, { recursive: true, force: true });
+  copyBareSkeleton(destDir);
+
+  for (const [relPath, content] of Object.entries(result.files)) {
+    const destPath = path.join(destDir, relPath);
+    fs.mkdirSync(path.dirname(destPath), { recursive: true });
+    fs.writeFileSync(destPath, content);
+    console.log(`  wrote ${relPath} (${content.length} bytes)`);
+  }
+
+  fs.mkdirSync(path.join(destDir, 'supabase'), { recursive: true });
+  fs.writeFileSync(path.join(destDir, 'supabase', 'schema.sql'), result.schemaSql);
+
+  // Supabase URL/anon key live in app-template/.env (generator/.env only has
+  // server-side secrets like GEMINI_API_KEY/DATABASE_URL), same as
+  // generate.js's copyScaffold reads it directly from there rather than
+  // from generator's own process.env.
+  const scaffoldEnv = fs.readFileSync(path.join(SCAFFOLD_DIR, '.env'), 'utf8');
+  const supabaseUrl = scaffoldEnv.match(/^EXPO_PUBLIC_SUPABASE_URL=(.*)$/m)?.[1];
+  const supabaseAnonKey = scaffoldEnv.match(/^EXPO_PUBLIC_SUPABASE_ANON_KEY=(.*)$/m)?.[1];
+  fs.writeFileSync(
+    path.join(destDir, '.env'),
+    `EXPO_PUBLIC_SUPABASE_URL=${supabaseUrl}\n` +
+      `EXPO_PUBLIC_SUPABASE_ANON_KEY=${supabaseAnonKey}\n` +
+      `EXPO_PUBLIC_PROJECT_SLUG=${projectId}\n`
+  );
+
+  console.log(`[3/5] Applying schema to Supabase (prefix: ${tablePrefix}__)...`);
+  try {
+    await applySchema(result.schemaSql);
+    console.log('  schema applied.');
+  } catch (err) {
+    console.error('SCHEMA APPLY FAILED:', err.message);
+    console.log(
+      '  (Freeform is experimental - this is exactly the kind of failure the build-validation safety net exists to catch and report honestly, not hide.)'
+    );
+    process.exit(1);
+  }
+
+  console.log('[4/5] Running build validation (tsc --noEmit)...');
+  try {
+    execSync('npx tsc --noEmit', { cwd: destDir, stdio: 'inherit' });
+  } catch {
+    console.error('BUILD VALIDATION FAILED: TypeScript errors above.');
+    process.exit(1);
+  }
+
+  console.log('[5/5] Running build validation (expo export -p web)...');
+  try {
+    const appJsonPath = path.join(destDir, 'app.json');
+    const appJson = JSON.parse(fs.readFileSync(appJsonPath, 'utf8'));
+    appJson.expo.experiments = { ...appJson.expo.experiments, baseUrl: `/preview/${projectId}` };
+    fs.writeFileSync(appJsonPath, JSON.stringify(appJson, null, 2));
+    execSync('npx expo export -p web', { cwd: destDir, stdio: 'inherit' });
+  } catch {
+    console.error('BUILD VALIDATION FAILED: web export errors above.');
+    process.exit(1);
+  }
+
+  execSync('git init -q', { cwd: destDir });
+  execSync('git add -A', { cwd: destDir });
+  execSync('git -c user.email=bot@appbuilder.local -c user.name="App Builder Bot" commit -q -m "Freeform initial generation"', {
+    cwd: destDir,
+  });
+
+  console.log(`\nSUCCESS (freeform). "${result.appName}" generated at: ${destDir}`);
+  console.log(`Note: ${result.note}`);
+  if (asJson) {
+    console.log('RESULT_JSON:' + JSON.stringify({ type: 'freeform_success', appName: result.appName, note: result.note }));
+  }
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

@@ -2,8 +2,9 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
+import { statusInfo, TONE_STYLE } from '@/lib/status-labels';
 
-type Project = { id: string; slug: string; app_name: string | null; status: string };
+type Project = { id: string; slug: string; app_name: string | null; status: string; mode: string };
 
 export function ProjectList({ initialProjects }: { initialProjects: Project[] }) {
   const [projects, setProjects] = useState(initialProjects);
@@ -18,25 +19,56 @@ export function ProjectList({ initialProjects }: { initialProjects: Project[] })
   }
 
   if (projects.length === 0) {
-    return <p className="text-sm text-gray-500">아직 프로젝트가 없습니다. &quot;새 프로젝트&quot;로 시작해보세요.</p>;
+    return (
+      <div
+        className="flex flex-col items-center gap-2 rounded-2xl border px-6 py-16 text-center"
+        style={{ borderColor: 'var(--border)', borderStyle: 'dashed' }}
+      >
+        <div className="text-2xl">✦</div>
+        <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+          아직 프로젝트가 없습니다. &quot;새 프로젝트&quot;로 첫 앱을 만들어보세요.
+        </p>
+      </div>
+    );
   }
 
   return (
-    <ul className="space-y-2">
-      {projects.map((p) => (
-        <li key={p.id} className="relative">
-          <Link href={`/projects/${p.slug}`} className="block rounded border p-4 pr-16 hover:bg-gray-50">
-            <div className="font-medium">{p.app_name || p.slug}</div>
-            <div className="text-sm text-gray-500">{p.status}</div>
-          </Link>
-          <button
-            onClick={(e) => handleDelete(e, p.slug)}
-            className="absolute top-4 right-4 text-sm text-red-500 underline"
-          >
-            삭제
-          </button>
-        </li>
-      ))}
+    <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      {projects.map((p) => {
+        const info = statusInfo(p.status);
+        const tone = TONE_STYLE[info.tone];
+        return (
+          <li key={p.id} className="group relative">
+            <Link
+              href={`/projects/${p.slug}`}
+              className="block rounded-2xl border p-5 pr-16 shadow-sm transition hover:shadow-md"
+              style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+            >
+              <div className="mb-2 flex items-center gap-1.5 truncate font-medium">
+                {p.app_name || p.slug}
+                {p.mode === 'freeform' && (
+                  <span className="shrink-0 text-[10px] font-normal" style={{ color: 'var(--primary)' }}>
+                    ✦ 프리폼
+                  </span>
+                )}
+              </div>
+              <span
+                className="inline-block rounded-full px-2.5 py-1 text-xs font-medium"
+                style={{ background: tone.bg, color: tone.color }}
+              >
+                {info.label}
+              </span>
+            </Link>
+            <button
+              onClick={(e) => handleDelete(e, p.slug)}
+              className="absolute top-4 right-4 text-xs opacity-0 transition group-hover:opacity-100"
+              style={{ color: 'var(--accent-red)' }}
+            >
+              삭제
+            </button>
+          </li>
+        );
+      })}
     </ul>
   );
 }
