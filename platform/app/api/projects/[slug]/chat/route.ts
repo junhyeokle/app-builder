@@ -1,21 +1,33 @@
 import { NextResponse } from 'next/server';
-import { execSync } from 'child_process';
+import { exec as execCb } from 'child_process';
+import { promisify } from 'util';
 import path from 'path';
 import { createClient } from '@/lib/supabase/server';
 
+const exec = promisify(execCb);
 const GENERATOR_DIR = path.join(process.cwd(), '..', 'generator');
 
 type ChatMsg = { role: 'user' | 'ai'; text: string };
 
-function runGeneratorScript(script: string, slug: string, message: string): Record<string, unknown> {
+// Async (not execSync) on purpose: execSync blocks Node's entire event loop
+// for the whole subprocess duration, which also blocks every OTHER request
+// this server would otherwise handle concurrently - including the
+// progress-polling GET /api/projects/[slug]/progress requests the frontend
+// relies on to show "코드를 작성하고 있어요..." etc. while this is running.
+// With execSync, those polls just queued up behind this call and only ran
+// once it finished, making the progress indicator (and the landing->split
+// transition that depends on it) effectively useless in real browser usage,
+// even though it worked fine in CLI-only testing (which never has a
+// concurrent request to block).
+async function runGeneratorScript(script: string, slug: string, message: string): Promise<Record<string, unknown>> {
   const escaped = message.replace(/"/g, '\\"');
-  const output = execSync(`node ${script} ${slug} "${escaped}" --json`, {
+  const { stdout } = await exec(`node ${script} ${slug} "${escaped}" --json`, {
     cwd: GENERATOR_DIR,
     encoding: 'utf8',
     maxBuffer: 1024 * 1024 * 50,
   });
-  const resultLine = output.split('\n').find((line) => line.startsWith('RESULT_JSON:'));
-  if (!resultLine) throw new Error('No RESULT_JSON from ' + script + ':\n' + output);
+  const resultLine = stdout.split('\n').find((line) => line.startsWith('RESULT_JSON:'));
+  if (!resultLine) throw new Error('No RESULT_JSON from ' + script + ':\n' + stdout);
   return JSON.parse(resultLine.slice('RESULT_JSON:'.length));
 }
 
@@ -60,13 +72,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
     if (MODIFIABLE_STATUSES.includes(project.status)) {
       return NextResponse.json({
         type: 'unsupported',
-        message: '프리폼으로 만든 앱은 아직 수정 기능을 지원하지 않습니다 (실험적 기능이라 생성까지만 지원돼요).',
+        message: '프리폼으로 만든 앱은 아직 수정 기능을 지원하지 않습니다. 생성까지만 지원돼요.',
       });
     }
 
     const messages: ChatMsg[] = [...existingMessages, { role: 'user', text: message }];
     try {
-      const result = runGeneratorScript('freeform-analyze.js', slug, message);
+      const result = await runGeneratorScript('freeform-analyze.js', slug, message);
 
       if (result.type === 'question') {
         messages.push({ role: 'ai', text: result.question as string });
@@ -77,8 +89,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
       // type === 'freeform_discovery_complete'
       const generateOk = result.generateOk as boolean;
       if (!generateOk) {
-        messages.push({ role: 'ai', text: '생성에 실패했습니다 (실험적 기능이라 아직 실패할 수 있어요). 다른 설명으로 다시 시도해보세요.' });
-        await supabase.from('platform_projects').update({ status: 'failed', messages, progress_stage: null }).eq('slug', slug);
+        messages.push({ role: 'ai', text: '생성에 실패했습니다. 다른 설명으로 다시 시도해보세요.' });
+        // last_error is a diagnosis-only side channel (never shown to the
+        // user directly) - freeform's creative generation step can fail
+        // non-deterministically (e.g. a large/complex app's JSON response
+        // gets truncated or malformed), and without this, reproducing a
+        // failure means digging through the DB by hand every time.
+        await supabase
+          .from('platform_projects')
+          .update({ status: 'failed', messages, progress_stage: null, last_error: (result.error as string) || null })
+          .eq('slug', slug);
         return NextResponse.json({
           type: 'spec',
           generateOk: false,
@@ -91,25 +111,29 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
       const note = (result.note as string) || '앱이 생성됐습니다.';
       messages.push({ role: 'ai', text: note });
       const appName = project.app_name || (result.appName as string);
-      await supabase.from('platform_projects').update({ app_name: appName, status: 'ready', messages, progress_stage: null }).eq('slug', slug);
+      await supabase.from('platform_projects').update({ app_name: appName, status: 'ready', messages, progress_stage: null, last_error: null }).eq('slug', slug);
       return NextResponse.json({ type: 'spec', appName, note, generateOk: true });
     } catch (err) {
       const e = err as { stdout?: string; message: string };
-      messages.push({ role: 'ai', text: '생성에 실패했습니다 (실험적 기능이라 아직 실패할 수 있어요). 다른 설명으로 다시 시도해보세요.' });
-      await supabase.from('platform_projects').update({ status: 'failed', messages, progress_stage: null }).eq('slug', slug);
+      const errorText = (e.stdout || e.message || '').toString().slice(-2000);
+      messages.push({ role: 'ai', text: '생성에 실패했습니다. 다른 설명으로 다시 시도해보세요.' });
+      await supabase
+        .from('platform_projects')
+        .update({ status: 'failed', messages, progress_stage: null, last_error: errorText })
+        .eq('slug', slug);
       return NextResponse.json({
         type: 'spec',
         generateOk: false,
         note: '생성에 실패했습니다.',
         appName: project.app_name,
-        error: (e.stdout || e.message || '').toString().slice(-2000),
+        error: errorText,
       });
     }
   }
 
   try {
     if (MODIFIABLE_STATUSES.includes(project.status)) {
-      const result = runGeneratorScript('modify.js', slug, message);
+      const result = await runGeneratorScript('modify.js', slug, message);
       const messages: ChatMsg[] = [...existingMessages, { role: 'user', text: message }];
 
       if (result.type === 'declined') {
@@ -132,7 +156,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
     }
 
     // Not yet generated - normal requirement-analysis flow.
-    const result = runGeneratorScript('analyze.js', slug, message);
+    const result = await runGeneratorScript('analyze.js', slug, message);
 
     if (result.type === 'question') {
       const messages: ChatMsg[] = [...existingMessages, { role: 'user', text: message }, { role: 'ai', text: result.question as string }];
