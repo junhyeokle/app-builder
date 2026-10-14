@@ -37,9 +37,9 @@ export function NewProjectButton() {
         disabled={creating}
         className="rounded-lg border px-3 py-2 text-xs font-medium transition disabled:opacity-50"
         style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
-        title="템플릿 없이 AI가 전체 구조를 자유롭게 설계합니다. 실패할 수도 있어요."
+        title="템플릿 없이 AI가 전체 구조를 자유롭게 설계합니다."
       >
-        ✦ 프리폼 (실험적)
+        ✦ 프리폼
       </button>
     </div>
   );
