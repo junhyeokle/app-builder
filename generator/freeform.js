@@ -97,6 +97,8 @@ export const supabase = createClient(
 
 7b. When conditionally applying a style with "condition && {...}" inside a style array (e.g. style={[styles.cell, isSelected && {backgroundColor: '...'}]}), make sure "condition" is an actual boolean, never a number that could be 0 (e.g. use "count > 0 && {...}" or "!!count && {...}", never "count && {...}") - a falsy number like 0 leaks into the style array and fails TypeScript's style type.
 
+7d. "StyleSheet.absoluteFillObject" does not exist on this project's StyleSheet type - use "StyleSheet.absoluteFill" instead (it serves the same purpose: absolutely positioning an element to fill its parent).
+
 7c. When using "useRef<T>()" to hold a mutable object/class instance that starts empty, TypeScript here requires an explicit initial value if T doesn't include undefined - NEVER call "useRef<SomeClass>()" with zero arguments. Either type it as "useRef<SomeClass | null>(null)" or give it a real initial value.
 
 8. Example of the required table/RLS pattern IF the app has per-user owned data (adapt the actual columns to your own table, but follow this exact structure for ownership + policies; skip user_id/RLS entirely for tables that aren't per-user, e.g. shared public data):
