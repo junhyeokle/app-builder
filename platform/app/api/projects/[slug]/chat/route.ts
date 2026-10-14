@@ -70,7 +70,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
 
       if (result.type === 'question') {
         messages.push({ role: 'ai', text: result.question as string });
-        await supabase.from('platform_projects').update({ status: 'chatting', messages }).eq('slug', slug);
+        await supabase.from('platform_projects').update({ status: 'chatting', messages, progress_stage: null }).eq('slug', slug);
         return NextResponse.json({ type: 'question', question: result.question });
       }
 
@@ -78,7 +78,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
       const generateOk = result.generateOk as boolean;
       if (!generateOk) {
         messages.push({ role: 'ai', text: '생성에 실패했습니다 (실험적 기능이라 아직 실패할 수 있어요). 다른 설명으로 다시 시도해보세요.' });
-        await supabase.from('platform_projects').update({ status: 'failed', messages }).eq('slug', slug);
+        await supabase.from('platform_projects').update({ status: 'failed', messages, progress_stage: null }).eq('slug', slug);
         return NextResponse.json({
           type: 'spec',
           generateOk: false,
@@ -91,12 +91,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
       const note = (result.note as string) || '앱이 생성됐습니다.';
       messages.push({ role: 'ai', text: note });
       const appName = project.app_name || (result.appName as string);
-      await supabase.from('platform_projects').update({ app_name: appName, status: 'ready', messages }).eq('slug', slug);
+      await supabase.from('platform_projects').update({ app_name: appName, status: 'ready', messages, progress_stage: null }).eq('slug', slug);
       return NextResponse.json({ type: 'spec', appName, note, generateOk: true });
     } catch (err) {
       const e = err as { stdout?: string; message: string };
       messages.push({ role: 'ai', text: '생성에 실패했습니다 (실험적 기능이라 아직 실패할 수 있어요). 다른 설명으로 다시 시도해보세요.' });
-      await supabase.from('platform_projects').update({ status: 'failed', messages }).eq('slug', slug);
+      await supabase.from('platform_projects').update({ status: 'failed', messages, progress_stage: null }).eq('slug', slug);
       return NextResponse.json({
         type: 'spec',
         generateOk: false,
@@ -114,12 +114,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
 
       if (result.type === 'declined') {
         messages.push({ role: 'ai', text: result.reason as string });
-        await supabase.from('platform_projects').update({ messages }).eq('slug', slug);
+        await supabase.from('platform_projects').update({ messages, progress_stage: null }).eq('slug', slug);
         return NextResponse.json({ type: 'declined', message: result.reason });
       }
       if (result.type === 'rolled_back') {
         messages.push({ role: 'ai', text: result.message as string });
-        await supabase.from('platform_projects').update({ messages }).eq('slug', slug);
+        await supabase.from('platform_projects').update({ messages, progress_stage: null }).eq('slug', slug);
         return NextResponse.json({ type: 'rolled_back', message: result.message });
       }
       // type === 'applied'
@@ -127,7 +127,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
       // Bump the preview's cache-busting token so the iframe reloads the
       // freshly rebuilt static export instead of a stale cached version.
       const previewVersion = (project.preview_version ?? 0) + 1;
-      await supabase.from('platform_projects').update({ messages, preview_version: previewVersion }).eq('slug', slug);
+      await supabase.from('platform_projects').update({ messages, preview_version: previewVersion, progress_stage: null }).eq('slug', slug);
       return NextResponse.json({ type: 'modified', note: result.note, previewVersion });
     }
 
@@ -136,7 +136,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
 
     if (result.type === 'question') {
       const messages: ChatMsg[] = [...existingMessages, { role: 'user', text: message }, { role: 'ai', text: result.question as string }];
-      await supabase.from('platform_projects').update({ status: 'chatting', messages }).eq('slug', slug);
+      await supabase.from('platform_projects').update({ status: 'chatting', messages, progress_stage: null }).eq('slug', slug);
       return NextResponse.json({ type: 'question', question: result.question });
     }
 
@@ -150,7 +150,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
     const appName = project.app_name || spec.appName;
     await supabase
       .from('platform_projects')
-      .update({ app_name: appName, spec, status: generateOk ? 'ready' : 'failed', messages })
+      .update({ app_name: appName, spec, status: generateOk ? 'ready' : 'failed', messages, progress_stage: null })
       .eq('slug', slug);
 
     return NextResponse.json({ type: 'spec', spec, appName, note: result.note, generateOk });

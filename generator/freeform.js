@@ -30,6 +30,7 @@ const path = require('path');
 const { execSync } = require('child_process');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const { Client } = require('pg');
+const { setProgress } = require('./lib/progress');
 
 const ROOT = path.resolve(__dirname, '..');
 const SCAFFOLD_DIR = path.join(ROOT, 'app-template');
@@ -166,6 +167,7 @@ async function main() {
   const destDir = path.join(OUT_BASE, projectId);
 
   console.log(`[1/5] Calling Gemini Pro for full freeform generation: "${description}"...`);
+  await setProgress(projectId, "앱 구조를 설계하고 있어요...");
   const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
   const model = genAI.getGenerativeModel({
     model: 'gemini-3.1-pro-preview',
@@ -185,6 +187,7 @@ async function main() {
   }
 
   console.log(`[2/5] Assembling project at ${path.relative(ROOT, destDir)}...`);
+  await setProgress(projectId, "코드를 작성하고 있어요...");
   fs.rmSync(destDir, { recursive: true, force: true });
   copyBareSkeleton(destDir);
 
@@ -213,6 +216,7 @@ async function main() {
   );
 
   console.log(`[3/5] Applying schema to Supabase (prefix: ${tablePrefix}__)...`);
+  await setProgress(projectId, "데이터베이스를 준비하고 있어요...");
   try {
     await applySchema(result.schemaSql);
     console.log('  schema applied.');
@@ -225,6 +229,7 @@ async function main() {
   }
 
   console.log('[4/5] Running build validation (tsc --noEmit)...');
+  await setProgress(projectId, '빌드를 확인하고 있어요...');
   try {
     execSync('npx tsc --noEmit', { cwd: destDir, stdio: 'inherit' });
   } catch {

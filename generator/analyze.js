@@ -20,6 +20,7 @@ const fs = require('fs');
 const path = require('path');
 const { execSync } = require('child_process');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
+const { setProgress } = require('./lib/progress');
 
 const SPECS_DIR = path.join(__dirname, 'specs');
 const SESSIONS_DIR = path.join(__dirname, '.sessions');
@@ -126,6 +127,7 @@ async function main() {
   const model = genAI.getGenerativeModel({ model: 'gemini-3.1-flash-lite', systemInstruction: SYSTEM_PROMPT });
   const chat = model.startChat({ history: savedHistory });
 
+  await setProgress(projectId, '생각하고 있어요...');
   const replyText = await sendWithRetry(chat, userMessage);
   const parsed = parseModelReply(replyText);
   const updatedHistory = await chat.getHistory();

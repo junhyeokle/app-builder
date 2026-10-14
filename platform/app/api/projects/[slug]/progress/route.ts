@@ -1,0 +1,20 @@
+import { NextResponse } from 'next/server';
+import { createClient } from '@/lib/supabase/server';
+
+// Lightweight polling endpoint - the frontend hits this every second or so
+// while a chat POST is in flight (which can take anywhere from a few
+// seconds to a couple minutes for freeform) to show a human-readable stage
+// ("코드를 작성하고 있어요...") instead of one undifferentiated spinner.
+// The generator scripts (generator/lib/progress.js) write this value
+// directly to the DB as a side channel; it's cosmetic only and never
+// affects the actual generation result.
+export async function GET(request: Request, { params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+
+  const supabase = await createClient();
+  const { data: userData } = await supabase.auth.getUser();
+  if (!userData.user) return NextResponse.json({ error: 'Not signed in' }, { status: 401 });
+
+  const { data } = await supabase.from('platform_projects').select('progress_stage').eq('slug', slug).single();
+  return NextResponse.json({ progress_stage: data?.progress_stage ?? null });
+}

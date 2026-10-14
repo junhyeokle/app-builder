@@ -14,6 +14,7 @@ const path = require('path');
 const { execSync } = require('child_process');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const { Client } = require('pg');
+const { setProgress } = require('./lib/progress');
 
 const ROOT = path.resolve(__dirname, '..');
 const OUT_BASE = process.env.GENERATED_PROJECTS_DIR || path.join(ROOT, '..', 'app-builder-generated-projects');
@@ -156,6 +157,7 @@ async function main() {
   const currentScreen = fs.readFileSync(path.join(projectDir, paths.screen), 'utf8');
 
   console.log(`[1/4] Asking Gemini to classify and plan: "${request}"...`);
+  await setProgress(slug, "요청을 분석하고 있어요...");
   const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
   const model = genAI.getGenerativeModel({ model: 'gemini-3.1-flash-lite' });
   const prompt = buildPrompt(spec, currentTypes, currentServices, currentScreen, request, paths);
@@ -174,11 +176,13 @@ async function main() {
   }
 
   console.log(`[2/4] Applying ${result.requestType} and writing files...`);
+  await setProgress(slug, "코드를 수정하고 있어요...");
   for (const [relPath, content] of Object.entries(result.files || {})) {
     fs.writeFileSync(path.join(projectDir, relPath), content);
   }
 
   console.log('[3/4] Running build validation...');
+  await setProgress(slug, '빌드를 확인하고 있어요...');
   let buildOk = true;
   try {
     execSync('npx tsc --noEmit', { cwd: projectDir, stdio: 'pipe' });

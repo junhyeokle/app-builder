@@ -38,6 +38,7 @@ const fs = require('fs');
 const path = require('path');
 const { execSync } = require('child_process');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
+const { setProgress } = require('./lib/progress');
 
 const SESSIONS_DIR = path.join(__dirname, '.sessions');
 
@@ -196,6 +197,7 @@ async function main() {
   const model = genAI.getGenerativeModel({ model: 'gemini-3.1-pro-preview', systemInstruction: SYSTEM_PROMPT });
   const chat = model.startChat({ history: savedHistory });
 
+  await setProgress(projectId, '대화를 이어가고 있어요...');
   let replyText = await sendWithRetry(chat, userMessage);
   let parsed = parseModelReply(replyText);
 
@@ -236,6 +238,8 @@ async function main() {
     console.log(parsed.description);
     console.log('\n이제 freeform.js로 실제 생성을 진행합니다...\n');
   }
+
+  await setProgress(projectId, '지금까지 얘기한 내용을 정리하고 있어요...');
 
   let buildResult;
   let generateOk = true;

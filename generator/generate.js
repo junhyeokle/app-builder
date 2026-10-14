@@ -8,6 +8,7 @@ const path = require('path');
 const { execSync } = require('child_process');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const { Client } = require('pg');
+const { setProgress } = require('./lib/progress');
 
 const ROOT = path.resolve(__dirname, '..');
 const SCAFFOLD_DIR = path.join(ROOT, 'app-template');
@@ -173,6 +174,7 @@ async function main() {
   const referenceSql = fs.readFileSync(path.join(SCAFFOLD_DIR, 'supabase/schema.sql'), 'utf8');
 
   console.log(`[1/5] Calling Gemini to generate "${spec.appName}"...`);
+  await setProgress(spec.slug, '코드를 작성하고 있어요...');
   const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
   const model = genAI.getGenerativeModel({ model: 'gemini-3.1-flash-lite' });
   const prompt = buildPrompt(spec, referenceTypes, referenceServices, referenceScreen, referenceSql);
@@ -227,6 +229,7 @@ async function main() {
   }
 
   console.log(`[3/5] Applying schema to Supabase (table: ${prefixedTable})...`);
+  await setProgress(spec.slug, '데이터베이스를 준비하고 있어요...');
   try {
     await applySchema(files['supabase/schema.sql']);
     console.log('  schema applied.');
@@ -236,6 +239,7 @@ async function main() {
   }
 
   console.log('[4/5] Running build validation (tsc --noEmit)...');
+  await setProgress(spec.slug, '빌드를 확인하고 있어요...');
   try {
     execSync('npx tsc --noEmit', { cwd: destDir, stdio: 'inherit' });
   } catch {
