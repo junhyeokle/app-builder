@@ -115,7 +115,10 @@ async function applyFieldMigration(prefixedTable, field) {
   const defaultClause = hasDefault ? `default ${JSON.stringify(field.default)}` : '';
   const sql = `alter table public.${prefixedTable} add column if not exists ${field.name} ${sqlType} ${defaultClause} ${nullClause};`.replace(/\s+/g, ' ');
 
-  const client = new Client({ connectionString: process.env.DATABASE_URL });
+  // Generated apps' tables live in the GENERATED-APPS Supabase project
+  // (project B), separate from the platform's own - see
+  // platform/supabase/schema.sql for why.
+  const client = new Client({ connectionString: process.env.APPS_DATABASE_URL });
   await client.connect();
   try {
     await client.query(sql);

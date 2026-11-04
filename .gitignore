@@ -12,9 +12,12 @@ node_modules/
 dist/
 expo-env.d.ts
 
-# env files (never commit secrets)
-.env
-.env*.local
+# env files (never commit secrets). Deliberately a broad glob with one
+# explicit exception: narrow patterns like ".env" alone silently fail to
+# cover real-world variants (.env.local, .env.bak.1793788971, .env.old),
+# which is exactly how a secret gets committed by accident.
+.env*
+!.env.example
 
 # generated app projects are disposable output, regenerable from
 # generator/specs/*.json via `node generate.js <slug>` - don't commit them

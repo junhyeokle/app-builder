@@ -7,8 +7,10 @@ require('dotenv').config();
 const { Client } = require('pg');
 const { buildApk } = require('./build-apk');
 
+// platform_projects lives in the PLATFORM Supabase project (project A), not
+// the generated-apps one - see platform/supabase/schema.sql.
 async function setStatus(slug, fields) {
-  const client = new Client({ connectionString: process.env.DATABASE_URL });
+  const client = new Client({ connectionString: process.env.PLATFORM_DATABASE_URL });
   await client.connect();
   try {
     const sets = Object.keys(fields)

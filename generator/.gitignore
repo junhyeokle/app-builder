@@ -1,5 +1,7 @@
 node_modules/
-.env
+# Broad glob on purpose - see the root .gitignore for why.
+.env*
+!.env.example
 .sessions/
 .active-analysis-session.json
 generated-projects/*/node_modules/

@@ -1,7 +1,11 @@
--- Run this in your Supabase project's SQL editor (or via `supabase db push`).
--- This is the hand-built reference schema for the "list + form + auth" scaffold's
--- example app (Todo). Future generated apps derive their own tables the same way:
--- one table per resource, owned by user_id, with matching RLS policies.
+-- Reference schema for the hand-built "list + form + auth" scaffold's example
+-- app (Todo). Its main job is to be the pattern generator/generate.js shows
+-- Gemini: one table per resource, owned by user_id, with matching RLS policies.
+--
+-- Generated apps do NOT reuse this table - each gets its own prefixed tables
+-- created at generation time in the GENERATED-APPS Supabase project
+-- ("project B", APPS_DATABASE_URL). Only apply this file manually, to project
+-- B, if you want to run app-template itself as a working app for development.
 
 create table if not exists public.todos (
   id uuid primary key default gen_random_uuid(),

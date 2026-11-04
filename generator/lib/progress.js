@@ -8,14 +8,21 @@
 // generation flow - this is purely cosmetic.
 const { Client } = require('pg');
 
+// platform_projects lives in the PLATFORM Supabase project, not the one that
+// holds generated apps' tables - see platform/supabase/schema.sql.
 async function setProgress(slug, stage) {
+  let client;
   try {
-    const client = new Client({ connectionString: process.env.DATABASE_URL });
+    client = new Client({ connectionString: process.env.PLATFORM_DATABASE_URL });
     await client.connect();
     await client.query('update platform_projects set progress_stage = $1 where slug = $2', [stage, slug]);
-    await client.end();
   } catch {
     // best-effort only
+  } finally {
+    // Without this, a throw between connect() and end() leaks the connection
+    // silently (the catch above swallows it) - and this runs several times
+    // per generation.
+    await client?.end().catch(() => {});
   }
 }
 
