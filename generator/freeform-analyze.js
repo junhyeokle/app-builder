@@ -36,7 +36,7 @@
 require('dotenv').config();
 const fs = require('fs');
 const path = require('path');
-const { execSync } = require('child_process');
+const { execFileSync } = require('child_process');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const { setProgress } = require('./lib/progress');
 
@@ -244,12 +244,16 @@ async function main() {
   let buildResult;
   let generateOk = true;
   try {
-    const escaped = parsed.description.replace(/"/g, '\\"');
-    const output = execSync(`node freeform.js ${projectId} "${escaped}" --json`, {
+    // execFileSync with an argv array, not execSync with an interpolated shell
+    // string: the description is model-written technical prose, so backticks
+    // and $(...) show up in it both as an injection vector AND as ordinary
+    // content that a shell would mangle. Going through argv means neither
+    // happens.
+    const output = execFileSync('node', ['freeform.js', projectId, parsed.description, '--json'], {
       cwd: __dirname,
       encoding: 'utf8',
       maxBuffer: 1024 * 1024 * 50,
-      stdio: asJson ? 'pipe' : 'pipe',
+      stdio: 'pipe',
     });
     if (!asJson) console.log(output);
     const resultLine = output.split('\n').find((line) => line.startsWith('RESULT_JSON:'));

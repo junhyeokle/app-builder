@@ -1,12 +1,7 @@
 import { NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
-
-// Serves the static `dist/` output that generate.js already produces as
-// part of its build-validation step (see MILESTONES.md M5 5-3: "approach B" -
-// show the already-built snapshot instead of running a live dev server).
-const PROJECTS_BASE =
-  process.env.GENERATED_PROJECTS_DIR || path.join(process.cwd(), '..', '..', 'app-builder-generated-projects');
+import { resolveProjectDir } from '@/lib/generated-projects';
 
 const CONTENT_TYPES: Record<string, string> = {
   '.html': 'text/html',
@@ -22,19 +17,29 @@ const CONTENT_TYPES: Record<string, string> = {
   '.woff2': 'font/woff2',
 };
 
+// Serves the static `dist/` output that generate.js already produces as
+// part of its build-validation step (see MILESTONES.md M5 5-3: "approach B" -
+// show the already-built snapshot instead of running a live dev server).
 export async function GET(_request: Request, { params }: { params: Promise<{ slug: string; path?: string[] }> }) {
   const { slug, path: subPath } = await params;
-  const distDir = path.join(PROJECTS_BASE, slug, 'dist');
+
+  // The sub-path was already checked for containment below, but `slug` itself
+  // was interpolated unchecked - so "../../something" picked any directory on
+  // disk that happened to contain a dist/ folder and served files out of it.
+  const projectDir = resolveProjectDir(slug);
+  if (!projectDir) return NextResponse.json({ error: 'Invalid project slug' }, { status: 400 });
+  const distDir = path.join(projectDir, 'dist');
 
   if (!fs.existsSync(distDir)) {
     return NextResponse.json({ error: 'No preview build found for this project yet' }, { status: 404 });
   }
 
   const relPath = subPath && subPath.length > 0 ? subPath.join('/') : 'index.html';
-  const filePath = path.join(distDir, relPath);
+  const filePath = path.resolve(distDir, relPath);
 
-  // Prevent escaping the dist directory.
-  if (!filePath.startsWith(distDir)) {
+  // Compare against distDir + separator: a bare startsWith(distDir) would
+  // also accept a sibling directory whose name merely begins with it.
+  if (filePath !== distDir && !filePath.startsWith(distDir + path.sep)) {
     return NextResponse.json({ error: 'Invalid path' }, { status: 400 });
   }
 

@@ -18,7 +18,7 @@
 require('dotenv').config();
 const fs = require('fs');
 const path = require('path');
-const { execSync } = require('child_process');
+const { execFileSync } = require('child_process');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const { setProgress } = require('./lib/progress');
 
@@ -164,7 +164,7 @@ async function main() {
   if (!asJson) console.log(`\n이제 M2 generate.js를 자동으로 실행합니다...\n`);
   let generateOk = true;
   try {
-    execSync(`node generate.js ${parsed.spec.slug}`, { cwd: __dirname, stdio: asJson ? 'pipe' : 'inherit' });
+    execFileSync('node', ['generate.js', parsed.spec.slug], { cwd: __dirname, stdio: asJson ? 'pipe' : 'inherit' });
   } catch {
     generateOk = false;
   }
