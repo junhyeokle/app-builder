@@ -31,6 +31,7 @@ const { execSync } = require('child_process');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const { Client } = require('pg');
 const { setProgress } = require('./lib/progress');
+const { DETERMINISTIC } = require('./lib/model-config');
 const { linkNodeModules, resolveInside } = require('./lib/scaffold');
 const { assertSafeGeneratedSql, applyStatementsIdempotently } = require('./lib/sql-guard');
 const { ENV_CONSTRAINTS } = require('./lib/env-constraints');
@@ -177,7 +178,7 @@ async function main() {
   const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
   const model = genAI.getGenerativeModel({
     model: 'gemini-3.1-pro-preview',
-    generationConfig: { maxOutputTokens: 32768 },
+    generationConfig: { ...DETERMINISTIC, maxOutputTokens: 32768 },
   });
   const prompt = buildPrompt(projectId, description, tablePrefix);
   const text = await callGeminiWithRetry(model, prompt);

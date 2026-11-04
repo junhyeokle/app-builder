@@ -39,6 +39,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const { setProgress } = require('./lib/progress');
+const { CONVERSATIONAL } = require('./lib/model-config');
 
 const SESSIONS_DIR = path.join(__dirname, '.sessions');
 
@@ -194,7 +195,11 @@ async function main() {
   }
 
   const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-  const model = genAI.getGenerativeModel({ model: 'gemini-3.1-pro-preview', systemInstruction: SYSTEM_PROMPT });
+  const model = genAI.getGenerativeModel({
+    model: 'gemini-3.1-pro-preview',
+    systemInstruction: SYSTEM_PROMPT,
+    generationConfig: CONVERSATIONAL,
+  });
   const chat = model.startChat({ history: savedHistory });
 
   await setProgress(projectId, '대화를 이어가고 있어요...');

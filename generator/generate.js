@@ -9,6 +9,7 @@ const { execSync } = require('child_process');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const { Client } = require('pg');
 const { setProgress } = require('./lib/progress');
+const { DETERMINISTIC } = require('./lib/model-config');
 const { linkNodeModules, resolveInside } = require('./lib/scaffold');
 const { assertSafeGeneratedSql, applyStatementsIdempotently } = require('./lib/sql-guard');
 const { ENV_CONSTRAINTS, TEMPLATE_CONSTRAINTS } = require('./lib/env-constraints');
@@ -204,7 +205,10 @@ async function main() {
   console.log(`[1/5] Calling Gemini to generate "${spec.appName}"...`);
   await setProgress(spec.slug, '코드를 작성하고 있어요...');
   const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-  const model = genAI.getGenerativeModel({ model: 'gemini-3.1-flash-lite' });
+  const model = genAI.getGenerativeModel({
+    model: 'gemini-3.1-flash-lite',
+    generationConfig: DETERMINISTIC,
+  });
   const prompt = buildPrompt(spec, referenceTypes, referenceServices, referenceScreen, referenceSql);
 
   const text = await callGeminiWithRetry(model, prompt);
