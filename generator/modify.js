@@ -17,6 +17,8 @@ const { Client } = require('pg');
 const { setProgress } = require('./lib/progress');
 const { resolveInside } = require('./lib/scaffold');
 const { ENV_CONSTRAINTS, TEMPLATE_CONSTRAINTS } = require('./lib/env-constraints');
+const { validateBuild } = require('./lib/build-validate');
+const { validateWithRepair, buildRepairPrompt } = require('./lib/auto-repair');
 
 const ROOT = path.resolve(__dirname, '..');
 const OUT_BASE = process.env.GENERATED_PROJECTS_DIR || path.join(ROOT, '..', 'app-builder-generated-projects');
@@ -222,13 +224,48 @@ async function main() {
 
   console.log('[3/4] Running build validation...');
   await setProgress(slug, '빌드를 확인하고 있어요...');
-  let buildOk = true;
-  try {
-    execSync('npx tsc --noEmit', { cwd: projectDir, stdio: 'pipe' });
-    execSync('npx expo export -p web', { cwd: projectDir, stdio: 'pipe' });
-  } catch (err) {
-    buildOk = false;
-    console.error('  build failed:', err.stdout?.toString().slice(-2000) || err.message);
+
+  // A failed build used to end here: roll back and tell the user to rephrase.
+  // But every failure we have actually seen was a small mistake the compiler
+  // names outright, so hand the error back to the model and let it fix its
+  // own output before giving up. Silent to the user when it works - a passing
+  // build is the proof that nothing needs saying - and logged either way so
+  // recurring errors can earn a permanent prompt rule (lib/auto-repair.js).
+  const repairOutcome = await validateWithRepair({
+    slug,
+    pipeline: 'modify',
+    currentFiles: result.files || {},
+    validate: () => validateBuild(projectDir, slug),
+    applyFiles: (files) => {
+      for (const [relPath, content] of Object.entries(files)) {
+        fs.writeFileSync(resolveInside(projectDir, relPath), content);
+      }
+    },
+    repair: async (errorText) => {
+      // Send the files as they currently are on disk, not the model's
+      // original response: a previous repair round may already have changed
+      // them, and repairing against stale content would undo that.
+      const onDisk = {};
+      for (const relPath of Object.values(paths)) {
+        const abs = path.join(projectDir, relPath);
+        if (fs.existsSync(abs)) onDisk[relPath] = fs.readFileSync(abs, 'utf8');
+      }
+      const prompt = buildRepairPrompt({
+        errorText,
+        files: onDisk,
+        extraRules: `- The user's original request was: "${request}" - it must still be satisfied after the fix.\n${ENV_CONSTRAINTS}\n${TEMPLATE_CONSTRAINTS}`,
+      });
+      const raw = await callGeminiWithRetry(model, prompt);
+      return parseJsonResponse(raw).files || null;
+    },
+    onAttempt: async (n) => {
+      console.log(`  build failed - attempting automatic repair (${n})...`);
+      await setProgress(slug, '문제를 발견해서 고치고 있어요...');
+    },
+  });
+  const buildOk = repairOutcome.ok;
+  if (!buildOk) {
+    console.error('  build still failing after repair attempts:', (repairOutcome.error || '').slice(-1500));
   }
 
   function rollback(reason) {

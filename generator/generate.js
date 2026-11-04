@@ -12,6 +12,8 @@ const { setProgress } = require('./lib/progress');
 const { linkNodeModules, resolveInside } = require('./lib/scaffold');
 const { assertSafeGeneratedSql } = require('./lib/sql-guard');
 const { ENV_CONSTRAINTS, TEMPLATE_CONSTRAINTS } = require('./lib/env-constraints');
+const { validateBuild } = require('./lib/build-validate');
+const { validateWithRepair, buildRepairPrompt } = require('./lib/auto-repair');
 
 const ROOT = path.resolve(__dirname, '..');
 const SCAFFOLD_DIR = path.join(ROOT, 'app-template');
@@ -155,6 +157,24 @@ async function applySchema(sql) {
   }
 }
 
+// Gemini's free/shared tiers return 503/429 under load; the same retry shape
+// is used by every pipeline.
+async function callGeminiWithRetry(model, prompt) {
+  const maxAttempts = 5;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const result = await model.generateContent(prompt);
+      return result.response.text();
+    } catch (err) {
+      const retryable = err?.status === 503 || err?.status === 429;
+      if (!retryable || attempt === maxAttempts) throw err;
+      const waitMs = attempt * 5000;
+      console.log(`  Gemini busy (status ${err.status}), retrying in ${waitMs / 1000}s... (${attempt}/${maxAttempts})`);
+      await new Promise((r) => setTimeout(r, waitMs));
+    }
+  }
+}
+
 function parseResponse(text) {
   const parts = text.split(/===FILE: (.+?)===/g).slice(1);
   const files = {};
@@ -185,21 +205,7 @@ async function main() {
   const model = genAI.getGenerativeModel({ model: 'gemini-3.1-flash-lite' });
   const prompt = buildPrompt(spec, referenceTypes, referenceServices, referenceScreen, referenceSql);
 
-  let result;
-  const maxAttempts = 5;
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    try {
-      result = await model.generateContent(prompt);
-      break;
-    } catch (err) {
-      const retryable = err?.status === 503 || err?.status === 429;
-      if (!retryable || attempt === maxAttempts) throw err;
-      const waitMs = attempt * 5000;
-      console.log(`  Gemini busy (status ${err.status}), retrying in ${waitMs / 1000}s... (${attempt}/${maxAttempts})`);
-      await new Promise((r) => setTimeout(r, waitMs));
-    }
-  }
-  const text = result.response.text();
+  const text = await callGeminiWithRetry(model, prompt);
 
   const files = parseResponse(text);
   const expectedKeys = [
@@ -250,32 +256,47 @@ async function main() {
     process.exit(1);
   }
 
-  console.log('[4/5] Running build validation (tsc --noEmit)...');
+  console.log('[4/5] Running build validation (tsc + expo export)...');
   await setProgress(spec.slug, '빌드를 확인하고 있어요...');
-  try {
-    execSync('npx tsc --noEmit', { cwd: destDir, stdio: 'inherit' });
-  } catch {
-    console.error('BUILD VALIDATION FAILED: TypeScript errors above.');
+  const repairOutcome = await validateWithRepair({
+    slug: spec.slug,
+    pipeline: 'generate',
+    currentFiles: files,
+    validate: () => validateBuild(destDir, spec.slug),
+    applyFiles: (repaired) => {
+      for (const [relPath, content] of Object.entries(repaired)) {
+        fs.writeFileSync(resolveInside(destDir, relPath), content);
+      }
+    },
+    repair: async (errorText) => {
+      const onDisk = {};
+      for (const relPath of Object.keys(files)) {
+        const abs = path.join(destDir, relPath);
+        if (fs.existsSync(abs)) onDisk[relPath] = fs.readFileSync(abs, 'utf8');
+      }
+      const raw = await callGeminiWithRetry(
+        model,
+        buildRepairPrompt({
+          errorText,
+          files: onDisk,
+          extraRules: `- This app's spec must still be satisfied: ${spec.screen.description}\n${ENV_CONSTRAINTS}\n${TEMPLATE_CONSTRAINTS}`,
+        })
+      );
+      const cleaned = raw.trim().replace(/^```json\s*/i, '').replace(/^```\s*/, '').replace(/```\s*$/, '');
+      return JSON.parse(cleaned).files || null;
+    },
+    onAttempt: async (n) => {
+      console.log(`  build failed - attempting automatic repair (${n})...`);
+      await setProgress(spec.slug, '문제를 발견해서 고치고 있어요...');
+    },
+  });
+  if (!repairOutcome.ok) {
+    console.error('[5/5] BUILD VALIDATION FAILED after automatic repair attempts:');
+    console.error((repairOutcome.error || '').slice(-2000));
     process.exit(1);
   }
-
-  console.log('[5/5] Running build validation (expo export -p web)...');
-  try {
-    // The platform serves this static export under /preview/<slug>/, not
-    // site root, so asset/route URLs must be prefixed accordingly or every
-    // request 404s and the app never loads (blank iframe) - see MILESTONES.md.
-    // This is controlled by app.json's expo.experiments.baseUrl, NOT an env
-    // var (EXPO_BASE_URL only affects expo-router's client-side route
-    // matching, not the asset URLs Metro writes into index.html).
-    const appJsonPath = path.join(destDir, 'app.json');
-    const appJson = JSON.parse(fs.readFileSync(appJsonPath, 'utf8'));
-    appJson.expo.experiments = { ...appJson.expo.experiments, baseUrl: `/preview/${spec.slug}` };
-    fs.writeFileSync(appJsonPath, JSON.stringify(appJson, null, 2));
-
-    execSync('npx expo export -p web', { cwd: destDir, stdio: 'inherit' });
-  } catch {
-    console.error('BUILD VALIDATION FAILED: web export errors above.');
-    process.exit(1);
+  if (repairOutcome.attempts > 0) {
+    console.log(`  (recovered automatically after ${repairOutcome.attempts} repair attempt(s))`);
   }
 
   // Baseline git commit: this is what modify.js's snapshot/rollback (V0.2)

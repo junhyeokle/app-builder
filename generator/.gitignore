@@ -7,3 +7,5 @@ node_modules/
 generated-projects/*/node_modules/
 generated-projects/*/.expo/
 generated-projects/*/dist/
+# auto-repair telemetry: which errors recur, so they can earn a prompt rule
+.repair-log.jsonl

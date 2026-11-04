@@ -34,6 +34,8 @@ const { setProgress } = require('./lib/progress');
 const { linkNodeModules, resolveInside } = require('./lib/scaffold');
 const { assertSafeGeneratedSql } = require('./lib/sql-guard');
 const { ENV_CONSTRAINTS } = require('./lib/env-constraints');
+const { validateBuild } = require('./lib/build-validate');
+const { validateWithRepair, buildRepairPrompt } = require('./lib/auto-repair');
 
 const ROOT = path.resolve(__dirname, '..');
 const SCAFFOLD_DIR = path.join(ROOT, 'app-template');
@@ -235,25 +237,46 @@ async function main() {
     process.exit(1);
   }
 
-  console.log('[4/5] Running build validation (tsc --noEmit)...');
+  console.log('[4/5] Running build validation (tsc + expo export)...');
   await setProgress(projectId, '빌드를 확인하고 있어요...');
-  try {
-    execSync('npx tsc --noEmit', { cwd: destDir, stdio: 'inherit' });
-  } catch {
-    console.error('BUILD VALIDATION FAILED: TypeScript errors above.');
+  const repairOutcome = await validateWithRepair({
+    slug: projectId,
+    pipeline: 'freeform',
+    currentFiles: result.files,
+    validate: () => validateBuild(destDir, projectId),
+    applyFiles: (repaired) => {
+      for (const [relPath, content] of Object.entries(repaired)) {
+        fs.writeFileSync(resolveInside(destDir, relPath), content);
+      }
+    },
+    repair: async (errorText) => {
+      const onDisk = {};
+      for (const relPath of Object.keys(result.files)) {
+        const abs = path.join(destDir, relPath);
+        if (fs.existsSync(abs)) onDisk[relPath] = fs.readFileSync(abs, 'utf8');
+      }
+      const raw = await callGeminiWithRetry(
+        model,
+        buildRepairPrompt({
+          errorText,
+          files: onDisk,
+          extraRules: `- The app being built is: ${description.slice(0, 1200)}\n${ENV_CONSTRAINTS}`,
+        })
+      );
+      return parseJsonResponse(raw).files || null;
+    },
+    onAttempt: async (n) => {
+      console.log(`  build failed - attempting automatic repair (${n})...`);
+      await setProgress(projectId, '문제를 발견해서 고치고 있어요...');
+    },
+  });
+  if (!repairOutcome.ok) {
+    console.error('[5/5] BUILD VALIDATION FAILED after automatic repair attempts:');
+    console.error((repairOutcome.error || '').slice(-2000));
     process.exit(1);
   }
-
-  console.log('[5/5] Running build validation (expo export -p web)...');
-  try {
-    const appJsonPath = path.join(destDir, 'app.json');
-    const appJson = JSON.parse(fs.readFileSync(appJsonPath, 'utf8'));
-    appJson.expo.experiments = { ...appJson.expo.experiments, baseUrl: `/preview/${projectId}` };
-    fs.writeFileSync(appJsonPath, JSON.stringify(appJson, null, 2));
-    execSync('npx expo export -p web', { cwd: destDir, stdio: 'inherit' });
-  } catch {
-    console.error('BUILD VALIDATION FAILED: web export errors above.');
-    process.exit(1);
+  if (repairOutcome.attempts > 0) {
+    console.log(`  (recovered automatically after ${repairOutcome.attempts} repair attempt(s))`);
   }
 
   execSync('git init -q', { cwd: destDir });
