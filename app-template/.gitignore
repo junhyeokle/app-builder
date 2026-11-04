@@ -1,7 +1,12 @@
 # Learn more https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
 
 # dependencies
-node_modules/
+# No trailing slash on purpose: a generated project's node_modules is a
+# SYMLINK to the template's (see generator/lib/scaffold.js), and git only
+# applies a trailing-slash pattern to real directories - "node_modules/"
+# leaves the symlink tracked, which would then be archived to EAS Build as a
+# dangling link pointing at a path that only exists on the dev machine.
+node_modules
 
 # Expo
 .expo/

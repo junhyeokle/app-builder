@@ -9,6 +9,7 @@ const { execSync } = require('child_process');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const { Client } = require('pg');
 const { setProgress } = require('./lib/progress');
+const { linkNodeModules } = require('./lib/scaffold');
 
 const ROOT = path.resolve(__dirname, '..');
 const SCAFFOLD_DIR = path.join(ROOT, 'app-template');
@@ -53,9 +54,7 @@ function copyScaffold(destDir, slug) {
   walk('.');
 
   // Reuse the already-installed scaffold deps instead of a fresh npm install.
-  fs.cpSync(path.join(SCAFFOLD_DIR, 'node_modules'), path.join(destDir, 'node_modules'), {
-    recursive: true,
-  });
+  linkNodeModules(SCAFFOLD_DIR, destDir);
   // Give this project its own EXPO_PUBLIC_PROJECT_SLUG so its Supabase auth
   // session is stored under a key unique to this app (see app-template's
   // lib/supabase.ts and PROBLEM.md #3 batch 6 - without this, every

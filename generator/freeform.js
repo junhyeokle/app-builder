@@ -31,6 +31,7 @@ const { execSync } = require('child_process');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const { Client } = require('pg');
 const { setProgress } = require('./lib/progress');
+const { linkNodeModules } = require('./lib/scaffold');
 
 const ROOT = path.resolve(__dirname, '..');
 const SCAFFOLD_DIR = path.join(ROOT, 'app-template');
@@ -61,7 +62,7 @@ function copyBareSkeleton(destDir) {
   }
   walk('.');
 
-  fs.cpSync(path.join(SCAFFOLD_DIR, 'node_modules'), path.join(destDir, 'node_modules'), { recursive: true });
+  linkNodeModules(SCAFFOLD_DIR, destDir);
 }
 
 function buildPrompt(projectId, description, tablePrefix) {
