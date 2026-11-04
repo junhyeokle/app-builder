@@ -15,6 +15,7 @@ const { execSync } = require('child_process');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const { Client } = require('pg');
 const { setProgress } = require('./lib/progress');
+const { resolveInside } = require('./lib/scaffold');
 
 const ROOT = path.resolve(__dirname, '..');
 const OUT_BASE = process.env.GENERATED_PROJECTS_DIR || path.join(ROOT, '..', 'app-builder-generated-projects');
@@ -98,7 +99,19 @@ function parseJsonResponse(text) {
   return JSON.parse(cleaned);
 }
 
+// The column name comes from the model's fieldDelta and is interpolated into
+// DDL, which cannot be parameterized - so it is validated to a strict shape
+// and then quoted as an identifier. The type was already constrained by the
+// lookup table below, but the name was not.
+const COLUMN_NAME_RE = /^[a-z][a-z0-9_]{0,62}$/;
+
 async function applyFieldMigration(prefixedTable, field) {
+  if (!COLUMN_NAME_RE.test(field.name || '')) {
+    throw new Error(
+      `Refusing field name from model output: "${field.name}" ` +
+        `(must be lower-case letters/digits/underscore, starting with a letter)`
+    );
+  }
   const sqlType = { text: 'text', integer: 'integer', boolean: 'boolean', date: 'date' }[field.type] || 'text';
   const hasDefault = field.default !== undefined;
   // Adding a NOT NULL column with no default fails outright on a table that
@@ -112,8 +125,6 @@ async function applyFieldMigration(prefixedTable, field) {
     field.required = false;
   }
   const nullClause = field.required && hasDefault ? 'not null' : '';
-  const defaultClause = hasDefault ? `default ${JSON.stringify(field.default)}` : '';
-  const sql = `alter table public.${prefixedTable} add column if not exists ${field.name} ${sqlType} ${defaultClause} ${nullClause};`.replace(/\s+/g, ' ');
 
   // Generated apps' tables live in the GENERATED-APPS Supabase project
   // (project B), separate from the platform's own - see
@@ -121,6 +132,26 @@ async function applyFieldMigration(prefixedTable, field) {
   const client = new Client({ connectionString: process.env.APPS_DATABASE_URL });
   await client.connect();
   try {
+    // The default used to be built with JSON.stringify, which emits DOUBLE
+    // quotes - and in Postgres double quotes are an identifier quote, not a
+    // string literal. A text default like "misc" became `default "misc"`,
+    // which Postgres reads as a reference to a column named misc and
+    // rejects. Numbers and booleans happened to come out valid, so this only
+    // ever broke text fields. escapeLiteral/escapeIdentifier come from pg
+    // rather than hand-rolled quoting.
+    let defaultClause = '';
+    if (hasDefault) {
+      const d = field.default;
+      defaultClause =
+        typeof d === 'number' || typeof d === 'boolean'
+          ? `default ${d}`
+          : `default ${client.escapeLiteral(String(d))}`;
+    }
+    const sql = (
+      `alter table public.${client.escapeIdentifier(prefixedTable)} ` +
+      `add column if not exists ${client.escapeIdentifier(field.name)} ` +
+      `${sqlType} ${defaultClause} ${nullClause};`
+    ).replace(/\s+/g, ' ');
     await client.query(sql);
   } finally {
     await client.end();
@@ -181,7 +212,8 @@ async function main() {
   console.log(`[2/4] Applying ${result.requestType} and writing files...`);
   await setProgress(slug, "코드를 수정하고 있어요...");
   for (const [relPath, content] of Object.entries(result.files || {})) {
-    fs.writeFileSync(path.join(projectDir, relPath), content);
+    // Model-chosen path - validate containment before writing.
+    fs.writeFileSync(resolveInside(projectDir, relPath), content);
   }
 
   console.log('[3/4] Running build validation...');

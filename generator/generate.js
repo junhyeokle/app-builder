@@ -9,7 +9,8 @@ const { execSync } = require('child_process');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const { Client } = require('pg');
 const { setProgress } = require('./lib/progress');
-const { linkNodeModules } = require('./lib/scaffold');
+const { linkNodeModules, resolveInside } = require('./lib/scaffold');
+const { assertSafeGeneratedSql } = require('./lib/sql-guard');
 
 const ROOT = path.resolve(__dirname, '..');
 const SCAFFOLD_DIR = path.join(ROOT, 'app-template');
@@ -224,7 +225,9 @@ async function main() {
   copyScaffold(destDir, spec.slug);
 
   for (const [relPath, content] of Object.entries(files)) {
-    const destPath = path.join(destDir, relPath);
+    // relPath came out of the model's "===FILE: ...===" markers - validate it
+    // stays inside the project before writing (see lib/scaffold.js).
+    const destPath = resolveInside(destDir, relPath);
     fs.mkdirSync(path.dirname(destPath), { recursive: true });
     fs.writeFileSync(destPath, content);
     console.log(`  wrote ${relPath} (${content.length} bytes)`);
@@ -233,6 +236,10 @@ async function main() {
   console.log(`[3/5] Applying schema to Supabase (table: ${prefixedTable})...`);
   await setProgress(spec.slug, '데이터베이스를 준비하고 있어요...');
   try {
+    // The model wrote this SQL and it runs on a privileged connection, so it
+    // is checked against an allow-list of statement shapes first - see
+    // lib/sql-guard.js.
+    assertSafeGeneratedSql(files['supabase/schema.sql'], spec.slug.replace(/-/g, '_'));
     await applySchema(files['supabase/schema.sql']);
     console.log('  schema applied.');
   } catch (err) {

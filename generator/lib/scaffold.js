@@ -28,4 +28,29 @@ function linkNodeModules(scaffoldDir, destDir) {
   fs.symlinkSync(target, linkPath, 'dir');
 }
 
-module.exports = { linkNodeModules };
+// Every pipeline writes files at paths the MODEL chose: generate.js parses
+// them out of "===FILE: <path>===" markers, freeform.js and modify.js take
+// them as keys of a `files` object. None of that is trustworthy input - a
+// path like "../../generator/.env" or "/etc/something" would escape the
+// project and overwrite real files, and the only thing stopping it was the
+// prompt asking nicely.
+//
+// Returns the absolute destination, or throws.
+function resolveInside(baseDir, relPath) {
+  if (typeof relPath !== 'string' || relPath.trim() === '') {
+    throw new Error(`Refusing empty file path from model output.`);
+  }
+  if (path.isAbsolute(relPath)) {
+    throw new Error(`Refusing absolute path from model output: ${relPath}`);
+  }
+  const base = path.resolve(baseDir);
+  const dest = path.resolve(base, relPath);
+  // Compare against base + separator so a sibling like "<base>-evil" cannot
+  // pass a naive startsWith(base) check.
+  if (dest !== base && !dest.startsWith(base + path.sep)) {
+    throw new Error(`Refusing path that escapes the project directory: ${relPath}`);
+  }
+  return dest;
+}
+
+module.exports = { linkNodeModules, resolveInside };

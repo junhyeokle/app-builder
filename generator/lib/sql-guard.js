@@ -1,0 +1,114 @@
+// Guard for the schema SQL the model writes.
+//
+// Both generation pipelines take `schemaSql` straight from the model and run
+// it with APPS_DATABASE_URL, which is a privileged connection that bypasses
+// RLS - and node-postgres' query() happily runs multiple statements. So a
+// model that hallucinates (or is steered by a crafted app description) into
+// emitting "drop table platform_projects;" had that executed verbatim. That
+// is the largest data-loss path in the system.
+//
+// This is an ALLOW-list of statement shapes, not a deny-list of scary words,
+// because legitimate generated SQL is full of scary words: every table has
+// "on delete cascade" and every RLS policy set includes "for delete". A
+// substring deny-list would reject all of it. Instead each statement must
+// match one of the shapes the generators actually produce, and must target a
+// table belonging to this project.
+
+const ALLOWED = [
+  // create table [if not exists] [public.]<project table> ( ... )
+  { name: 'create table', re: /^create\s+table\s+(?:if\s+not\s+exists\s+)?(?:public\s*\.\s*)?("?)([a-z0-9_]+)\1\s*\(/i, tableGroup: 2 },
+  // alter table [public.]<project table> enable row level security
+  { name: 'alter table ... enable rls', re: /^alter\s+table\s+(?:public\s*\.\s*)?("?)([a-z0-9_]+)\1\s+enable\s+row\s+level\s+security\s*$/i, tableGroup: 2 },
+  // alter table [public.]<project table> add column ...
+  { name: 'alter table ... add column', re: /^alter\s+table\s+(?:public\s*\.\s*)?("?)([a-z0-9_]+)\1\s+add\s+column\s+/i, tableGroup: 2 },
+  // create policy "..." on [public.]<project table> for ...
+  { name: 'create policy', re: /^create\s+policy\s+(?:"[^"]*"|'[^']*'|[a-z0-9_]+)\s+on\s+(?:public\s*\.\s*)?("?)([a-z0-9_]+)\1\s+for\s+/i, tableGroup: 2 },
+  // create [unique] index [if not exists] [name] on [public.]<project table> ( ... )
+  { name: 'create index', re: /^create\s+(?:unique\s+)?index\s+(?:if\s+not\s+exists\s+)?(?:(?:"[^"]*"|[a-z0-9_]+)\s+)?on\s+(?:public\s*\.\s*)?("?)([a-z0-9_]+)\1\s*(?:using\s+[a-z0-9_]+\s*)?\(/i, tableGroup: 2 },
+];
+
+// Split on semicolons that are NOT inside a string/identifier literal or a
+// comment. Naive splitting breaks on a policy name or default value that
+// happens to contain a semicolon, and getting that wrong is how a guard ends
+// up validating a different statement than the one that runs.
+function splitStatements(sql) {
+  const statements = [];
+  let current = '';
+  let i = 0;
+  while (i < sql.length) {
+    const ch = sql[i];
+    const next = sql[i + 1];
+
+    if (ch === '-' && next === '-') {
+      while (i < sql.length && sql[i] !== '\n') i++;
+      continue;
+    }
+    if (ch === '/' && next === '*') {
+      i += 2;
+      while (i < sql.length && !(sql[i] === '*' && sql[i + 1] === '/')) i++;
+      i += 2;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      const quote = ch;
+      current += ch;
+      i++;
+      while (i < sql.length) {
+        if (sql[i] === quote && sql[i + 1] === quote) { current += quote + quote; i += 2; continue; }
+        if (sql[i] === quote) { current += quote; i++; break; }
+        current += sql[i];
+        i++;
+      }
+      continue;
+    }
+    if (ch === '$') {
+      // Dollar-quoting ($$ ... $$ / $tag$ ... $tag$) is how a function body or
+      // DO block smuggles arbitrary code past a statement splitter. Nothing
+      // the generators legitimately emit uses it, so refuse outright rather
+      // than try to parse it.
+      throw new Error('Generated SQL rejected: dollar-quoted block ($$) is not allowed.');
+    }
+    if (ch === ';') { statements.push(current); current = ''; i++; continue; }
+    current += ch;
+    i++;
+  }
+  statements.push(current);
+  return statements.map((s) => s.trim()).filter((s) => s.length > 0);
+}
+
+// Throws on anything not recognised. tablePrefix is the project's prefix
+// WITHOUT the trailing "__" (e.g. "proj_abc123").
+function assertSafeGeneratedSql(sql, tablePrefix) {
+  if (typeof sql !== 'string' || sql.trim() === '') {
+    throw new Error('Generated SQL rejected: empty or not a string.');
+  }
+  const required = `${tablePrefix}__`;
+  const statements = splitStatements(sql);
+  if (statements.length === 0) {
+    throw new Error('Generated SQL rejected: no statements found.');
+  }
+
+  for (const stmt of statements) {
+    const flat = stmt.replace(/\s+/g, ' ').trim();
+    const match = ALLOWED.map((a) => ({ a, m: flat.match(a.re) })).find((x) => x.m);
+    if (!match) {
+      throw new Error(
+        `Generated SQL rejected: statement is not an allowed shape ` +
+          `(only create table / alter table ... enable row level security / ` +
+          `alter table ... add column / create policy / create index): ` +
+          `"${flat.slice(0, 120)}"`
+      );
+    }
+    const table = match.m[match.a.tableGroup];
+    if (!table.toLowerCase().startsWith(required)) {
+      throw new Error(
+        `Generated SQL rejected: "${match.a.name}" targets "${table}", which is not ` +
+          `prefixed with "${required}" - a generated app may only touch its own tables.`
+      );
+    }
+  }
+
+  return statements.length;
+}
+
+module.exports = { assertSafeGeneratedSql, splitStatements };
