@@ -16,6 +16,7 @@ const { GoogleGenerativeAI } = require('@google/generative-ai');
 const { Client } = require('pg');
 const { setProgress } = require('./lib/progress');
 const { resolveInside } = require('./lib/scaffold');
+const { ENV_CONSTRAINTS, TEMPLATE_CONSTRAINTS } = require('./lib/env-constraints');
 
 const ROOT = path.resolve(__dirname, '..');
 const OUT_BASE = process.env.GENERATED_PROJECTS_DIR || path.join(ROOT, '..', 'app-builder-generated-projects');
@@ -33,6 +34,9 @@ This version ONLY supports these request types:
 Anything else (removing/renaming fields, removing auth, adding new screens, changing navigation, changing the overall app structure, adding entirely unrelated features) is UNSUPPORTED in this version. When a request is unsupported, say so plainly and candidly (like a teammate leveling with them about a current limitation, maybe with a brief reason why) and do not attempt a partial version of it.
 
 You will be given the current spec and the current contents of three files: a types file, a services file, and the screen file. Only modify what the request actually requires - preserve everything else exactly, including code style and structure.
+
+${ENV_CONSTRAINTS}
+${TEMPLATE_CONSTRAINTS}
 
 Respond with ONLY a single JSON object (no markdown fences, no commentary), in this exact shape:
 

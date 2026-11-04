@@ -11,6 +11,7 @@ const { Client } = require('pg');
 const { setProgress } = require('./lib/progress');
 const { linkNodeModules, resolveInside } = require('./lib/scaffold');
 const { assertSafeGeneratedSql } = require('./lib/sql-guard');
+const { ENV_CONSTRAINTS, TEMPLATE_CONSTRAINTS } = require('./lib/env-constraints');
 
 const ROOT = path.resolve(__dirname, '..');
 const SCAFFOLD_DIR = path.join(ROOT, 'app-template');
@@ -99,8 +100,10 @@ Requirements:
 - The service file must import "${spec.resource.tsTypeName}" from the type file (relative alias "@/types/${spec.resource.libFileName}") and export list/create/update/delete functions analogous to listTodos/createTodo/toggleTodo/deleteTodo, but for table "${spec.resource.table}".
 - The screen file implements: ${spec.screen.description}
 - The SQL file creates table "${spec.resource.table}" with the same RLS pattern (user_id ownership, 4 policies: select/insert/update/delete).
-- CRITICAL: the ONLY valid values for ThemedText's "type" prop are exactly: default, title, small, smallBold, subtitle, link, linkPrimary, code. This is NOT the stock Expo template's ThemedText (which has different type names like "defaultSemiBold") - it is a custom component local to this project. Using any type value other than the ones listed above will fail TypeScript compilation. When in doubt, omit the "type" prop entirely rather than guessing one.
 - Use the exact same import alias style ("@/types/...", "@/services/...", "@/lib/...", "@/components/...", "@/contexts/auth-context", "@/constants/theme").
+
+${ENV_CONSTRAINTS}
+${TEMPLATE_CONSTRAINTS}
 
 Respond with EXACTLY this format, nothing else (no markdown fences, no commentary):
 

@@ -33,6 +33,7 @@ const { Client } = require('pg');
 const { setProgress } = require('./lib/progress');
 const { linkNodeModules, resolveInside } = require('./lib/scaffold');
 const { assertSafeGeneratedSql } = require('./lib/sql-guard');
+const { ENV_CONSTRAINTS } = require('./lib/env-constraints');
 
 const ROOT = path.resolve(__dirname, '..');
 const SCAFFOLD_DIR = path.join(ROOT, 'app-template');
@@ -89,21 +90,11 @@ export const supabase = createClient(
 
 3. Only add real signup/login (Supabase Auth) if the description above actually calls for user accounts, personalized/private data, or multi-user ownership of content. If it doesn't need any of that (e.g. a single-player game, a public read-only tool, a personal utility with no sharing), do NOT add any signup/login screens or flows at all - keep it simple and skip auth entirely. Follow whatever the description above explicitly resolved about this; don't second-guess it.
 
-4. This project's TypeScript config resolves timer types ambiguously in this React Native/Expo environment - NEVER type a setInterval/setTimeout ref as "NodeJS.Timeout" (it will fail to compile here). Always use "ReturnType<typeof setInterval>" / "ReturnType<typeof setTimeout>" instead.
+4. Only use packages that are already installed in this project (expo, expo-router, react-native, @supabase/supabase-js, @react-native-async-storage/async-storage, react-native-url-polyfill, @expo/vector-icons, @react-navigation/native, react-native-gesture-handler, react-native-reanimated, react-native-safe-area-context, react-native-screens). Do not import anything else - if you need an icon, use @expo/vector-icons; do not invent dependencies that aren't in this list.
 
-5. Only use packages that are already installed in this project (expo, expo-router, react-native, @supabase/supabase-js, @react-native-async-storage/async-storage, react-native-url-polyfill, @expo/vector-icons, @react-navigation/native, react-native-gesture-handler, react-native-reanimated, react-native-safe-area-context, react-native-screens). Do not import anything else - if you need an icon, use @expo/vector-icons; do not invent dependencies that aren't in this list.
+5. Use Expo Router (file-based routing under src/app/). Root layout at src/app/_layout.tsx.
 
-6. Use Expo Router (file-based routing under src/app/). Root layout at src/app/_layout.tsx.
-
-7. The preview this app runs in is Expo Web (react-native-web) - NEVER use React Native's Alert.alert() for errors or confirmations, it silently does nothing on web and makes the app look frozen/broken. Always show errors/messages as inline UI (a Text element with an error style), never Alert.alert.
-
-7b. When conditionally applying a style with "condition && {...}" inside a style array (e.g. style={[styles.cell, isSelected && {backgroundColor: '...'}]}), make sure "condition" is an actual boolean, never a number that could be 0 (e.g. use "count > 0 && {...}" or "!!count && {...}", never "count && {...}") - a falsy number like 0 leaks into the style array and fails TypeScript's style type.
-
-7d. "StyleSheet.absoluteFillObject" does not exist on this project's StyleSheet type - use "StyleSheet.absoluteFill" instead (it serves the same purpose: absolutely positioning an element to fill its parent).
-
-7c. When using "useRef<T>()" to hold a mutable object/class instance that starts empty, TypeScript here requires an explicit initial value if T doesn't include undefined - NEVER call "useRef<SomeClass>()" with zero arguments. Either type it as "useRef<SomeClass | null>(null)" or give it a real initial value.
-
-8. Example of the required table/RLS pattern IF the app has per-user owned data (adapt the actual columns to your own table, but follow this exact structure for ownership + policies; skip user_id/RLS entirely for tables that aren't per-user, e.g. shared public data):
+6. Example of the required table/RLS pattern IF the app has per-user owned data (adapt the actual columns to your own table, but follow this exact structure for ownership + policies; skip user_id/RLS entirely for tables that aren't per-user, e.g. shared public data):
 create table if not exists public.${tablePrefix}__example (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users (id) on delete cascade,
@@ -114,6 +105,8 @@ create policy "owner select" on public.${tablePrefix}__example for select using 
 create policy "owner insert" on public.${tablePrefix}__example for insert with check (auth.uid() = user_id);
 create policy "owner update" on public.${tablePrefix}__example for update using (auth.uid() = user_id);
 create policy "owner delete" on public.${tablePrefix}__example for delete using (auth.uid() = user_id);
+
+${ENV_CONSTRAINTS}
 
 Respond with ONLY a single JSON object (no markdown fences, no commentary), in this exact shape:
 {
