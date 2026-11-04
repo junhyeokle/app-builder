@@ -10,7 +10,7 @@ const { GoogleGenerativeAI } = require('@google/generative-ai');
 const { Client } = require('pg');
 const { setProgress } = require('./lib/progress');
 const { linkNodeModules, resolveInside } = require('./lib/scaffold');
-const { assertSafeGeneratedSql } = require('./lib/sql-guard');
+const { assertSafeGeneratedSql, applyStatementsIdempotently } = require('./lib/sql-guard');
 const { ENV_CONSTRAINTS, TEMPLATE_CONSTRAINTS } = require('./lib/env-constraints');
 const { validateBuild } = require('./lib/build-validate');
 const { validateWithRepair, buildRepairPrompt } = require('./lib/auto-repair');
@@ -151,7 +151,9 @@ async function applySchema(sql) {
   const client = new Client({ connectionString: process.env.APPS_DATABASE_URL });
   await client.connect();
   try {
-    await client.query(sql);
+    // Statement-at-a-time so an already-existing policy/table does not abort
+    // the whole schema - see lib/sql-guard.js for why that matters.
+    return await applyStatementsIdempotently(client, sql);
   } finally {
     await client.end();
   }

@@ -36,18 +36,26 @@ function runJson(cmd, cwd) {
 async function buildApk(slug) {
   const projectsBase = process.env.GENERATED_PROJECTS_DIR || path.join(ROOT, '..', 'app-builder-generated-projects');
   const projectDir = path.join(projectsBase, slug);
+  // THROW, never process.exit: this runs inside build-apk-and-record.js, whose
+  // catch is what writes status='apk_failed' back to the project row. Exiting
+  // the process skipped that, leaving status stuck at 'building_apk' forever -
+  // and 'building_apk' blocks chat, so the project became permanently unusable
+  // with no way out.
   if (!fs.existsSync(projectDir)) {
-    console.error(`No generated project at ${projectDir}. Run generate.js first.`);
-    process.exit(1);
+    throw new Error(`No generated project at ${projectDir}. Run generate.js first.`);
   }
 
-  const spec = JSON.parse(fs.readFileSync(path.join(__dirname, 'specs', `${slug}.json`), 'utf8'));
+  // Freeform projects have no spec file - freeform.js never writes one - so
+  // this used to throw ENOENT here even though the UI happily offered the APK
+  // button for them. Fall back to the app.json the project already has.
+  const specPath = path.join(__dirname, 'specs', `${slug}.json`);
+  const spec = fs.existsSync(specPath) ? JSON.parse(fs.readFileSync(specPath, 'utf8')) : null;
   const packageName = `com.appbuilder.${slug.replace(/-/g, '_')}`;
 
   console.log(`[1/5] Configuring app identity (package: ${packageName})...`);
   const appJsonPath = path.join(projectDir, 'app.json');
   const appJson = JSON.parse(fs.readFileSync(appJsonPath, 'utf8'));
-  appJson.expo.name = spec.appName;
+  if (spec) appJson.expo.name = spec.appName;
   appJson.expo.slug = slug;
   appJson.expo.android = { ...appJson.expo.android, package: packageName };
   delete appJson.expo.extra?.eas; // stale projectId copied from the scaffold; eas init below re-creates it
@@ -92,8 +100,21 @@ async function buildApk(slug) {
   console.log('[5/5] Waiting for build to finish (this can take several minutes)...');
   let status = build.status;
   let artifactUrl;
+  // Bounded: this loop had no exit other than a terminal status, so a build
+  // that stalled in a non-terminal state left a detached process polling
+  // forever while the project sat in 'building_apk' - which blocks chat, so
+  // the project would be stuck with no way out.
+  const POLL_MS = 30000;
+  const MAX_WAIT_MS = 45 * 60 * 1000;
+  const startedAt = Date.now();
   while (!['FINISHED', 'ERRORED', 'CANCELED'].includes(status)) {
-    await new Promise((r) => setTimeout(r, 30000));
+    if (Date.now() - startedAt > MAX_WAIT_MS) {
+      throw new Error(
+        `Timed out after ${MAX_WAIT_MS / 60000} minutes with status=${status}. ` +
+          `See https://expo.dev/accounts/${process.env.EAS_ACCOUNT}/projects/${slug}/builds/${buildId}`
+      );
+    }
+    await new Promise((r) => setTimeout(r, POLL_MS));
     const info = runJson(`npx eas-cli build:view ${buildId} --json`, projectDir);
     status = info.status;
     artifactUrl = info.artifacts?.buildUrl;

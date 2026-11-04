@@ -111,4 +111,38 @@ function assertSafeGeneratedSql(sql, tablePrefix) {
   return statements.length;
 }
 
-module.exports = { assertSafeGeneratedSql, splitStatements };
+// Postgres has no "create policy if not exists", so re-running a generated
+// schema against a project whose tables already exist fails on the first
+// policy with 42710 (duplicate_object) - which made regenerating an existing
+// project impossible, and regeneration is exactly what retry-after-failure
+// needs to do. "create table if not exists" was already idempotent; this
+// makes the rest of it so, by applying statements one at a time and treating
+// "it already exists" as success.
+//
+// Only these two codes are tolerated, and only because both mean the desired
+// end state is already in place:
+//   42710 duplicate_object    - policy/index of that name exists
+//   42P07 duplicate_table     - relation exists
+// Anything else still throws.
+const IDEMPOTENT_ERROR_CODES = new Set(['42710', '42P07']);
+
+async function applyStatementsIdempotently(client, sql) {
+  const statements = splitStatements(sql);
+  let applied = 0;
+  let skipped = 0;
+  for (const stmt of statements) {
+    try {
+      await client.query(stmt);
+      applied++;
+    } catch (err) {
+      if (IDEMPOTENT_ERROR_CODES.has(err.code)) {
+        skipped++;
+        continue;
+      }
+      throw err;
+    }
+  }
+  return { applied, skipped };
+}
+
+module.exports = { assertSafeGeneratedSql, splitStatements, applyStatementsIdempotently };

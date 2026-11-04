@@ -52,19 +52,30 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
 
   const existingMessages = (project.messages ?? []) as ChatMsg[];
 
-  // V0.2: a finished project can now be modified (generator/modify.js),
-  // not just the initial generation (generator/analyze.js). Projects mid-APK
-  // build or that failed generation entirely have no safe target to modify.
-  const MODIFIABLE_STATUSES = ['ready', 'ready_with_apk'];
-  const BLOCKED_STATUSES = ['failed', 'building_apk', 'apk_failed'];
+  // V0.2: a finished project can be modified (generator/modify.js), not just
+  // generated (generator/analyze.js).
+  //
+  // 'apk_failed' counts as modifiable: only the APK build failed, the app
+  // itself built and previews fine. It used to be blocked, which meant one
+  // failed APK build permanently bricked a working project.
+  const MODIFIABLE_STATUSES = ['ready', 'ready_with_apk', 'apk_failed'];
 
-  if (BLOCKED_STATUSES.includes(project.status)) {
+  // Only a build genuinely in flight is blocked now, and it is no longer
+  // possible to get stuck there: build-apk.js throws instead of calling
+  // process.exit (which used to skip the handler that writes the final
+  // status) and its poll loop is time-bounded.
+  //
+  // 'failed' is deliberately NOT blocked. A failed generation persisted
+  // nothing, so there is nothing unsafe about continuing - and blocking it
+  // was the whole reason a single non-deterministic failure forced the user
+  // to abandon the project and re-explain everything in a new one. The
+  // request falls through to the normal generation path below, which picks
+  // the discovery conversation back up (freeform-analyze.js keeps its
+  // session file on failure now).
+  if (project.status === 'building_apk') {
     return NextResponse.json({
       type: 'unsupported',
-      message:
-        project.status === 'failed'
-          ? '이 프로젝트는 생성에 실패해서 수정할 대상이 없습니다. 새 프로젝트로 다시 시도해주세요.'
-          : 'APK 빌드가 진행 중이라 지금은 수정할 수 없습니다. 빌드가 끝난 후 다시 시도해주세요.',
+      message: 'APK 빌드가 진행 중이라 지금은 수정할 수 없습니다. 빌드가 끝난 후 다시 시도해주세요.',
     });
   }
 

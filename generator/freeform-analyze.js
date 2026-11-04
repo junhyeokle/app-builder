@@ -228,10 +228,13 @@ async function main() {
   }
 
   // type === 'finalize' -> discovery done, hand off to freeform.js's actual
-  // build step with the synthesized technical description. Clear session
-  // the same way analyze.js clears .sessions/<id>.json on finalize.
-  if (fs.existsSync(sessionFile)) fs.unlinkSync(sessionFile);
-
+  // build step with the synthesized technical description.
+  //
+  // The session file is deliberately NOT deleted yet. It used to be cleared
+  // here, before the build ran, so a build failure destroyed the whole
+  // discovery conversation as well - the user lost both the app AND every
+  // answer they had given, and had to start over from scratch. It is cleared
+  // only after a successful build, below.
   if (!asJson) {
     if (parsed.note) console.log(`AI: ${parsed.note}\n`);
     console.log('--- 합의된 요구사항 (엔지니어링 설명) ---');
@@ -262,6 +265,11 @@ async function main() {
     generateOk = false;
     buildResult = { error: (err.stdout || err.message || '').toString().slice(-2000) };
   }
+
+  // Only now is the conversation safe to discard. On failure it stays, so the
+  // next message continues the same discovery conversation instead of
+  // starting from nothing.
+  if (generateOk && fs.existsSync(sessionFile)) fs.unlinkSync(sessionFile);
 
   if (asJson) {
     console.log(

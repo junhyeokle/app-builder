@@ -7,6 +7,21 @@ import { statusInfo, TONE_STYLE } from '@/lib/status-labels';
 
 type ChatMessage = { role: 'user' | 'ai'; text: string };
 
+// What POST /api/projects/[slug]/chat can return. Previously this was the
+// implicit `any` from res.json(); naming it means a route change that drops a
+// field shows up here instead of as undefined at runtime.
+type ChatResponse = {
+  type?: 'question' | 'spec' | 'modified' | 'declined' | 'rolled_back' | 'unsupported';
+  question?: string;
+  message?: string;
+  note?: string;
+  appName?: string;
+  spec?: { appName?: string };
+  generateOk?: boolean;
+  previewVersion?: number;
+  error?: string;
+};
+
 type Project = {
   slug: string;
   app_name: string | null;
@@ -135,17 +150,36 @@ export function ProjectWorkspace({ initialProject }: { initialProject: Project }
     setBusy(true);
     setBuildStarted(false);
 
-    const res = await fetch(`/api/projects/${project.slug}/chat`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: text }),
-    });
-    const result = await res.json();
-    setBusy(false);
-    setProgressStage(null);
+    // Everything from here is wrapped: res.json() used to run BEFORE
+    // setBusy(false) with no catch, so any non-JSON response (a 500 HTML
+    // error page) or a dropped connection threw and left busy stuck true
+    // forever - spinner spinning, input disabled, only a reload to escape.
+    // The finally clause is the actual fix; the catch just says something
+    // useful instead of failing silently.
+    let result: ChatResponse = {};
+    try {
+      const res = await fetch(`/api/projects/${project.slug}/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: text }),
+      });
+      result = await res.json();
+    } catch {
+      setMessages((m) => [
+        ...m,
+        { role: 'ai', text: '서버와 연결이 끊겼어요. 잠시 후 다시 시도해주세요. (방금 보낸 내용은 반영되지 않았어요)' },
+      ]);
+      return;
+    } finally {
+      setBusy(false);
+      setProgressStage(null);
+    }
 
+    // Each of these falls back rather than pushing `undefined` as message
+    // text: typing the response surfaced that they all assumed the field was
+    // present, and an absent one would have rendered an empty bubble.
     if (result.type === 'question') {
-      setMessages((m) => [...m, { role: 'ai', text: result.question }]);
+      setMessages((m) => [...m, { role: 'ai', text: result.question ?? '(응답을 받지 못했어요)' }]);
       setProject((p) => ({ ...p, status: 'chatting' }));
     } else if (result.type === 'spec') {
       setMessages((m) => [
@@ -156,12 +190,10 @@ export function ProjectWorkspace({ initialProject }: { initialProject: Project }
     } else if (result.type === 'modified') {
       // V0.2: successful modification - bump preview_version so the iframe's
       // cache-busting query param changes and it reloads the rebuilt export.
-      setMessages((m) => [...m, { role: 'ai', text: result.note }]);
-      setProject((p) => ({ ...p, preview_version: result.previewVersion }));
-    } else if (result.type === 'declined' || result.type === 'rolled_back') {
-      setMessages((m) => [...m, { role: 'ai', text: result.message }]);
-    } else if (result.type === 'unsupported') {
-      setMessages((m) => [...m, { role: 'ai', text: result.message }]);
+      setMessages((m) => [...m, { role: 'ai', text: result.note ?? '수정이 적용됐습니다.' }]);
+      setProject((p) => ({ ...p, preview_version: result.previewVersion ?? p.preview_version + 1 }));
+    } else if (result.type === 'declined' || result.type === 'rolled_back' || result.type === 'unsupported') {
+      setMessages((m) => [...m, { role: 'ai', text: result.message ?? '요청을 처리하지 못했어요.' }]);
     } else if (result.error) {
       setMessages((m) => [...m, { role: 'ai', text: `오류: ${result.error}` }]);
     }
@@ -170,7 +202,19 @@ export function ProjectWorkspace({ initialProject }: { initialProject: Project }
   async function requestApk() {
     setBuildingApk(true);
     setProject((p) => ({ ...p, status: 'building_apk' }));
-    await fetch(`/api/projects/${project.slug}/apk`, { method: 'POST' });
+    try {
+      const res = await fetch(`/api/projects/${project.slug}/apk`, { method: 'POST' });
+      if (!res.ok) throw new Error(String(res.status));
+    } catch {
+      // Same failure mode as sendMessage had: without this the UI sits on
+      // "APK 빌드 중..." forever even though nothing was ever started.
+      setBuildingApk(false);
+      setProject((p) => ({ ...p, status: 'ready' }));
+      setMessages((m) => [
+        ...m,
+        { role: 'ai', text: 'APK 빌드를 시작하지 못했어요. 잠시 후 다시 시도해주세요.' },
+      ]);
+    }
   }
 
   const isReady = project.status === 'ready' || project.status === 'ready_with_apk';
