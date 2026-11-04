@@ -1,4 +1,4 @@
-MVP V0.1
+MVP V0.2 (in progress)
 
 App Develop SAAS
 
@@ -32,13 +32,18 @@ So this SAAS help them to build App without any of this knowledge or skills.
 6. In-browser live preview via Expo Web (react-native-web), rendered inside the platform immediately after generation — no device/QR step required for the default flow.
 7. One-click APK build via EAS Build, downloadable by the user.
 
-### Out of Scope (V0.1 — deferred to later versions)
-1. Post-generation modification/maintenance (editing an already-generated app via follow-up natural-language requests). The full generation loop must work first; modification is V0.2+.
-2. Freeform (non-template) generation for app types outside the template's coverage. V0.1 proves the template path end-to-end first.
-3. iOS builds.
-4. App store submission (Play Store / App Store review and publishing).
-5. Automatic cloud infrastructure provisioning for running/hosting the deployed app (beyond producing an installable APK).
-6. Support for arbitrary frontend/backend frameworks — V0.1 is constrained to a single fixed stack.
+### Added since V0.1 (see ROADMAP.md for the decisions behind each)
+1. **Post-generation modification** (`generator/modify.js`) — follow-up natural-language requests edit an existing app. Scope is a versioned allow-list (currently ADD_FIELD / UI_CHANGE / BEHAVIOR_CHANGE); anything outside it is declined rather than half-attempted. Protected by a git snapshot, build validation, and automatic rollback.
+2. **Freeform generation** (`generator/freeform-analyze.js` -> `freeform.js`) — for apps the template shape cannot represent at all. A discovery conversation reasons about the technical capabilities a plain-language request implies and confirms them one at a time, then the model designs the whole app from scratch. Still experimental: lower first-attempt success rate than the template path, and not yet wired to the modification feature.
+3. **Automatic repair** (`generator/lib/auto-repair.js`) — a failed build hands the compiler error back to the model to fix its own output, up to twice, before giving up. Silent to the user when it succeeds (a passing build is the proof); logged either way so recurring errors can earn a permanent prompt rule.
+
+### Still out of scope
+1. iOS builds.
+2. App store submission (Play Store / App Store review and publishing).
+3. Automatic cloud infrastructure provisioning for running/hosting the deployed app (beyond producing an installable APK).
+4. Support for arbitrary frontend/backend frameworks — the stack stays fixed.
+5. Modification of freeform-generated apps (generation only, for now).
+6. Apps complex enough that generating them exceeds the model's output-token budget in one call — this is what actually limits the ceiling today, not model capability. Staged/per-screen generation is the planned answer (ROADMAP.md).
 
 ## 5. User Flow
 1. User logins to web platform.
@@ -54,9 +59,15 @@ So this SAAS help them to build App without any of this knowledge or skills.
 
 ## 6. System Architecture
 
-### Generated App Stack (fixed for V0.1)
+### Generated App Stack (fixed)
 - Frontend: React Native via Expo
 - Backend/DB: Supabase (Postgres, Auth, Row Level Security for per-project data isolation)
+
+### Two Supabase projects, on purpose
+- **Platform project** — `platform_projects` plus the accounts of people using the builder.
+- **Generated-apps project** — every generated app's tables (prefixed per project) plus those apps' own end users.
+
+These were one project until 2026-11-04, which meant a single shared `auth.users` pool: anyone who signed up inside a generated app could log into the builder with the same credentials, and auth settings could not differ between the builder and the apps it generates. Generated apps still share one project with each other — that part is intended, and table-name prefixing keeps them isolated.
 
 ### Platform Web App Stack
 - The platform itself (login, project creation, chat, preview, download) is built with **Next.js** — chosen so the existing Node-based generator scripts can be absorbed directly as backend API routes, and the preview/chat UI stays in the same React ecosystem.
@@ -80,5 +91,7 @@ APK building is a deliberately separate, explicit step (not bundled into every g
 - Real-device verification (Expo Go + QR) is available as a secondary/optional check, not the default preview path.
 
 ### Known Risk Areas
-- Modification safety (preserving existing functionality while applying follow-up changes) is deferred to V0.2, but the git-based storage and build-validation approach are chosen specifically so that work can build on this foundation later.
+- Build validation proves a generated app **compiles and exports**, never that it does what was asked. A screen whose button does the wrong thing passes every check — the preview is what catches that, and it is why the preview is not optional.
 - Native-device-only behavior may not be fully represented in the Expo Web preview; APK installation remains the final verification step before considering a generation "done."
+- Generation quality degrades as an app gets more complex, and past a point the single generation call exceeds the output-token budget and fails outright. Automatic repair does not help there (a retry truncates again).
+- The platform shells out to the generator scripts and depends on the Expo toolchain, git, and local disk state, so it needs a long-lived server — it cannot be deployed to a serverless host as-is.
