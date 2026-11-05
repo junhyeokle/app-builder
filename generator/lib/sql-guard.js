@@ -93,6 +93,13 @@ function assertSafeGeneratedSql(sql, tablePrefix) {
   const required = `${tablePrefix}__`;
   const statements = splitStatements(sql);
 
+  // Tracked so a table cannot be created without being secured. Enforced in
+  // code and not left to the prompt, because the prompt got this wrong once
+  // already and the result was a world-readable table.
+  const created = new Set();
+  const rlsEnabled = new Set();
+  const policied = new Set();
+
   for (const stmt of statements) {
     const flat = stmt.replace(/\s+/g, ' ').trim();
     const match = ALLOWED.map((a) => ({ a, m: flat.match(a.re) })).find((x) => x.m);
@@ -104,11 +111,37 @@ function assertSafeGeneratedSql(sql, tablePrefix) {
           `"${flat.slice(0, 120)}"`
       );
     }
-    const table = match.m[match.a.tableGroup];
-    if (!table.toLowerCase().startsWith(required)) {
+    const table = match.m[match.a.tableGroup].toLowerCase();
+    if (!table.startsWith(required)) {
       throw new Error(
         `Generated SQL rejected: "${match.a.name}" targets "${table}", which is not ` +
           `prefixed with "${required}" - a generated app may only touch its own tables.`
+      );
+    }
+    if (match.a.name === 'create table') created.add(table);
+    if (match.a.name === 'alter table ... enable rls') rlsEnabled.add(table);
+    if (match.a.name === 'create policy') policied.add(table);
+  }
+
+  // Every generated app shares one database AND one public anon key, so a
+  // table without RLS is readable and writable by every other generated app
+  // and by anyone who pulls that key out of an app bundle. The prefix only
+  // avoids name collisions - RLS is the only access boundary there is. See
+  // lib/db-rules.js.
+  for (const table of created) {
+    if (!rlsEnabled.has(table)) {
+      throw new Error(
+        `Generated SQL rejected: table "${table}" is created without ` +
+          `"alter table ... enable row level security". Every generated app shares ` +
+          `one database and one public anon key, so a table without RLS is readable ` +
+          `and writable by every other app.`
+      );
+    }
+    if (!policied.has(table)) {
+      throw new Error(
+        `Generated SQL rejected: table "${table}" has row level security enabled but ` +
+          `no policies, which denies all access through the anon key and makes the ` +
+          `table useless. Add policies (scoped to auth.uid() = user_id for per-user data).`
       );
     }
   }

@@ -88,11 +88,31 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   // only calls freeform.js once the conversation resolves what the app
   // actually needs (including whether it needs auth at all).
   if (project.mode === 'freeform') {
+    // Freeform apps are now modifiable too, via their own script: modify.js
+    // cannot serve them because it assumes the template's fixed three-file
+    // layout and a spec file on disk, neither of which a freeform app has.
     if (MODIFIABLE_STATUSES.includes(project.status)) {
-      return NextResponse.json({
-        type: 'unsupported',
-        message: '프리폼으로 만든 앱은 아직 수정 기능을 지원하지 않습니다. 생성까지만 지원돼요.',
-      });
+      const result = await runGeneratorScript('freeform-modify.js', slug, message);
+      const messages: ChatMsg[] = [...existingMessages, { role: 'user', text: message }];
+
+      if (result.type === 'declined') {
+        messages.push({ role: 'ai', text: result.reason as string });
+        await supabase.from('platform_projects').update({ messages, progress_stage: null }).eq('slug', slug);
+        return NextResponse.json({ type: 'declined', message: result.reason });
+      }
+      if (result.type === 'rolled_back') {
+        messages.push({ role: 'ai', text: result.message as string });
+        await supabase.from('platform_projects').update({ messages, progress_stage: null }).eq('slug', slug);
+        return NextResponse.json({ type: 'rolled_back', message: result.message });
+      }
+      // type === 'applied'
+      messages.push({ role: 'ai', text: result.note as string });
+      const previewVersion = (project.preview_version ?? 0) + 1;
+      await supabase
+        .from('platform_projects')
+        .update({ messages, preview_version: previewVersion, progress_stage: null })
+        .eq('slug', slug);
+      return NextResponse.json({ type: 'modified', note: result.note, previewVersion });
     }
 
     const messages: ChatMsg[] = [...existingMessages, { role: 'user', text: message }];

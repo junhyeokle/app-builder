@@ -35,6 +35,7 @@ const { DETERMINISTIC } = require('./lib/model-config');
 const { linkNodeModules, resolveInside } = require('./lib/scaffold');
 const { assertSafeGeneratedSql, applyStatementsIdempotently } = require('./lib/sql-guard');
 const { ENV_CONSTRAINTS } = require('./lib/env-constraints');
+const { DB_RULES, perUserTableExample } = require('./lib/db-rules');
 const { validateBuild } = require('./lib/build-validate');
 const { validateWithRepair, buildRepairPrompt } = require('./lib/auto-repair');
 
@@ -77,7 +78,7 @@ User's app request: "${description}"
 
 Hard requirements (non-negotiable infrastructure conventions - everything else, INCLUDING whether this app needs accounts/login at all, is your creative call driven by the description above):
 
-1. Multiple generated apps share ONE Supabase project. Every table you create MUST be named "${tablePrefix}__<your_table_name>" (always starting with this exact prefix) to avoid colliding with other apps' tables. If (and only if) the app above needs per-user data ownership, every such table needs a "user_id uuid not null references auth.users(id) on delete cascade" column and row-level security policies scoped to "auth.uid() = user_id" for select/insert/update/delete (see example below). If the app has no accounts and no per-user data, tables can skip user_id/RLS entirely - still use the table prefix regardless.
+1. ${DB_RULES.replace('<PREFIX>', tablePrefix)}
 
 2. If the app uses Supabase Auth at all, the client (wherever you create it, e.g. src/lib/supabase.ts) MUST use this exact pattern so each app's login session doesn't leak into other apps sharing this origin:
 
@@ -97,17 +98,8 @@ export const supabase = createClient(
 
 5. Use Expo Router (file-based routing under src/app/). Root layout at src/app/_layout.tsx.
 
-6. Example of the required table/RLS pattern IF the app has per-user owned data (adapt the actual columns to your own table, but follow this exact structure for ownership + policies; skip user_id/RLS entirely for tables that aren't per-user, e.g. shared public data):
-create table if not exists public.${tablePrefix}__example (
-  id uuid primary key default gen_random_uuid(),
-  user_id uuid not null references auth.users (id) on delete cascade,
-  created_at timestamptz not null default now()
-);
-alter table public.${tablePrefix}__example enable row level security;
-create policy "owner select" on public.${tablePrefix}__example for select using (auth.uid() = user_id);
-create policy "owner insert" on public.${tablePrefix}__example for insert with check (auth.uid() = user_id);
-create policy "owner update" on public.${tablePrefix}__example for update using (auth.uid() = user_id);
-create policy "owner delete" on public.${tablePrefix}__example for delete using (auth.uid() = user_id);
+6. The required shape for a per-user table:
+${perUserTableExample(tablePrefix)}
 
 ${ENV_CONSTRAINTS}
 
