@@ -285,6 +285,23 @@ async function main() {
           appName: buildResult?.appName,
           note: parsed.note,
           error: buildResult?.error,
+          // The synthesized requirements are returned so the platform can
+          // persist them. Until now they existed only inside this process:
+          // the description was passed to freeform.js as an argv string and
+          // then discarded, so nothing afterwards could answer "what was this
+          // app supposed to do?" - which is exactly what a later modification
+          // needs, and a large part of why freeform had no modify path.
+          //
+          // requirementState goes with it because it is the structured form
+          // of the same answer (which capabilities this app does and does not
+          // need), useful both for modification context and for judging an
+          // app's complexity without re-deriving it.
+          //
+          // Returned even when generateOk is false: a failed build still
+          // leaves a project whose intent is worth keeping, for a retry and
+          // for diagnosis.
+          description: parsed.description,
+          requirementState: parsed.state,
         })
     );
   }

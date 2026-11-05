@@ -229,9 +229,16 @@ async function main() {
     // The model wrote this SQL and it runs on a privileged connection, so it
     // is checked against an allow-list of statement shapes first - see
     // lib/sql-guard.js.
-    assertSafeGeneratedSql(result.schemaSql, tablePrefix);
-    await applySchema(result.schemaSql);
-    console.log('  schema applied.');
+    const statementCount = assertSafeGeneratedSql(result.schemaSql, tablePrefix);
+    if (statementCount === 0) {
+      // The correct outcome for an app that needs no backend at all, which
+      // freeform is explicitly allowed to decide (a local-only notepad, a
+      // single-player game). Don't open a connection for nothing.
+      console.log('  no tables needed for this app - skipped.');
+    } else {
+      await applySchema(result.schemaSql);
+      console.log(`  schema applied (${statementCount} statements).`);
+    }
   } catch (err) {
     console.error('SCHEMA APPLY FAILED:', err.message);
     console.log(

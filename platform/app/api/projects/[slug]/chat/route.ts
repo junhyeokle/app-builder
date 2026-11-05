@@ -107,6 +107,20 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
 
       // type === 'freeform_discovery_complete'
       const generateOk = result.generateOk as boolean;
+
+      // What the discovery conversation actually agreed on, persisted so
+      // anything later can answer "what was this app supposed to do?". It
+      // used to live only inside the generator process and get thrown away,
+      // which is why a freeform project could be generated but never
+      // modified. Shaped so it cannot be mistaken for a template spec (which
+      // has resource/screen) - freeform-modify.js keys off `mode`.
+      const freeformSpec = {
+        mode: 'freeform' as const,
+        appName: (result.appName as string) ?? project.app_name ?? null,
+        description: (result.description as string) ?? null,
+        requirementState: result.requirementState ?? null,
+      };
+
       if (!generateOk) {
         messages.push({ role: 'ai', text: '생성에 실패했습니다. 다른 설명으로 다시 시도해보세요.' });
         // last_error is a diagnosis-only side channel (never shown to the
@@ -116,7 +130,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
         // failure means digging through the DB by hand every time.
         await supabase
           .from('platform_projects')
-          .update({ status: 'failed', messages, progress_stage: null, last_error: (result.error as string) || null })
+          // The spec is saved even on failure: the intent is still worth
+          // keeping, for a retry and for diagnosis.
+          .update({
+            status: 'failed',
+            messages,
+            progress_stage: null,
+            last_error: (result.error as string) || null,
+            spec: freeformSpec,
+          })
           .eq('slug', slug);
         return NextResponse.json({
           type: 'spec',
@@ -130,7 +152,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
       const note = (result.note as string) || '앱이 생성됐습니다.';
       messages.push({ role: 'ai', text: note });
       const appName = project.app_name || (result.appName as string);
-      await supabase.from('platform_projects').update({ app_name: appName, status: 'ready', messages, progress_stage: null, last_error: null }).eq('slug', slug);
+      await supabase
+        .from('platform_projects')
+        .update({
+          app_name: appName,
+          status: 'ready',
+          messages,
+          progress_stage: null,
+          last_error: null,
+          spec: freeformSpec,
+        })
+        .eq('slug', slug);
       return NextResponse.json({ type: 'spec', appName, note, generateOk: true });
     } catch (err) {
       const e = err as { stdout?: string; message: string };

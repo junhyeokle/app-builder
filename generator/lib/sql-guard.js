@@ -78,15 +78,20 @@ function splitStatements(sql) {
 
 // Throws on anything not recognised. tablePrefix is the project's prefix
 // WITHOUT the trailing "__" (e.g. "proj_abc123").
+//
+// Returns the number of statements, which may legitimately be ZERO: an empty
+// schema is the correct answer for an app that needs no database at all -
+// a single-player game, or a notepad that stores everything on the device.
+// Rejecting empty here (which it did at first) contradicted the whole point
+// of letting freeform decide an app needs no backend, and failed generation
+// for exactly the simple apps it was supposed to make easy.
 function assertSafeGeneratedSql(sql, tablePrefix) {
-  if (typeof sql !== 'string' || sql.trim() === '') {
-    throw new Error('Generated SQL rejected: empty or not a string.');
+  if (sql === null || sql === undefined) return 0;
+  if (typeof sql !== 'string') {
+    throw new Error(`Generated SQL rejected: expected a string, got ${typeof sql}.`);
   }
   const required = `${tablePrefix}__`;
   const statements = splitStatements(sql);
-  if (statements.length === 0) {
-    throw new Error('Generated SQL rejected: no statements found.');
-  }
 
   for (const stmt of statements) {
     const flat = stmt.replace(/\s+/g, ' ').trim();
