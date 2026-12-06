@@ -1,0 +1,31 @@
+APPLY | trial slugs: 11 proj-kvg7qx proj-1h7mi9 proj-54kk0s proj-vplsvn proj-nxg1vx proj-s2ypv4 proj-55ve5g proj-c2cog4 proj-69nhwz proj-apfv91 proj-ybegxs
+tables in apps DB: 24 | trial tables: 13
+    proj_1h7mi9__books
+    proj_54kk0s__categories
+    proj_54kk0s__expenses
+    proj_55ve5g__book_memos
+    proj_55ve5g__books
+    proj_69nhwz__comments
+    proj_69nhwz__project_members
+    proj_69nhwz__projects
+    proj_69nhwz__tasks
+    proj_apfv91__restaurants
+    proj_c2cog4__categories
+    proj_c2cog4__expenses
+    proj_nxg1vx__restaurants
+dropped 13 | tables now: 11 (expected 11)
+platform rows matching: 11 proj-1h7mi9:ready_with_apk proj-54kk0s:ready proj-55ve5g:ready proj-69nhwz:ready proj-apfv91:ready proj-c2cog4:ready proj-kvg7qx:ready proj-nxg1vx:ready proj-s2ypv4:ready proj-vplsvn:failed proj-ybegxs:chatting
+rows deleted: 11
+rows remaining for account A: 14 habit-tracker:ready inventory-manager:ready workout-tracker:ready proj-4w01ru:ready proj-sbfk6n:ready shopping-list:ready proj-ffmod:ready proj-drf8zg:ready proj-no8wmi:failed proj-bxmhsm:ready proj-jpcykd:chatting proj-sqqeze:chatting proj-dpx3hg:ready proj-4d65oi:ready_with_apk
+   proj-kvg7qx dir: removed | session file: none
+   proj-1h7mi9 dir: removed | session file: none
+   proj-54kk0s dir: removed | session file: none
+   proj-vplsvn dir: removed | session file: removed
+   proj-nxg1vx dir: removed | session file: none
+   proj-s2ypv4 dir: removed | session file: none
+   proj-55ve5g dir: removed | session file: none
+   proj-c2cog4 dir: removed | session file: none
+   proj-69nhwz dir: removed | session file: none
+   proj-apfv91 dir: removed | session file: none
+   proj-ybegxs dir: none | session file: removed
+project dirs now: 23 (before trial: 23)

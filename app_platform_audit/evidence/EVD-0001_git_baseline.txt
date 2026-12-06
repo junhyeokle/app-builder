@@ -1,0 +1,98 @@
+# EVD-0001 git baseline — captured 2026-11-15 18:58:58 KST
+## HEAD
+b904c1fa99387af53d61a61cbc46ef39219cec6d
+2026-11-05 17:04:42 +0900
+Add modification for freeform apps, and stop generating unsecured tables
+## branch / upstream
+## main...origin/main
+ahead/behind origin/main: 0	0
+## worktrees
+/Users/junhyeokle/Desktop/mobile_app_dev_platform  b904c1f [main]
+## stash entries: 0
+## status --porcelain
+ M ROADMAP.md
+ M app-template/src/app/index.tsx
+ M app-template/src/app/login.tsx
+ M generator/analyze.js
+ M generator/freeform-analyze.js
+ M generator/freeform-modify.js
+ M generator/freeform.js
+ M generator/generate.js
+ M generator/modify.js
+ M platform/app/api/projects/[slug]/chat/route.ts
+ M platform/app/api/projects/[slug]/route.ts
+ M platform/app/globals.css
+ M platform/app/layout.tsx
+ M platform/app/login/page.tsx
+ M platform/app/page.tsx
+ M platform/app/projects/[slug]/page.tsx
+ M platform/app/projects/[slug]/project-workspace.tsx
+D  platform/app/projects/logout-button.tsx
+D  platform/app/projects/new-project-button.tsx
+ M platform/app/projects/page.tsx
+D  platform/app/projects/project-list.tsx
+ M platform/package-lock.json
+ M platform/package.json
+?? app_platform_audit/
+?? generator/lib/app-language.js
+?? generator/lib/capabilities.js
+?? generator/lib/gemini.js
+?? generator/specs/proj-drf8zg.json
+?? platform/app/api/projects/[slug]/cancel/
+?? platform/app/api/projects/[slug]/code/
+?? platform/app/api/projects/[slug]/download/
+?? platform/app/projects/[slug]/code-panel.tsx
+?? platform/app/projects/[slug]/devices.ts
+?? platform/app/projects/[slug]/highlight.ts
+?? platform/app/projects/[slug]/icons.tsx
+?? platform/app/projects/[slug]/use-resizable.ts
+?? platform/app/projects/[slug]/workspace-sidebar.tsx
+?? platform/lib/generator-runs.ts
+?? platform/lib/project-archive.ts
+?? platform/lib/project-source.ts
+?? platform/lib/user-errors.ts
+## diff --stat HEAD
+ ROADMAP.md                                         |  245 +++-
+ app-template/src/app/index.tsx                     |   12 +-
+ app-template/src/app/login.tsx                     |   10 +-
+ generator/analyze.js                               |   17 +-
+ generator/freeform-analyze.js                      |   47 +-
+ generator/freeform-modify.js                       |   17 +-
+ generator/freeform.js                              |   24 +-
+ generator/generate.js                              |   17 +-
+ generator/modify.js                                |   17 +-
+ platform/app/api/projects/[slug]/chat/route.ts     |  113 +-
+ platform/app/api/projects/[slug]/route.ts          |   35 +
+ platform/app/globals.css                           | 1534 +++++++++++++++++++-
+ platform/app/layout.tsx                            |   18 +-
+ platform/app/login/page.tsx                        |    7 +-
+ platform/app/page.tsx                              |   61 +-
+ platform/app/projects/[slug]/page.tsx              |   33 +-
+ platform/app/projects/[slug]/project-workspace.tsx |  851 +++++++----
+ platform/app/projects/logout-button.tsx            |   21 -
+ platform/app/projects/new-project-button.tsx       |   46 -
+ platform/app/projects/page.tsx                     |   38 +-
+ platform/app/projects/project-list.tsx             |   74 -
+ platform/package-lock.json                         |  117 ++
+ platform/package.json                              |    3 +
+ 23 files changed, 2741 insertions(+), 616 deletions(-)
+## tracked files per top-level dir
+   1 .gitignore
+   1 MILESTONES.md
+   1 PROBLEM.md
+   1 README.md
+   1 ROADMAP.md
+   1 THOUGHT.md
+  52 app-template
+  26 generator
+  35 platform
+## tools
+node v24.16.0 npm 11.13.0
+supabase: not found
+eas: not found
+expo: not found
+docker: /usr/local/bin/docker
+adb: not found
+emulator: not found
+## OS
+ProductName:		macOS ProductVersion:		15.6.1 BuildVersion:		24G90 

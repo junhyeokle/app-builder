@@ -1,0 +1,38 @@
+# EVD-0016 — Stage D: two-account authorization tests against local next dev (session 005, 2026-11-16 18:20 KST)
+# Accounts: two owner-created, confirmed throw-away accounts (credentials never stored in audit files). Fingerprint 715294cc… unchanged before/after.
+# Scope: only rows with slug prefix audit-/../audit- created by the script, and one hand-made dummy directory. No generator, Gemini or EAS call. Random suffix kept as produced.
+
+login A ok, login B ok, distinct users: true | auth cookie names: sb-<ref>-auth-token
+
+== T1 direct row writes through the Supabase API (user B, own rows only)
+insert own row with status=ready, mode=template  -> ACCEPTED {"slug":"audit-b-hx0lv2","status":"ready","mode":"template"}
+update own row: slug -> "../audit-trav-…", status, apk_url, spec -> ACCEPTED {"slug":"../audit-trav-hx0lv2","status":"ready_with_apk","apk_url":"https://example.invalid/x.apk"}
+insert a row owned by A while signed in as B      -> REJECTED (expected): 42501
+rows of other users visible to B via API          -> 0
+
+== T3 preview of A's project
+B  GET /preview/<A slug>      -> 200 text/html | contains A content: true | inline script served: true | CSP: null | X-Frame-Options: null
+anonymous GET /preview/<A slug>/x.png -> 200 text/html | contains A content: true
+same-origin API with only B's cookies (what a preview script could call) -> 200 | is JSON list: true
+
+== T5 B against A's project on the other routes
+B GET   /api/projects/<A slug>/code          -> 404 {"error":"Project not found"}
+B GET   /api/projects/<A slug>/download      -> 404 {"error":"Project not found"}
+B GET   /api/projects/<A slug>/progress      -> 200 {"progress_stage":null}
+B POST  /api/projects/<A slug>/cancel        -> 404 {"error":"Project not found"}
+B PATCH /api/projects/<A slug>               -> 404 {"error":"Project not found"}
+A GET   own /code (control)                      -> 200 | has own source: true
+
+== T2 B sends DELETE for A's project
+before: dir exists = true
+B DELETE /api/projects/<A slug> -> 200 {"ok":true}
+after : dir exists = false
+A's row still present = true (status ready)
+A GET own preview afterwards -> 404 {"error":"No preview build found for this project yet"}
+
+== cleanup
+delete audit row ../audit-trav-… -> removed 1
+delete audit row audit-victim-… -> removed 1
+dummy dir removed/absent: true
+remaining audit rows for A: 0
+remaining audit rows for B: 0
