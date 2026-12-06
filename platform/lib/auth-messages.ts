@@ -6,6 +6,7 @@ const KNOWN_ERRORS: Record<string, string> = {
   'Invalid login credentials': '이메일 또는 비밀번호가 올바르지 않습니다.',
   'User already registered': '이미 가입된 이메일입니다.',
   'Email not confirmed': '이메일 인증이 필요합니다. 메일함을 확인해주세요.',
+  'New password should be different from the old password.': '이전과 다른 비밀번호를 입력해주세요.',
 };
 
 export function translateAuthError(message: string): string {
