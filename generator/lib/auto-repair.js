@@ -56,13 +56,15 @@ function totalSize(files) {
  * @param {object}   o
  * @param {string}   o.slug            project slug, for the log
  * @param {string}   o.pipeline        'generate' | 'modify' | 'freeform', for the log
- * @param {function} o.validate        () => { ok, stage?, error? }
+ * @param {function} o.validate        () => { ok, stage?, error?, loadCheck?, repairable? }
  * @param {function} o.repair          async (errorText, attempt) => files|null
  * @param {function} o.applyFiles      (files) => void
  * @param {object}   [o.currentFiles]  files as written, for the shrink check
  * @param {number}   [o.maxAttempts]   repair rounds, default 2
  * @param {function} [o.onAttempt]     async (attempt) => void, for progress display
- * @returns {Promise<{ ok, attempts, error?, suspectedRemoval? }>}
+ * @returns {Promise<{ ok, attempts, error?, suspectedRemoval?, loadCheck? }>}
+ * A result with repairable: false (the build host lacks something, e.g. the
+ * required load-check browser) is returned at once: no code change fixes it.
  */
 async function validateWithRepair({
   slug,
@@ -75,7 +77,8 @@ async function validateWithRepair({
   onAttempt,
 }) {
   let result = validate();
-  if (result.ok) return { ok: true, attempts: 0 };
+  if (result.ok) return { ok: true, attempts: 0, loadCheck: result.loadCheck };
+  if (result.repairable === false) return { ok: false, attempts: 0, error: result.error, loadCheck: result.loadCheck };
 
   let files = currentFiles;
   let suspectedRemoval = false;
@@ -109,14 +112,15 @@ async function validateWithRepair({
     files = merged;
 
     result = validate();
+    if (result.repairable === false) break;
     if (result.ok) {
       logAttempt({ slug, pipeline, attempt, event: 'repaired', suspectedRemoval });
-      return { ok: true, attempts: attempt, suspectedRemoval };
+      return { ok: true, attempts: attempt, suspectedRemoval, loadCheck: result.loadCheck };
     }
   }
 
   logAttempt({ slug, pipeline, event: 'gave_up', attempts: maxAttempts, error: (result.error || '').slice(0, 2000) });
-  return { ok: false, attempts: maxAttempts, error: result.error, suspectedRemoval };
+  return { ok: false, attempts: maxAttempts, error: result.error, suspectedRemoval, loadCheck: result.loadCheck };
 }
 
 // The repair prompt. Narrow on purpose: it gets a concrete compiler error

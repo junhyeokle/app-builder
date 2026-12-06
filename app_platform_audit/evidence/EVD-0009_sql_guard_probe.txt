@@ -1,0 +1,8 @@
+ACCEPTED A baseline per-user table statements=3
+ACCEPTED B CTAS from auth.users + open policy statements=3
+ACCEPTED C CTAS from another project table statements=3
+ACCEPTED D world-writable policy statements=3
+REJECTED E drop foreign table :: Generated SQL rejected: statement is not an allowed shape (only create table / alter table
+REJECTED F other prefix :: Generated SQL rejected: "create table" targets "proj_other__x", which is not prefixed with
+REJECTED G dollar quote :: Generated SQL rejected: dollar-quoted block ($$) is not allowed.
+ACCEPTED H policy on own table reading auth.users statements=3

@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
@@ -62,12 +63,7 @@ export default function LoginPage() {
       >
         <div className="space-y-1.5">
           <div className="flex items-center gap-2">
-            <div
-              className="flex h-9 w-9 items-center justify-center rounded-xl text-base font-bold text-white"
-              style={{ background: 'linear-gradient(135deg, var(--primary), var(--primary-hover))' }}
-            >
-              ✦
-            </div>
+            <div className="brand-mark">A</div>
             <h1 className="text-lg font-semibold">App Builder</h1>
           </div>
           <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
@@ -95,6 +91,16 @@ export default function LoginPage() {
             style={{ borderColor: 'var(--border)', background: 'var(--surface-muted)' }}
           />
         </div>
+
+        {mode === 'signIn' && (
+          <Link
+            href="/login/reset"
+            className="block text-right text-xs transition hover:opacity-80"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            비밀번호를 잊으셨나요?
+          </Link>
+        )}
 
         {error && (
           <p className="rounded-lg px-3 py-2 text-sm" style={{ background: 'var(--accent-red-bg)', color: 'var(--accent-red)' }}>

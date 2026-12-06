@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { isValidSlug } from '@/lib/generated-projects';
 
 // Lightweight polling endpoint - the frontend hits this every second or so
 // while a chat POST is in flight (which can take anywhere from a few
@@ -10,11 +11,14 @@ import { createClient } from '@/lib/supabase/server';
 // affects the actual generation result.
 export async function GET(request: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
+  if (!isValidSlug(slug)) return NextResponse.json({ error: 'Invalid project slug' }, { status: 400 });
 
   const supabase = await createClient();
   const { data: userData } = await supabase.auth.getUser();
   if (!userData.user) return NextResponse.json({ error: 'Not signed in' }, { status: 401 });
 
-  const { data } = await supabase.from('platform_projects').select('progress_stage').eq('slug', slug).single();
-  return NextResponse.json({ progress_stage: data?.progress_stage ?? null });
+  // RLS-scoped: someone else's project and a missing one both come back empty.
+  const { data } = await supabase.from('platform_projects').select('progress_stage').eq('slug', slug).maybeSingle();
+  if (!data) return NextResponse.json({ error: 'Project not found' }, { status: 404 });
+  return NextResponse.json({ progress_stage: data.progress_stage ?? null });
 }

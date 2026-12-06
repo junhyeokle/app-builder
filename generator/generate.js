@@ -5,15 +5,25 @@
 require('dotenv').config();
 const fs = require('fs');
 const path = require('path');
-const { execSync } = require('child_process');
-const { GoogleGenerativeAI } = require('@google/generative-ai');
+const { execFileSync } = require('child_process');
 const { Client } = require('pg');
 const { setProgress } = require('./lib/progress');
-const { DETERMINISTIC } = require('./lib/model-config');
-const { linkNodeModules, resolveInside } = require('./lib/scaffold');
-const { assertSafeGeneratedSql, applyStatementsIdempotently } = require('./lib/sql-guard');
+const { generateText, resolveModel, reportUsageOnExit } = require('./lib/llm');
+
+// Keep this run's usage for RESULT_JSON and print LLM_USAGE_JSON on exit.
+reportUsageOnExit();
+// The template pipeline has always generated with the chat-tier model (it
+// fills three slot files after a reference, not a whole app): that stays the
+// default here when APP_BUILDER_GENERATION_MODEL is unset.
+const TEMPLATE_DEFAULT_MODEL = 'gemini-3.1-flash-lite';
+const { linkNodeModules, resolveInside, resolveModelPath, isScaffoldJunk, writeAppIdentity, writeScaffoldIgnores } = require('./lib/scaffold');
+const { assertValidSlug } = require('./lib/slug');
+const { specReadPath } = require('./lib/state-paths');
+const { assertSafeGeneratedSql, applyStatementsIdempotently, assertSafeWithExistingPolicies } = require('./lib/sql-guard');
+const { tablesNotYetCreated, dropTablesCreatedByRun } = require('./lib/schema-rollback');
 const { ENV_CONSTRAINTS, TEMPLATE_CONSTRAINTS } = require('./lib/env-constraints');
-const { validateBuild } = require('./lib/build-validate');
+const { appLanguageRules } = require('./lib/app-language');
+const { validateBuild, publishPreview } = require('./lib/build-validate');
 const { validateWithRepair, buildRepairPrompt } = require('./lib/auto-repair');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -31,9 +41,20 @@ const SLOT_FILES_TO_SKIP = new Set([
   'src/services/todos.ts',
   'src/app/index.tsx',
   'supabase/schema.sql',
+  // The device library belongs only to freeform apps with a device feed
+  // (lib/scaffold.js installDeviceLib); a list app has no device.
+  'src/lib/device.ts',
+  'src/lib/device-config.ts',
 ]);
 
 const SKIP_DIRS = new Set(['node_modules', '.expo', 'dist', '.git']);
+
+// The one model-written file that legitimately lives outside src/: it is an
+// expected key of the template pipeline, it is never executed by the build,
+// and it only reaches the database through assertSafeGeneratedSql. It is
+// accepted ONLY in the initial write; every other model-chosen path goes
+// through resolveModelPath (src/ only).
+const SCHEMA_FILE = 'supabase/schema.sql';
 
 function copyScaffold(destDir, slug) {
   fs.mkdirSync(destDir, { recursive: true });
@@ -41,6 +62,7 @@ function copyScaffold(destDir, slug) {
   function walk(relDir) {
     const srcDir = path.join(SCAFFOLD_DIR, relDir);
     for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
+      if (isScaffoldJunk(entry.name)) continue;
       const relPath = path.join(relDir, entry.name);
       if (entry.isDirectory()) {
         if (SKIP_DIRS.has(entry.name)) continue;
@@ -60,6 +82,8 @@ function copyScaffold(destDir, slug) {
 
   // Reuse the already-installed scaffold deps instead of a fresh npm install.
   linkNodeModules(SCAFFOLD_DIR, destDir);
+  // .easignore + .gitignore entries for agent/editor state (lib/scaffold.js).
+  writeScaffoldIgnores(destDir);
   // Give this project its own EXPO_PUBLIC_PROJECT_SLUG so its Supabase auth
   // session is stored under a key unique to this app (see app-template's
   // lib/supabase.ts and PROBLEM.md #3 batch 6 - without this, every
@@ -105,6 +129,8 @@ Requirements:
 - The SQL file creates table "${spec.resource.table}" with the same RLS pattern (user_id ownership, 4 policies: select/insert/update/delete).
 - Use the exact same import alias style ("@/types/...", "@/services/...", "@/lib/...", "@/components/...", "@/contexts/auth-context", "@/constants/theme").
 
+${appLanguageRules()}
+
 ${ENV_CONSTRAINTS}
 ${TEMPLATE_CONSTRAINTS}
 
@@ -145,13 +171,21 @@ function applyTablePrefixToServices(content, originalTable, prefixedTable) {
   return content.replace(pattern, `$1${prefixedTable}$2`);
 }
 
-async function applySchema(sql) {
+async function applySchema(sql, tablePrefix) {
   // Generated apps' tables live in the GENERATED-APPS Supabase project
   // (project B), separate from the platform's own - see
   // platform/supabase/schema.sql for why.
   const client = new Client({ connectionString: process.env.APPS_DATABASE_URL });
   await client.connect();
   try {
+    // Again with the policies the database already has on this project's
+    // tables (a regeneration keeps them), so a new policy cannot close a
+    // policy cycle with one of them - see existingPolicySql. Read-only, and
+    // before anything is created.
+    // Fails closed if the policies cannot be read (before anything is created).
+    await assertSafeWithExistingPolicies(client, sql, tablePrefix);
+    createdThisRun.tables = await tablesNotYetCreated(client, sql);
+    createdThisRun.prefix = tablePrefix;
     // Statement-at-a-time so an already-existing policy/table does not abort
     // the whole schema - see lib/sql-guard.js for why that matters.
     return await applyStatementsIdempotently(client, sql);
@@ -160,22 +194,48 @@ async function applySchema(sql) {
   }
 }
 
-// Gemini's free/shared tiers return 503/429 under load; the same retry shape
-// is used by every pipeline.
-async function callGeminiWithRetry(model, prompt) {
-  const maxAttempts = 5;
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    try {
-      const result = await model.generateContent(prompt);
-      return result.response.text();
-    } catch (err) {
-      const retryable = err?.status === 503 || err?.status === 429;
-      if (!retryable || attempt === maxAttempts) throw err;
-      const waitMs = attempt * 5000;
-      console.log(`  Gemini busy (status ${err.status}), retrying in ${waitMs / 1000}s... (${attempt}/${maxAttempts})`);
-      await new Promise((r) => setTimeout(r, waitMs));
+// Tables this run created, dropped again if the generation then fails (see
+// lib/schema-rollback.js). Empty until the schema is applied.
+const createdThisRun = { tables: [], prefix: null };
+
+// Set once the generation is committed; from then on it is final, and a
+// late cancel must not drop the tables the committed app uses.
+let finished = false;
+
+// Runs the rollback once, however many failure paths reach it.
+let exiting = null;
+function exitFailed() {
+  exiting ??= (async () => {
+    if (createdThisRun.prefix && !finished) {
+      await dropTablesCreatedByRun(process.env.APPS_DATABASE_URL, createdThisRun.tables, createdThisRun.prefix);
     }
-  }
+    process.exit(1);
+  })();
+  return exiting;
+}
+
+// Cancel (platform lib/generator-runs.ts) sends SIGTERM to the process group
+// and SIGKILL 20s later (KILL_GRACE_MS), so the rollback has that long.
+for (const signal of ['SIGTERM', 'SIGINT']) {
+  process.on(signal, () => {
+    if (finished) {
+      console.error(`Received ${signal} - the generation is already committed, finishing.`);
+      return;
+    }
+    console.error(`Received ${signal} - rolling back.`);
+    exitFailed();
+  });
+}
+
+// One generation-role call through the provider-neutral layer (lib/llm).
+async function callModel(model, prompt) {
+  const { text } = await generateText({
+    model,
+    role: 'generation',
+    prompt,
+    onRetry: (waitMs, err) => console.log(`  model busy (${err.status ?? err.message}), retrying in ${waitMs / 1000}s...`),
+  });
+  return text;
 }
 
 function parseResponse(text) {
@@ -195,23 +255,39 @@ async function main() {
     console.error('Usage: node generate.js <spec-name>  (e.g. shopping-list)');
     process.exit(1);
   }
-
-  const spec = JSON.parse(fs.readFileSync(path.join(__dirname, 'specs', `${specName}.json`), 'utf8'));
+  // The spec name picks a file under specs/, and spec.slug becomes a
+  // directory that is rmSync'd below and the SQL table prefix - validate
+  // both before any filesystem, DB or model work.
+  let spec;
+  try {
+    assertValidSlug(specName);
+    const specPath = specReadPath(specName);
+    if (!specPath) throw new Error(`No spec found for "${specName}".`);
+    spec = JSON.parse(fs.readFileSync(specPath, 'utf8'));
+    assertValidSlug(spec.slug);
+  } catch (err) {
+    console.error(err.message);
+    process.exit(1);
+  }
+  // The model (APP_BUILDER_GENERATION_MODEL, validated) before any work.
+  const model = resolveModel('generation', { fallbackId: TEMPLATE_DEFAULT_MODEL });
+  // resource.libFileName came out of the model (analyze.js) and is
+  // interpolated into src/types/<name>.ts and src/services/<name>.ts, so it
+  // must be a plain file-name stem: no dots, no separators.
+  if (typeof spec.resource?.libFileName !== 'string' || !/^[a-z0-9][a-z0-9-]{0,60}$/i.test(spec.resource.libFileName)) {
+    console.error(`Invalid resource.libFileName in spec: ${JSON.stringify(spec.resource?.libFileName)}`);
+    process.exit(1);
+  }
   const referenceTypes = fs.readFileSync(path.join(SCAFFOLD_DIR, 'src/types/todos.ts'), 'utf8');
   const referenceServices = fs.readFileSync(path.join(SCAFFOLD_DIR, 'src/services/todos.ts'), 'utf8');
   const referenceScreen = fs.readFileSync(path.join(SCAFFOLD_DIR, 'src/app/index.tsx'), 'utf8');
   const referenceSql = fs.readFileSync(path.join(SCAFFOLD_DIR, 'supabase/schema.sql'), 'utf8');
 
-  console.log(`[1/5] Calling Gemini to generate "${spec.appName}"...`);
+  console.log(`[1/5] Calling ${model.displayName} to generate "${spec.appName}"...`);
   await setProgress(spec.slug, '코드를 작성하고 있어요...');
-  const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-  const model = genAI.getGenerativeModel({
-    model: 'gemini-3.1-flash-lite',
-    generationConfig: DETERMINISTIC,
-  });
   const prompt = buildPrompt(spec, referenceTypes, referenceServices, referenceScreen, referenceSql);
 
-  const text = await callGeminiWithRetry(model, prompt);
+  const text = await callModel(model, prompt);
 
   const files = parseResponse(text);
   const expectedKeys = [
@@ -238,11 +314,15 @@ async function main() {
   console.log(`[2/5] Assembling project at ${path.relative(ROOT, destDir)}...`);
   fs.rmSync(destDir, { recursive: true, force: true });
   copyScaffold(destDir, spec.slug);
+  // The scaffold's app.json is named "app-template" (the login screen, copied
+  // verbatim, shows expo.name as the app's title) and carries a shared
+  // scheme / package - see writeAppIdentity.
+  writeAppIdentity(destDir, spec.slug, spec.appName);
 
   for (const [relPath, content] of Object.entries(files)) {
     // relPath came out of the model's "===FILE: ...===" markers - validate it
     // stays inside the project before writing (see lib/scaffold.js).
-    const destPath = resolveInside(destDir, relPath);
+    const destPath = relPath === SCHEMA_FILE ? resolveInside(destDir, relPath) : resolveModelPath(destDir, relPath);
     fs.mkdirSync(path.dirname(destPath), { recursive: true });
     fs.writeFileSync(destPath, content);
     console.log(`  wrote ${relPath} (${content.length} bytes)`);
@@ -254,12 +334,13 @@ async function main() {
     // The model wrote this SQL and it runs on a privileged connection, so it
     // is checked against an allow-list of statement shapes first - see
     // lib/sql-guard.js.
-    assertSafeGeneratedSql(files['supabase/schema.sql'], spec.slug.replace(/-/g, '_'));
-    await applySchema(files['supabase/schema.sql']);
+    const tablePrefix = spec.slug.replace(/-/g, '_');
+    assertSafeGeneratedSql(files['supabase/schema.sql'], tablePrefix);
+    await applySchema(files['supabase/schema.sql'], tablePrefix);
     console.log('  schema applied.');
   } catch (err) {
     console.error('SCHEMA APPLY FAILED:', err.message);
-    process.exit(1);
+    await exitFailed();
   }
 
   console.log('[4/5] Running build validation (tsc + expo export)...');
@@ -271,7 +352,15 @@ async function main() {
     validate: () => validateBuild(destDir, spec.slug),
     applyFiles: (repaired) => {
       for (const [relPath, content] of Object.entries(repaired)) {
-        fs.writeFileSync(resolveInside(destDir, relPath), content);
+        // The schema was already applied to the database above; a rewritten
+        // file would only make the on-disk record disagree with it.
+        if (relPath === SCHEMA_FILE) {
+          console.log(`  ignored repair output for ${SCHEMA_FILE} (schema already applied)`);
+          continue;
+        }
+        const dest = resolveModelPath(destDir, relPath);
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        fs.writeFileSync(dest, content);
       }
     },
     repair: async (errorText) => {
@@ -280,12 +369,12 @@ async function main() {
         const abs = path.join(destDir, relPath);
         if (fs.existsSync(abs)) onDisk[relPath] = fs.readFileSync(abs, 'utf8');
       }
-      const raw = await callGeminiWithRetry(
+      const raw = await callModel(
         model,
         buildRepairPrompt({
           errorText,
           files: onDisk,
-          extraRules: `- This app's spec must still be satisfied: ${spec.screen.description}\n${ENV_CONSTRAINTS}\n${TEMPLATE_CONSTRAINTS}`,
+          extraRules: `- This app's spec must still be satisfied: ${spec.screen.description}\n${appLanguageRules()}\n${ENV_CONSTRAINTS}\n${TEMPLATE_CONSTRAINTS}`,
         })
       );
       const cleaned = raw.trim().replace(/^```json\s*/i, '').replace(/^```\s*/, '').replace(/```\s*$/, '');
@@ -299,8 +388,13 @@ async function main() {
   if (!repairOutcome.ok) {
     console.error('[5/5] BUILD VALIDATION FAILED after automatic repair attempts:');
     console.error((repairOutcome.error || '').slice(-2000));
-    process.exit(1);
+    await exitFailed();
   }
+  // Validation exported to a staging dir; this generation is final now.
+  publishPreview(destDir);
+  // Whether the preview was opened in a browser before publishing, for the
+  // build log and the platform ('passed', 'skipped: no browser', ...).
+  console.log(`  load check: ${repairOutcome.loadCheck || 'not run'}`);
   if (repairOutcome.attempts > 0) {
     console.log(`  (recovered automatically after ${repairOutcome.attempts} repair attempt(s))`);
   }
@@ -310,18 +404,21 @@ async function main() {
   // the user later asks to build an APK - see ROADMAP.md's modification
   // architecture notes.
   console.log('[baseline] Creating git snapshot of the initial generation...');
-  execSync('git init -q', { cwd: destDir });
-  execSync('git add -A', { cwd: destDir });
-  execSync('git -c user.email=bot@appbuilder.local -c user.name="App Builder Bot" commit -q -m "Initial generation"', {
-    cwd: destDir,
-  });
+  execFileSync('git', ['init', '-q'], { cwd: destDir });
+  execFileSync('git', ['add', '-A'], { cwd: destDir });
+  execFileSync(
+    'git',
+    ['-c', 'user.email=bot@appbuilder.local', '-c', 'user.name=App Builder Bot', 'commit', '-q', '-m', 'Initial generation'],
+    { cwd: destDir }
+  );
+  finished = true;
 
   console.log(`\nSUCCESS. Generated project at: ${destDir}`);
   console.log(`Schema already applied to Supabase as table "${prefixedTable}" — no manual SQL step needed.`);
   console.log(`Preview: cd ${path.relative(ROOT, destDir)} && npx expo start --web`);
 }
 
-main().catch((err) => {
+main().catch(async (err) => {
   console.error(err);
-  process.exit(1);
+  await exitFailed();
 });

@@ -1,0 +1,14 @@
+The app is a personal finance tracker built with React Native and Expo.
+
+1. Authentication: Email/password-based authentication using Supabase Auth. All data is scoped to the authenticated user via Postgres RLS.
+2. Data Storage: Supabase Postgres database. Tables:
+   - `transactions`: id, user_id, amount, type (income/expense), category, memo, date.
+   - `budgets`: id, user_id, category, limit_amount, month_year.
+3. Core Features:
+   - Dashboard: Displays monthly income/expense totals and a list of recent transactions.
+   - Budgeting: Users can set a monthly limit per category. The dashboard checks the current month's spending against these limits and displays a warning if the limit is exceeded.
+   - Search: A search bar on the transaction list allows filtering by memo text or exact amount.
+   - Statistics: A view showing aggregated spending per category for the selected month.
+4. Navigation: Expo Router for file-based navigation (Login/Signup screens, Dashboard, Add Transaction, Statistics, Settings).
+5. UI: Built using @expo/ui and standard React Native components.
+6. Data Sync: Data is fetched from the database on load and after any mutation (add/edit/delete). No real-time subscriptions are used.

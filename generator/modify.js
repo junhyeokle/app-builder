@@ -11,19 +11,30 @@
 require('dotenv').config();
 const fs = require('fs');
 const path = require('path');
-const { execSync } = require('child_process');
-const { GoogleGenerativeAI } = require('@google/generative-ai');
 const { Client } = require('pg');
 const { setProgress } = require('./lib/progress');
-const { DETERMINISTIC } = require('./lib/model-config');
-const { resolveInside } = require('./lib/scaffold');
+const { generateText, resolveModel, reportUsageOnExit, llmUsage } = require('./lib/llm');
+
+// Keep this run's usage for RESULT_JSON and print LLM_USAGE_JSON on exit.
+reportUsageOnExit();
+// Same default as generate.js: the template pipeline has always used the
+// chat-tier model; APP_BUILDER_GENERATION_MODEL overrides it.
+const TEMPLATE_DEFAULT_MODEL = 'gemini-3.1-flash-lite';
+const { resolveModelPath } = require('./lib/scaffold');
+const { assertValidSlug } = require('./lib/slug');
+// Both were used below without being imported (a ReferenceError on every
+// run since specs moved to the state dir) - found by scripts/llm-layer-probe.js.
+const { specReadPath, specWritePath } = require('./lib/state-paths');
 const { ENV_CONSTRAINTS, TEMPLATE_CONSTRAINTS } = require('./lib/env-constraints');
-const { validateBuild } = require('./lib/build-validate');
+const { PAYMENT_MODIFY_RULE } = require('./lib/payment-policy');
+const { appLanguageRules } = require('./lib/app-language');
+const { validateBuild, publishPreview } = require('./lib/build-validate');
+const { cleanStart, guardModification, restoreLastCommit, commitModification } = require('./lib/modification-guard');
+const { limitModelSqlTime, runModelStatement } = require('./lib/sql-guard');
 const { validateWithRepair, buildRepairPrompt } = require('./lib/auto-repair');
 
 const ROOT = path.resolve(__dirname, '..');
 const OUT_BASE = process.env.GENERATED_PROJECTS_DIR || path.join(ROOT, '..', 'app-builder-generated-projects');
-const SPECS_DIR = path.join(__dirname, 'specs');
 
 const ALLOWED_REQUEST_TYPES = ['ADD_FIELD', 'UI_CHANGE', 'BEHAVIOR_CHANGE'];
 
@@ -36,7 +47,11 @@ This version ONLY supports these request types:
 
 Anything else (removing/renaming fields, removing auth, adding new screens, changing navigation, changing the overall app structure, adding entirely unrelated features) is UNSUPPORTED in this version. When a request is unsupported, say so plainly and candidly (like a teammate leveling with them about a current limitation, maybe with a brief reason why) and do not attempt a partial version of it.
 
+${PAYMENT_MODIFY_RULE}
+
 You will be given the current spec and the current contents of three files: a types file, a services file, and the screen file. Only modify what the request actually requires - preserve everything else exactly, including code style and structure.
+
+${appLanguageRules()}
 
 ${ENV_CONSTRAINTS}
 ${TEMPLATE_CONSTRAINTS}
@@ -84,20 +99,15 @@ User's modification request: "${request}"
 Remember: file paths in your "files" object must be exactly "${paths.types}", "${paths.services}", "${paths.screen}" (only the ones that actually need to change).`;
 }
 
-async function callGeminiWithRetry(model, prompt) {
-  const maxAttempts = 5;
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    try {
-      const result = await model.generateContent(prompt);
-      return result.response.text();
-    } catch (err) {
-      const retryable = err?.status === 503 || err?.status === 429;
-      if (!retryable || attempt === maxAttempts) throw err;
-      const waitMs = attempt * 5000;
-      console.log(`  (busy, retrying in ${waitMs / 1000}s...)`);
-      await new Promise((r) => setTimeout(r, waitMs));
-    }
-  }
+// One generation-role call through the provider-neutral layer (lib/llm).
+async function callModel(model, prompt) {
+  const { text } = await generateText({
+    model,
+    role: 'generation',
+    prompt,
+    onRetry: (waitMs, err) => console.log(`  model busy (${err.status ?? err.message}), retrying in ${waitMs / 1000}s...`),
+  });
+  return text;
 }
 
 function parseJsonResponse(text) {
@@ -159,14 +169,12 @@ async function applyFieldMigration(prefixedTable, field) {
       `add column if not exists ${client.escapeIdentifier(field.name)} ` +
       `${sqlType} ${defaultClause} ${nullClause};`
     ).replace(/\s+/g, ' ');
-    await client.query(sql);
+    // Same protocol and timeouts as model-written SQL (lib/sql-guard.js).
+    await limitModelSqlTime(client);
+    await runModelStatement(client, sql);
   } finally {
     await client.end();
   }
-}
-
-function gitRun(cmd, cwd) {
-  return execSync(cmd, { cwd, stdio: 'pipe' }).toString();
 }
 
 async function main() {
@@ -178,15 +186,37 @@ async function main() {
     console.error('Usage: node modify.js <slug> "<modification request>" [--json]');
     process.exit(1);
   }
+  // The slug becomes a directory under OUT_BASE and a SQL table prefix, so
+  // reject anything but the platform's own shape before touching either.
+  try {
+    assertValidSlug(slug);
+  } catch (err) {
+    console.error(err.message);
+    process.exit(1);
+  }
+  // The model (APP_BUILDER_GENERATION_MODEL, validated) before any work.
+  const model = resolveModel('generation', { fallbackId: TEMPLATE_DEFAULT_MODEL });
 
   const projectDir = path.join(OUT_BASE, slug);
-  const specPath = path.join(SPECS_DIR, `${slug}.json`);
-  if (!fs.existsSync(projectDir) || !fs.existsSync(specPath)) {
+  const specPath = specReadPath(slug);
+  if (!fs.existsSync(projectDir) || !specPath) {
     console.error(`No generated project/spec found for "${slug}". Run generate.js first.`);
     process.exit(1);
   }
 
+  // Before reading anything: leftovers of a killed run must not reach the
+  // model as "current code" or the next commit (lib/modification-guard.js).
+  const startState = cleanStart(projectDir);
+  if (startState !== 'clean') console.log(`  working tree: ${startState}`);
+
   const spec = JSON.parse(fs.readFileSync(specPath, 'utf8'));
+  // resource.libFileName came out of the model (analyze.js) and is
+  // interpolated into src/types/<name>.ts and src/services/<name>.ts, so it
+  // must be a plain file-name stem: no dots, no separators.
+  if (typeof spec.resource?.libFileName !== 'string' || !/^[a-z0-9][a-z0-9-]{0,60}$/i.test(spec.resource.libFileName)) {
+    console.error(`Invalid resource.libFileName in spec: ${JSON.stringify(spec.resource?.libFileName)}`);
+    process.exit(1);
+  }
   const paths = {
     types: `src/types/${spec.resource.libFileName}.ts`,
     services: `src/services/${spec.resource.libFileName}.ts`,
@@ -197,22 +227,17 @@ async function main() {
   const currentServices = fs.readFileSync(path.join(projectDir, paths.services), 'utf8');
   const currentScreen = fs.readFileSync(path.join(projectDir, paths.screen), 'utf8');
 
-  console.log(`[1/4] Asking Gemini to classify and plan: "${request}"...`);
+  console.log(`[1/4] Asking ${model.displayName} to classify and plan: "${request}"...`);
   await setProgress(slug, "요청을 분석하고 있어요...");
-  const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-  const model = genAI.getGenerativeModel({
-    model: 'gemini-3.1-flash-lite',
-    generationConfig: DETERMINISTIC,
-  });
   const prompt = buildPrompt(spec, currentTypes, currentServices, currentScreen, request, paths);
-  const text = await callGeminiWithRetry(model, prompt);
+  const text = await callModel(model, prompt);
   const result = parseJsonResponse(text);
 
   if (!result.supported || !ALLOWED_REQUEST_TYPES.includes(result.requestType)) {
     const declineReason =
       result.declineReason || '이 종류의 수정은 아직 지원하지 않습니다. (필드 추가, 화면/문구 변경, 동작 변경만 지원돼요)';
     if (asJson) {
-      console.log('RESULT_JSON:' + JSON.stringify({ type: 'declined', reason: declineReason }));
+      console.log('RESULT_JSON:' + JSON.stringify({ type: 'declined', reason: declineReason, llmUsage: llmUsage() }));
     } else {
       console.log(`거절됨: ${declineReason}`);
     }
@@ -221,9 +246,12 @@ async function main() {
 
   console.log(`[2/4] Applying ${result.requestType} and writing files...`);
   await setProgress(slug, "코드를 수정하고 있어요...");
+  guard = guardModification(projectDir);
   for (const [relPath, content] of Object.entries(result.files || {})) {
-    // Model-chosen path - validate containment before writing.
-    fs.writeFileSync(resolveInside(projectDir, relPath), content);
+    // Model-chosen path - must stay inside src/ (see resolveModelPath).
+    const dest = resolveModelPath(projectDir, relPath);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.writeFileSync(dest, content);
   }
 
   console.log('[3/4] Running build validation...');
@@ -242,7 +270,9 @@ async function main() {
     validate: () => validateBuild(projectDir, slug),
     applyFiles: (files) => {
       for (const [relPath, content] of Object.entries(files)) {
-        fs.writeFileSync(resolveInside(projectDir, relPath), content);
+        const dest = resolveModelPath(projectDir, relPath);
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        fs.writeFileSync(dest, content);
       }
     },
     repair: async (errorText) => {
@@ -257,9 +287,9 @@ async function main() {
       const prompt = buildRepairPrompt({
         errorText,
         files: onDisk,
-        extraRules: `- The user's original request was: "${request}" - it must still be satisfied after the fix.\n${ENV_CONSTRAINTS}\n${TEMPLATE_CONSTRAINTS}`,
+        extraRules: `- The user's original request was: "${request}" - it must still be satisfied after the fix.\n${appLanguageRules()}\n${ENV_CONSTRAINTS}\n${TEMPLATE_CONSTRAINTS}`,
       });
-      const raw = await callGeminiWithRetry(model, prompt);
+      const raw = await callModel(model, prompt);
       return parseJsonResponse(raw).files || null;
     },
     onAttempt: async (n) => {
@@ -268,16 +298,17 @@ async function main() {
     },
   });
   const buildOk = repairOutcome.ok;
+  console.log(`  load check: ${repairOutcome.loadCheck || 'not run'}`);
   if (!buildOk) {
     console.error('  build still failing after repair attempts:', (repairOutcome.error || '').slice(-1500));
   }
 
   function rollback(reason) {
-    gitRun('git checkout -- .', projectDir);
-    gitRun('git clean -fd -- src', projectDir); // remove any new untracked files under src/
+    restoreLastCommit(projectDir);
+    guard.done();
     const message = `수정을 적용하다가 ${reason} 이전 상태로 되돌렸습니다. 다른 방식으로 다시 요청해보세요.`;
     if (asJson) {
-      console.log('RESULT_JSON:' + JSON.stringify({ type: 'rolled_back', message }));
+      console.log('RESULT_JSON:' + JSON.stringify({ type: 'rolled_back', message, llmUsage: llmUsage() }));
     } else {
       console.log(message);
     }
@@ -294,6 +325,10 @@ async function main() {
   // (it's given the current spec as context but can still miss this) -
   // `add column if not exists` already makes the DB side idempotent, but
   // the spec.json array has no such protection on its own.
+  // From here the database may change, and a cancel must not undo the code
+  // half of a change whose database half has landed.
+  guard.committing();
+  let specChanged = false;
   const fieldAlreadyExists =
     result.fieldDelta && spec.resource.fields.some((f) => f.name === result.fieldDelta.name);
   if (result.requestType === 'ADD_FIELD' && result.fieldDelta && !fieldAlreadyExists) {
@@ -312,28 +347,39 @@ async function main() {
       return;
     }
     spec.resource.fields.push(result.fieldDelta);
-    fs.writeFileSync(specPath, JSON.stringify(spec, null, 2));
+    specChanged = true;
   } else if (fieldAlreadyExists) {
     console.log(`[4/4] Field "${result.fieldDelta.name}" already existed in the spec - skipped duplicate.`);
   } else {
     console.log('[4/4] No schema change needed.');
   }
 
-  gitRun('git add -A', projectDir);
-  gitRun(
-    `git -c user.email=bot@appbuilder.local -c user.name="App Builder Bot" commit -q -m ${JSON.stringify('Modification: ' + request)}`,
-    projectDir
-  );
+  // Commit, then the spec (it lives outside the repo, so written only once
+  // the code it describes is committed), then the preview: a kill in
+  // between leaves the old preview of committed code, never a new preview of
+  // code that cleanStart() would revert.
+  commitModification(projectDir, 'Modification: ' + request);
+  if (specChanged) fs.writeFileSync(specWritePath(slug), JSON.stringify(spec, null, 2));
+  publishPreview(projectDir);
 
   const note = result.note || '수정이 적용됐습니다.';
   if (asJson) {
-    console.log('RESULT_JSON:' + JSON.stringify({ type: 'applied', note, requestType: result.requestType }));
+    console.log('RESULT_JSON:' + JSON.stringify({ type: 'applied', note, requestType: result.requestType, loadCheck: repairOutcome.loadCheck || 'not run', llmUsage: llmUsage() }));
   } else {
     console.log(`완료: ${note}`);
   }
+  guard.done();
 }
+
+// Set once files start being written; see lib/modification-guard.js.
+let guard = null;
 
 main().catch((err) => {
   console.error(err);
+  try {
+    guard?.abort();
+  } catch (restoreErr) {
+    console.error('Restore failed:', restoreErr.message);
+  }
   process.exit(1);
 });

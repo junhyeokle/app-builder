@@ -1,0 +1,211 @@
+# EVD-0013 — Read-only catalog/count queries on both dev Supabase projects (stage B, approved 2026-11-16)
+# Run 2026-11-16 15:46 KST inside 'begin transaction read only' … 'rollback'. Script: session scratchpad db-readonly.js (queries reproduced in SESSION_004). No row contents selected; slugs are project identifiers.
+
+################ PLATFORM project (A)
+
+== session role (1)
+  {"current_user":"postgres","session_user":"postgres","super":false,"bypassrls":true,"pg":"17.11"}
+
+== privileges of this role on sensitive relations (1)
+  {"auth_users_select":true,"public_create":true,"auth_usage":true}
+
+== extensions (5)
+  {"extname":"pg_stat_statements"}
+  {"extname":"pgcrypto"}
+  {"extname":"plpgsql"}
+  {"extname":"supabase_vault"}
+  {"extname":"uuid-ossp"}
+
+== auth.users count (1)
+  {"users":2,"unconfirmed":1}
+
+== public tables: rls flag, policy count, live rows (estimate) (1)
+  {"tbl":"platform_projects","rls":true,"force":false,"policies":4,"est_rows":14}
+
+== public policies (4)
+  {"tbl":"platform_projects","name":"Users can delete their own projects","cmd":"DELETE","roles":"{public}","qual":"(auth.uid() = user_id)","with_check":null}
+  {"tbl":"platform_projects","name":"Users can insert their own projects","cmd":"INSERT","roles":"{public}","qual":null,"with_check":"(auth.uid() = user_id)"}
+  {"tbl":"platform_projects","name":"Users can view their own projects","cmd":"SELECT","roles":"{public}","qual":"(auth.uid() = user_id)","with_check":null}
+  {"tbl":"platform_projects","name":"Users can update their own projects","cmd":"UPDATE","roles":"{public}","qual":"(auth.uid() = user_id)","with_check":null}
+
+== table grants to anon/authenticated (public schema) (2)
+  {"tbl":"platform_projects","grantee":"anon","privs":"DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"}
+  {"tbl":"platform_projects","grantee":"authenticated","privs":"DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"}
+
+== functions in public (0)
+
+== platform_projects columns (14)
+  {"column_name":"id","data_type":"uuid","is_nullable":"NO","column_default":"gen_random_uuid()"}
+  {"column_name":"user_id","data_type":"uuid","is_nullable":"NO","column_default":null}
+  {"column_name":"slug","data_type":"text","is_nullable":"NO","column_default":null}
+  {"column_name":"app_name","data_type":"text","is_nullable":"YES","column_default":null}
+  {"column_name":"spec","data_type":"jsonb","is_nullable":"YES","column_default":null}
+  {"column_name":"status","data_type":"text","is_nullable":"NO","column_default":"'chatting'::text"}
+  {"column_name":"apk_url","data_type":"text","is_nullable":"YES","column_default":null}
+  {"column_name":"mode","data_type":"text","is_nullable":"NO","column_default":"'template'::text"}
+  {"column_name":"messages","data_type":"jsonb","is_nullable":"NO","column_default":"'[]'::jsonb"}
+  {"column_name":"preview_version","data_type":"integer","is_nullable":"NO","column_default":"0"}
+  {"column_name":"progress_stage","data_type":"text","is_nullable":"YES","column_default":null}
+  {"column_name":"last_error","data_type":"text","is_nullable":"YES","column_default":null}
+  {"column_name":"created_at","data_type":"timestamp with time zone","is_nullable":"NO","column_default":"now()"}
+  {"column_name":"updated_at","data_type":"timestamp with time zone","is_nullable":"NO","column_default":"now()"}
+
+== platform_projects by mode/status (5)
+  {"mode":"freeform","status":"chatting","n":2,"owners":1}
+  {"mode":"freeform","status":"failed","n":1,"owners":1}
+  {"mode":"freeform","status":"ready","n":3,"owners":1}
+  {"mode":"freeform","status":"ready_with_apk","n":1,"owners":1}
+  {"mode":"template","status":"ready","n":7,"owners":1}
+
+== platform_projects slugs (identifiers only) (14)
+  {"slug":"shopping-list","mode":"template","status":"ready","has_apk":false,"has_error":false,"has_spec":true,"msgs":1,"stage_set":true,"created":"11-04","updated":"11-04 11:41"}
+  {"slug":"habit-tracker","mode":"template","status":"ready","has_apk":false,"has_error":false,"has_spec":true,"msgs":1,"stage_set":false,"created":"11-04","updated":"11-04 11:41"}
+  {"slug":"inventory-manager","mode":"template","status":"ready","has_apk":false,"has_error":false,"has_spec":true,"msgs":1,"stage_set":false,"created":"11-04","updated":"11-04 11:41"}
+  {"slug":"workout-tracker","mode":"template","status":"ready","has_apk":false,"has_error":false,"has_spec":true,"msgs":1,"stage_set":false,"created":"11-04","updated":"11-04 11:41"}
+  {"slug":"proj-4w01ru","mode":"template","status":"ready","has_apk":false,"has_error":false,"has_spec":true,"msgs":1,"stage_set":false,"created":"11-04","updated":"11-04 11:41"}
+  {"slug":"proj-sbfk6n","mode":"template","status":"ready","has_apk":false,"has_error":false,"has_spec":true,"msgs":1,"stage_set":false,"created":"11-04","updated":"11-04 11:41"}
+  {"slug":"proj-ffmod","mode":"freeform","status":"ready","has_apk":false,"has_error":false,"has_spec":true,"msgs":1,"stage_set":true,"created":"11-05","updated":"11-05 06:40"}
+  {"slug":"proj-drf8zg","mode":"template","status":"ready","has_apk":false,"has_error":false,"has_spec":true,"msgs":8,"stage_set":false,"created":"11-05","updated":"11-05 09:32"}
+  {"slug":"proj-no8wmi","mode":"freeform","status":"failed","has_apk":false,"has_error":true,"has_spec":false,"msgs":6,"stage_set":false,"created":"11-05","updated":"11-05 09:47"}
+  {"slug":"proj-bxmhsm","mode":"freeform","status":"ready","has_apk":false,"has_error":false,"has_spec":true,"msgs":8,"stage_set":false,"created":"11-06","updated":"11-06 10:18"}
+  {"slug":"proj-dpx3hg","mode":"freeform","status":"ready","has_apk":false,"has_error":false,"has_spec":true,"msgs":6,"stage_set":false,"created":"11-09","updated":"11-09 06:06"}
+  {"slug":"proj-sqqeze","mode":"freeform","status":"chatting","has_apk":false,"has_error":false,"has_spec":false,"msgs":2,"stage_set":false,"created":"11-12","updated":"11-12 11:41"}
+  {"slug":"proj-4d65oi","mode":"freeform","status":"ready_with_apk","has_apk":true,"has_error":false,"has_spec":true,"msgs":10,"stage_set":false,"created":"11-14","updated":"11-14 14:41"}
+  {"slug":"proj-jpcykd","mode":"freeform","status":"chatting","has_apk":false,"has_error":false,"has_spec":false,"msgs":0,"stage_set":false,"created":"11-14","updated":"11-14 12:27"}
+
+== distinct owners (1)
+  {"owners":1}
+
+== constraints/indexes (2)
+  {"indexname":"platform_projects_pkey"}
+  {"indexname":"platform_projects_slug_key"}
+
+== triggers on platform_projects (0)
+
+################ GENERATED-APPS project (B)
+
+== session role (1)
+  {"current_user":"postgres","session_user":"postgres","super":false,"bypassrls":true,"pg":"17.11"}
+
+== privileges of this role on sensitive relations (1)
+  {"auth_users_select":true,"public_create":true,"auth_usage":true}
+
+== extensions (5)
+  {"extname":"pg_stat_statements"}
+  {"extname":"pgcrypto"}
+  {"extname":"plpgsql"}
+  {"extname":"supabase_vault"}
+  {"extname":"uuid-ossp"}
+
+== auth.users count (1)
+  {"users":2,"unconfirmed":0}
+
+== public tables: rls flag, policy count, live rows (estimate) (11)
+  {"tbl":"captest__workflows","rls":true,"force":false,"policies":4,"est_rows":0}
+  {"tbl":"habit_tracker__habits","rls":true,"force":false,"policies":4,"est_rows":0}
+  {"tbl":"inventory_manager__inventory_items","rls":true,"force":false,"policies":4,"est_rows":0}
+  {"tbl":"proj_4d65oi__execution_logs","rls":true,"force":false,"policies":4,"est_rows":0}
+  {"tbl":"proj_4d65oi__workflows","rls":true,"force":false,"policies":4,"est_rows":1}
+  {"tbl":"proj_4w01ru__book_records","rls":true,"force":false,"policies":4,"est_rows":0}
+  {"tbl":"proj_bxmhsm__books","rls":true,"force":false,"policies":4,"est_rows":0}
+  {"tbl":"proj_drf8zg__notes","rls":true,"force":false,"policies":4,"est_rows":0}
+  {"tbl":"proj_sbfk6n__workout_logs","rls":true,"force":false,"policies":4,"est_rows":0}
+  {"tbl":"shopping_list__shopping_items","rls":true,"force":false,"policies":4,"est_rows":0}
+  {"tbl":"workout_tracker__workout_logs","rls":true,"force":false,"policies":4,"est_rows":0}
+
+== public policies (44)
+  {"tbl":"captest__workflows","name":"owner delete","cmd":"DELETE","roles":"{public}","qual":"(auth.uid() = user_id)","with_check":null}
+  {"tbl":"captest__workflows","name":"owner insert","cmd":"INSERT","roles":"{public}","qual":null,"with_check":"(auth.uid() = user_id)"}
+  {"tbl":"captest__workflows","name":"owner select","cmd":"SELECT","roles":"{public}","qual":"(auth.uid() = user_id)","with_check":null}
+  {"tbl":"captest__workflows","name":"owner update","cmd":"UPDATE","roles":"{public}","qual":"(auth.uid() = user_id)","with_check":null}
+  {"tbl":"habit_tracker__habits","name":"Users can delete their own habit_tracker__habits","cmd":"DELETE","roles":"{public}","qual":"(auth.uid() = user_id)","with_check":null}
+  {"tbl":"habit_tracker__habits","name":"Users can insert their own habit_tracker__habits","cmd":"INSERT","roles":"{public}","qual":null,"with_check":"(auth.uid() = user_id)"}
+  {"tbl":"habit_tracker__habits","name":"Users can view their own habit_tracker__habits","cmd":"SELECT","roles":"{public}","qual":"(auth.uid() = user_id)","with_check":null}
+  {"tbl":"habit_tracker__habits","name":"Users can update their own habit_tracker__habits","cmd":"UPDATE","roles":"{public}","qual":"(auth.uid() = user_id)","with_check":null}
+  {"tbl":"inventory_manager__inventory_items","name":"Users can delete their own inventory_manager__inventory_items","cmd":"DELETE","roles":"{public}","qual":"(auth.uid() = user_id)","with_check":null}
+  {"tbl":"inventory_manager__inventory_items","name":"Users can insert their own inventory_manager__inventory_items","cmd":"INSERT","roles":"{public}","qual":null,"with_check":"(auth.uid() = user_id)"}
+  {"tbl":"inventory_manager__inventory_items","name":"Users can view their own inventory_manager__inventory_items","cmd":"SELECT","roles":"{public}","qual":"(auth.uid() = user_id)","with_check":null}
+  {"tbl":"inventory_manager__inventory_items","name":"Users can update their own inventory_manager__inventory_items","cmd":"UPDATE","roles":"{public}","qual":"(auth.uid() = user_id)","with_check":null}
+  {"tbl":"proj_4d65oi__execution_logs","name":"owner delete","cmd":"DELETE","roles":"{public}","qual":"(auth.uid() = user_id)","with_check":null}
+  {"tbl":"proj_4d65oi__execution_logs","name":"owner insert","cmd":"INSERT","roles":"{public}","qual":null,"with_check":"(auth.uid() = user_id)"}
+  {"tbl":"proj_4d65oi__execution_logs","name":"owner select","cmd":"SELECT","roles":"{public}","qual":"(auth.uid() = user_id)","with_check":null}
+  {"tbl":"proj_4d65oi__execution_logs","name":"owner update","cmd":"UPDATE","roles":"{public}","qual":"(auth.uid() = user_id)","with_check":null}
+  {"tbl":"proj_4d65oi__workflows","name":"owner delete","cmd":"DELETE","roles":"{public}","qual":"(auth.uid() = user_id)","with_check":null}
+  {"tbl":"proj_4d65oi__workflows","name":"owner insert","cmd":"INSERT","roles":"{public}","qual":null,"with_check":"(auth.uid() = user_id)"}
+  {"tbl":"proj_4d65oi__workflows","name":"owner select","cmd":"SELECT","roles":"{public}","qual":"(auth.uid() = user_id)","with_check":null}
+  {"tbl":"proj_4d65oi__workflows","name":"owner update","cmd":"UPDATE","roles":"{public}","qual":"(auth.uid() = user_id)","with_check":null}
+  {"tbl":"proj_4w01ru__book_records","name":"Users can delete their own proj_4w01ru__book_records","cmd":"DELETE","roles":"{public}","qual":"(auth.uid() = user_id)","with_check":null}
+  {"tbl":"proj_4w01ru__book_records","name":"Users can insert their own proj_4w01ru__book_records","cmd":"INSERT","roles":"{public}","qual":null,"with_check":"(auth.uid() = user_id)"}
+  {"tbl":"proj_4w01ru__book_records","name":"Users can view their own proj_4w01ru__book_records","cmd":"SELECT","roles":"{public}","qual":"(auth.uid() = user_id)","with_check":null}
+  {"tbl":"proj_4w01ru__book_records","name":"Users can update their own proj_4w01ru__book_records","cmd":"UPDATE","roles":"{public}","qual":"(auth.uid() = user_id)","with_check":null}
+  {"tbl":"proj_bxmhsm__books","name":"owner delete","cmd":"DELETE","roles":"{public}","qual":"(auth.uid() = user_id)","with_check":null}
+  {"tbl":"proj_bxmhsm__books","name":"owner insert","cmd":"INSERT","roles":"{public}","qual":null,"with_check":"(auth.uid() = user_id)"}
+  {"tbl":"proj_bxmhsm__books","name":"owner select","cmd":"SELECT","roles":"{public}","qual":"(auth.uid() = user_id)","with_check":null}
+  {"tbl":"proj_bxmhsm__books","name":"owner update","cmd":"UPDATE","roles":"{public}","qual":"(auth.uid() = user_id)","with_check":null}
+  {"tbl":"proj_drf8zg__notes","name":"Users can delete their own proj_drf8zg__notes","cmd":"DELETE","roles":"{public}","qual":"(auth.uid() = user_id)","with_check":null}
+  {"tbl":"proj_drf8zg__notes","name":"Users can insert their own proj_drf8zg__notes","cmd":"INSERT","roles":"{public}","qual":null,"with_check":"(auth.uid() = user_id)"}
+  {"tbl":"proj_drf8zg__notes","name":"Users can view their own proj_drf8zg__notes","cmd":"SELECT","roles":"{public}","qual":"(auth.uid() = user_id)","with_check":null}
+  {"tbl":"proj_drf8zg__notes","name":"Users can update their own proj_drf8zg__notes","cmd":"UPDATE","roles":"{public}","qual":"(auth.uid() = user_id)","with_check":null}
+  {"tbl":"proj_sbfk6n__workout_logs","name":"Users can delete their own proj_sbfk6n__workout_logs","cmd":"DELETE","roles":"{public}","qual":"(auth.uid() = user_id)","with_check":null}
+  {"tbl":"proj_sbfk6n__workout_logs","name":"Users can insert their own proj_sbfk6n__workout_logs","cmd":"INSERT","roles":"{public}","qual":null,"with_check":"(auth.uid() = user_id)"}
+  {"tbl":"proj_sbfk6n__workout_logs","name":"Users can view their own proj_sbfk6n__workout_logs","cmd":"SELECT","roles":"{public}","qual":"(auth.uid() = user_id)","with_check":null}
+  {"tbl":"proj_sbfk6n__workout_logs","name":"Users can update their own proj_sbfk6n__workout_logs","cmd":"UPDATE","roles":"{public}","qual":"(auth.uid() = user_id)","with_check":null}
+  {"tbl":"shopping_list__shopping_items","name":"Users can delete their own shopping items","cmd":"DELETE","roles":"{public}","qual":"(auth.uid() = user_id)","with_check":null}
+  {"tbl":"shopping_list__shopping_items","name":"Users can insert their own shopping items","cmd":"INSERT","roles":"{public}","qual":null,"with_check":"(auth.uid() = user_id)"}
+  {"tbl":"shopping_list__shopping_items","name":"Users can view their own shopping items","cmd":"SELECT","roles":"{public}","qual":"(auth.uid() = user_id)","with_check":null}
+  {"tbl":"shopping_list__shopping_items","name":"Users can update their own shopping items","cmd":"UPDATE","roles":"{public}","qual":"(auth.uid() = user_id)","with_check":null}
+  {"tbl":"workout_tracker__workout_logs","name":"Users can delete their own workout_tracker__workout_logs","cmd":"DELETE","roles":"{public}","qual":"(auth.uid() = user_id)","with_check":null}
+  {"tbl":"workout_tracker__workout_logs","name":"Users can insert their own workout_tracker__workout_logs","cmd":"INSERT","roles":"{public}","qual":null,"with_check":"(auth.uid() = user_id)"}
+  {"tbl":"workout_tracker__workout_logs","name":"Users can view their own workout_tracker__workout_logs","cmd":"SELECT","roles":"{public}","qual":"(auth.uid() = user_id)","with_check":null}
+  {"tbl":"workout_tracker__workout_logs","name":"Users can update their own workout_tracker__workout_logs","cmd":"UPDATE","roles":"{public}","qual":"(auth.uid() = user_id)","with_check":null}
+
+== table grants to anon/authenticated (public schema) (22)
+  {"tbl":"captest__workflows","grantee":"anon","privs":"DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"}
+  {"tbl":"captest__workflows","grantee":"authenticated","privs":"DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"}
+  {"tbl":"habit_tracker__habits","grantee":"anon","privs":"DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"}
+  {"tbl":"habit_tracker__habits","grantee":"authenticated","privs":"DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"}
+  {"tbl":"inventory_manager__inventory_items","grantee":"anon","privs":"DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"}
+  {"tbl":"inventory_manager__inventory_items","grantee":"authenticated","privs":"DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"}
+  {"tbl":"proj_4d65oi__execution_logs","grantee":"anon","privs":"DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"}
+  {"tbl":"proj_4d65oi__execution_logs","grantee":"authenticated","privs":"DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"}
+  {"tbl":"proj_4d65oi__workflows","grantee":"anon","privs":"DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"}
+  {"tbl":"proj_4d65oi__workflows","grantee":"authenticated","privs":"DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"}
+  {"tbl":"proj_4w01ru__book_records","grantee":"anon","privs":"DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"}
+  {"tbl":"proj_4w01ru__book_records","grantee":"authenticated","privs":"DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"}
+  {"tbl":"proj_bxmhsm__books","grantee":"anon","privs":"DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"}
+  {"tbl":"proj_bxmhsm__books","grantee":"authenticated","privs":"DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"}
+  {"tbl":"proj_drf8zg__notes","grantee":"anon","privs":"DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"}
+  {"tbl":"proj_drf8zg__notes","grantee":"authenticated","privs":"DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"}
+  {"tbl":"proj_sbfk6n__workout_logs","grantee":"anon","privs":"DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"}
+  {"tbl":"proj_sbfk6n__workout_logs","grantee":"authenticated","privs":"DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"}
+  {"tbl":"shopping_list__shopping_items","grantee":"anon","privs":"DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"}
+  {"tbl":"shopping_list__shopping_items","grantee":"authenticated","privs":"DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"}
+  {"tbl":"workout_tracker__workout_logs","grantee":"anon","privs":"DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"}
+  {"tbl":"workout_tracker__workout_logs","grantee":"authenticated","privs":"DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"}
+
+== functions in public (0)
+
+== table prefixes (10)
+  {"prefix":"captest","tables":1}
+  {"prefix":"habit_tracker","tables":1}
+  {"prefix":"inventory_manager","tables":1}
+  {"prefix":"proj_4d65oi","tables":2}
+  {"prefix":"proj_4w01ru","tables":1}
+  {"prefix":"proj_bxmhsm","tables":1}
+  {"prefix":"proj_drf8zg","tables":1}
+  {"prefix":"proj_sbfk6n","tables":1}
+  {"prefix":"shopping_list","tables":1}
+  {"prefix":"workout_tracker","tables":1}
+
+== columns per table (11)
+  {"tbl":"captest__workflows","cols":"id:uuid, user_id:uuid, name:text, nodes:jsonb, edges:jsonb, created_at:timestamp with time zone, updated_at:timestamp with time zone"}
+  {"tbl":"habit_tracker__habits","cols":"id:uuid, user_id:uuid, name:text, is_done:boolean, created_at:timestamp with time zone"}
+  {"tbl":"inventory_manager__inventory_items","cols":"id:uuid, user_id:uuid, name:text, quantity:integer, created_at:timestamp with time zone"}
+  {"tbl":"proj_4d65oi__execution_logs","cols":"id:uuid, workflow_id:uuid, user_id:uuid, status:text, output_data:jsonb, timestamp:timestamp with time zone"}
+  {"tbl":"proj_4d65oi__workflows","cols":"id:uuid, user_id:uuid, name:text, nodes:jsonb, edges:jsonb, created_at:timestamp with time zone"}
+  {"tbl":"proj_4w01ru__book_records","cols":"id:uuid, user_id:uuid, title:text, rating:integer, read_date:date, is_finished:boolean, author:text, created_at:timestamp with time zone"}
+  {"tbl":"proj_bxmhsm__books","cols":"id:uuid, user_id:uuid, title:text, author:text, status:text, current_page:integer, total_pages:integer, notes:text, created_at:timestamp with time zone"}
+  {"tbl":"proj_drf8zg__notes","cols":"id:uuid, user_id:uuid, content:text, is_important:boolean, created_at:timestamp with time zone"}
+  {"tbl":"proj_sbfk6n__workout_logs","cols":"id:uuid, user_id:uuid, log_date:date, exercise_name:text, sets:integer, reps:integer, created_at:timestamp with time zone"}
+  {"tbl":"shopping_list__shopping_items","cols":"id:uuid, user_id:uuid, name:text, quantity:integer, is_purchased:boolean, category:text, note:text, created_at:timestamp with time zone"}
+  {"tbl":"workout_tracker__workout_logs","cols":"id:uuid, user_id:uuid, exercise_name:text, reps:integer, sets:integer, workout_date:timestamp with time zone, is_completed:boolean, created_at:timestamp with time zone"}

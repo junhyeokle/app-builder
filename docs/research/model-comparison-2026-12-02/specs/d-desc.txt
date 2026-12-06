@@ -1,0 +1,15 @@
+A React Native / Expo application for managing cookie orders. 
+
+1. Authentication: The app uses email/password authentication. Upon login, the app checks if the user is the shop owner (via a hardcoded admin email check) or a customer.
+2. Data Storage: Uses Supabase Postgres to store:
+   - `menu_items`: name, price, description.
+   - `orders`: customer_id, items_list, total_price, status (pending/completed), and timestamp.
+3. Customer Flow:
+   - View a list of cookies with prices.
+   - Add items to a local cart (state-based).
+   - Checkout: Since direct card processing is unavailable, the "Pay" button triggers a screen that displays the shop's bank account details for a transfer, and then saves the order to the database with a "Pending Payment" status.
+4. Owner Flow:
+   - View a list of all orders submitted by customers.
+   - Ability to mark an order as "Completed" once payment is verified manually.
+5. UI: Built with @expo/ui and standard React Native components. Navigation handled by @react-navigation/native.
+6. Constraints: No third-party payment SDKs are used. No push notifications or real-time subscriptions. Data is refreshed manually by the user navigating to the order list screen.

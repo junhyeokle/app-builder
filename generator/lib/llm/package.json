@@ -1,0 +1,12 @@
+{
+  "name": "@app-builder/llm",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Provider-neutral LLM layer (model catalogue, generateText, Claude and Gemini providers). Self-contained: no imports outside this directory, keys read only from process.env.",
+  "type": "commonjs",
+  "main": "index.js",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.15.0",
+    "@google/generative-ai": "^0.24.1"
+  }
+}

@@ -1,0 +1,15 @@
+A React Native / Expo application for a university club board.
+
+1. Authentication: Email/password sign-up and login using Supabase Auth.
+2. Data Storage: Postgres tables for 'posts' and 'comments'.
+   - 'posts' table: id, title, content, author_id, is_pinned (boolean), created_at.
+   - 'comments' table: id, post_id, content, author_id, created_at.
+   - Row-level security ensures users can read all posts/comments but only edit/delete their own, except for admins.
+3. User Roles: A 'profiles' table stores user metadata, including an 'is_admin' boolean.
+4. UI/UX:
+   - Login/Signup screen.
+   - Main feed: Displays all posts. Pinned posts (is_pinned = true) are sorted to the top of the list.
+   - Post detail view: Shows full content and a list of comments.
+   - Creation: Any authenticated user can create a post or comment. Only users with 'is_admin' set to true can toggle the 'is_pinned' status when creating or editing a post.
+5. Navigation: React Navigation stack for moving between the feed, post details, and login screens.
+6. Data Refresh: Manual pull-to-refresh on the feed screen to fetch the latest data from the database.
