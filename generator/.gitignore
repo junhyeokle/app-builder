@@ -9,3 +9,7 @@ generated-projects/*/.expo/
 generated-projects/*/dist/
 # auto-repair telemetry: which errors recur, so they can earn a prompt rule
 .repair-log.jsonl
+# Specs of real projects are runtime state (written to the state dir now -
+# lib/state-paths.js; older ones are still read from here). The named example
+# specs (habit-tracker, shopping-list, ...) are fixtures and stay tracked.
+specs/proj-*.json
