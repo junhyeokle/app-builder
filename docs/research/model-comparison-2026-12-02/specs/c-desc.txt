@@ -1,0 +1,10 @@
+The app is a React Native / Expo application for managing a personal restaurant map.
+
+1. Authentication: Email/password sign-up and login using Supabase Auth.
+2. Data Storage: Postgres table 'restaurants' with RLS enabled (user_id = auth.uid()). Fields: id, user_id, name, category (text), memo (text), rating (integer), latitude (float), longitude (float).
+3. Map Interface: Uses a map component to display the user's current location (via Expo Location) and pins for saved restaurants.
+4. Interaction: Long-pressing on the map opens a modal form to add a new restaurant. The form includes fields for Name, Category (dropdown/text), Memo, and Rating (1-5 stars).
+5. Data Persistence: All data is fetched from and saved to the Postgres database.
+6. Navigation: Expo Router handles the flow between the Login screen and the main Map screen.
+7. UI: Uses @expo/ui and @expo/vector-icons for a clean, native look.
+8. Assumptions: No media upload is included as requested. No search/filter functionality beyond the map view is included for simplicity.

@@ -1,0 +1,14 @@
+A local-only React Native note-taking application built with Expo. 
+
+1. Data Storage: All notes are stored locally on the device using @react-native-async-storage/async-storage. Each note object contains a unique ID, a title (string), content (string), and a timestamp.
+2. Authentication: Not required. The app is a single-user local experience.
+3. User Interface:
+   - Home Screen: Displays a list of all saved notes, sorted by most recent. Includes a search bar at the top that filters the list by matching the user's input against note titles.
+   - Note Editor Screen: Provides two distinct text input fields: one for the "Title" and one for the "Body" (multi-line). Includes a "Save" button to persist the note and a "Delete" button (only visible when editing an existing note).
+4. Functionality:
+   - Create: User can add a new note via a "+" button on the home screen.
+   - Read: Tapping a note in the list opens the editor with the existing content.
+   - Update: Editing the title or body and saving updates the existing entry in storage.
+   - Delete: Removing a note deletes it from storage and returns the user to the home screen.
+   - Search: Real-time filtering of the list based on the title input in the search bar.
+5. Navigation: Uses @react-navigation/native and expo-router to navigate between the list view and the editor view.
