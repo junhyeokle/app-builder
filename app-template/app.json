@@ -33,7 +33,73 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }
-      ]
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false,
+          "enableBackgroundRecording": false
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "사진을 찍거나 바코드를 읽기 위해 카메라를 사용해요.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "사진을 고르기 위해 사진 보관함에 접근해요.",
+          "cameraPermission": "사진을 찍기 위해 카메라를 사용해요.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "앱을 사용하는 동안 현재 위치를 확인해요.",
+          "locationAlwaysAndWhenInUsePermission": false,
+          "locationAlwaysPermission": false,
+          "isIosBackgroundLocationEnabled": false,
+          "isAndroidBackgroundLocationEnabled": false,
+          "isAndroidForegroundServiceEnabled": false
+        }
+      ],
+      [
+        "expo-sensors",
+        {
+          "motionPermission": "걸음 수와 기기 움직임을 측정하기 위해 동작 센서를 사용해요."
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "잠금을 풀기 위해 Face ID를 사용해요."
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "사진을 저장하기 위해 사진 보관함에 접근해요.",
+          "savePhotosPermission": "만든 이미지를 사진 보관함에 저장해요.",
+          "granularPermissions": [
+            "photo"
+          ]
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/android-icon-monochrome.png",
+          "color": "#208AEF"
+        }
+      ],
+      "expo-sharing"
     ],
     "experiments": {
       "typedRoutes": true,
