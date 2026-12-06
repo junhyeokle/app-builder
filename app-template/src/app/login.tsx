@@ -1,3 +1,4 @@
+import Constants from 'expo-constants';
 import { Redirect } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, TextInput } from 'react-native';
@@ -9,6 +10,10 @@ import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth-context';
 import { useTheme } from '@/hooks/use-theme';
 
+// The app's own name: generate.js writes it into app.json (expo.name), and
+// this file is copied into every template app unchanged.
+const APP_NAME = Constants.expoConfig?.name ?? '';
+
 export default function LoginScreen() {
   const theme = useTheme();
   const { session, isLoading, signIn, signUp } = useAuth();
@@ -16,6 +21,7 @@ export default function LoginScreen() {
   const [password, setPassword] = useState('');
   const [mode, setMode] = useState<'signIn' | 'signUp'>('signIn');
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   if (!isLoading && session) {
@@ -24,25 +30,40 @@ export default function LoginScreen() {
 
   async function handleSubmit() {
     setError(null);
+    setNotice(null);
     setSubmitting(true);
-    const result = mode === 'signIn' ? await signIn(email, password) : await signUp(email, password);
+    if (mode === 'signIn') {
+      const result = await signIn(email, password);
+      setSubmitting(false);
+      if (result.error) setError(result.error);
+      return;
+    }
+    const result = await signUp(email, password);
     setSubmitting(false);
-    if (result.error) setError(result.error);
+    if (result.error) {
+      setError(result.error);
+    } else if (result.needsConfirmation) {
+      setNotice('인증 메일을 보냈어요. 메일의 링크를 눌러 인증한 뒤 로그인해주세요.');
+      setPassword('');
+      setMode('signIn');
+    }
   }
 
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
-        <ThemedText type="title" style={styles.title}>
-          Todo
-        </ThemedText>
+        {APP_NAME ? (
+          <ThemedText type="title" style={styles.title}>
+            {APP_NAME}
+          </ThemedText>
+        ) : null}
         <ThemedText type="subtitle" style={styles.subtitle}>
-          {mode === 'signIn' ? 'Log in' : 'Create an account'}
+          {mode === 'signIn' ? '로그인' : '회원가입'}
         </ThemedText>
 
         <TextInput
           style={[styles.input, { color: theme.text, backgroundColor: theme.backgroundElement }]}
-          placeholder="Email"
+          placeholder="이메일"
           placeholderTextColor={theme.textSecondary}
           autoCapitalize="none"
           keyboardType="email-address"
@@ -51,7 +72,7 @@ export default function LoginScreen() {
         />
         <TextInput
           style={[styles.input, { color: theme.text, backgroundColor: theme.backgroundElement }]}
-          placeholder="Password"
+          placeholder="비밀번호"
           placeholderTextColor={theme.textSecondary}
           secureTextEntry
           value={password}
@@ -63,18 +84,24 @@ export default function LoginScreen() {
             {error}
           </ThemedText>
         )}
+        {notice && <ThemedText style={styles.notice}>{notice}</ThemedText>}
 
         <Pressable style={styles.button} onPress={handleSubmit} disabled={submitting}>
           {submitting ? (
             <ActivityIndicator color="#fff" />
           ) : (
-            <ThemedText style={styles.buttonText}>{mode === 'signIn' ? 'Log in' : 'Sign up'}</ThemedText>
+            <ThemedText style={styles.buttonText}>{mode === 'signIn' ? '로그인' : '가입하기'}</ThemedText>
           )}
         </Pressable>
 
-        <Pressable onPress={() => setMode(mode === 'signIn' ? 'signUp' : 'signIn')}>
+        <Pressable
+          onPress={() => {
+            setMode(mode === 'signIn' ? 'signUp' : 'signIn');
+            setError(null);
+            setNotice(null);
+          }}>
           <ThemedText themeColor="textSecondary" style={styles.switchMode}>
-            {mode === 'signIn' ? "Don't have an account? Sign up" : 'Already have an account? Log in'}
+            {mode === 'signIn' ? '계정이 없으신가요? 가입하기' : '이미 계정이 있으신가요? 로그인'}
           </ThemedText>
         </Pressable>
       </SafeAreaView>
@@ -103,6 +130,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   error: { color: '#D92D20', textAlign: 'center' },
+  notice: { color: '#067647', textAlign: 'center' },
   button: {
     backgroundColor: '#208AEF',
     borderRadius: Spacing.two,

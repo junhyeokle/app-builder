@@ -1,3 +1,6 @@
+// @app-builder-platform-file - in apps with a device feed the generator
+// installs this file next to src/lib/device.ts and restores it after every
+// model change (device.ts signs in through this client).
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 import 'react-native-url-polyfill/auto';

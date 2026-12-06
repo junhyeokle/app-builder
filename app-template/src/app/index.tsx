@@ -23,7 +23,7 @@ export default function TodoListScreen() {
       setTodos(await listTodos());
       setLoadError(null);
     } catch (err) {
-      setLoadError(err instanceof Error ? err.message : 'Failed to load todos');
+      setLoadError(err instanceof Error ? err.message : '목록을 불러오지 못했어요');
     }
   }, []);
 
@@ -61,21 +61,21 @@ export default function TodoListScreen() {
             Todo
           </ThemedText>
           <Pressable onPress={signOut}>
-            <ThemedText type="linkPrimary">Log out</ThemedText>
+            <ThemedText type="linkPrimary">로그아웃</ThemedText>
           </Pressable>
         </ThemedView>
 
         <ThemedView style={styles.addRow}>
           <TextInput
             style={[styles.input, { color: theme.text, backgroundColor: theme.backgroundElement }]}
-            placeholder="Add a todo..."
+            placeholder="할 일을 입력하세요..."
             placeholderTextColor={theme.textSecondary}
             value={newTitle}
             onChangeText={setNewTitle}
             onSubmitEditing={handleAdd}
           />
           <Pressable style={styles.addButton} onPress={handleAdd}>
-            <ThemedText style={styles.addButtonText}>Add</ThemedText>
+            <ThemedText style={styles.addButtonText}>추가</ThemedText>
           </Pressable>
         </ThemedView>
 
@@ -91,11 +91,11 @@ export default function TodoListScreen() {
                 <ThemedText style={item.is_done ? styles.todoDone : undefined}>{item.title}</ThemedText>
               </Pressable>
               <Pressable onPress={() => handleDelete(item)}>
-                <ThemedText themeColor="textSecondary">Delete</ThemedText>
+                <ThemedText themeColor="textSecondary">삭제</ThemedText>
               </Pressable>
             </ThemedView>
           )}
-          ListEmptyComponent={<ThemedText themeColor="textSecondary">No todos yet.</ThemedText>}
+          ListEmptyComponent={<ThemedText themeColor="textSecondary">아직 할 일이 없어요.</ThemedText>}
         />
       </SafeAreaView>
     </ThemedView>
