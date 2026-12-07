@@ -73,8 +73,15 @@ function unit() {
   const req = '손님이 각자 자기 폰으로 주문하게 해줘';
   check(gaps.modifyGapOf(undefined, req) === undefined && gaps.modifyGapOf(null, req) === null, 'modify gap: absent field -> ask again; null -> none');
   check(gaps.modifyGapOf({ ...CAFE, evidence: '자기 폰으로  주문' }, req)?.capability === 'shared_data', 'modify gap: evidence found in the request (whitespace-insensitive) -> the gap');
-  check(gaps.modifyGapOf({ ...CAFE, evidence: '손님 계정' }, req) === null && gaps.modifyGapOf(CAFE, req) === null && gaps.modifyGapOf({ ...CAFE, evidence: '버튼 색을 바꿔' }, '버튼 색을 파랗게')=== null,
-    'modify gap: no evidence, or evidence not in the request (an unrelated edit flagged from the app\'s description) -> ignored, the edit proceeds');
+  // A product-changing flag whose quote is not in the request is asked about once more
+  // (undefined), never dropped in silence; with no quote at all, or for a smaller gap, the edit proceeds.
+  check(gaps.modifyGapOf({ ...CAFE, evidence: '손님 계정' }, req) === undefined && gaps.modifyGapOf({ ...CAFE, evidence: '버튼 색을 바꿔' }, '버튼 색을 파랗게') === undefined,
+    'modify gap: a different_product flag whose quote is not in the request -> asked once more, not silently dropped');
+  check(gaps.modifyGapOf(CAFE, req) === null && gaps.modifyGapOf({ ...CAFE, productChange: 'reduced', evidence: '손님 계정' }, req) === null,
+    'modify gap: no quote, or a reduced gap with a quote not in the request -> ignored, the edit proceeds');
+  check(gaps.modifyGapOf({ ...CAFE, evidence: '자기폰으로주문' }, req)?.capability === 'shared_data' && gaps.modifyGapOf({ ...CAFE, evidence: '손님이 ... 주문하게 해줘' }, req)?.capability === 'shared_data'
+    && gaps.modifyGapOf({ ...CAFE, evidence: '주문하게 ... 손님이' }, req) === undefined && gaps.modifyGapOf({ ...CAFE, evidence: '손 … 줘' }, req) === undefined,
+    'modify gap: spacing differences and an ellipsis-shortened quote still match; pieces out of order or one character long do not');
 
   // the decision comes from the model's structured field only
   const dec = (w) => `===GAPDECISION===\n${w}\n===END===`;

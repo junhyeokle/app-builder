@@ -325,7 +325,27 @@ function modifyGapOf(raw, requestText) {
   if (raw === undefined) return undefined;
   const gap = cleanGap(raw);
   if (!gap || !isText(raw.evidence)) return null;
-  return squash(requestText).includes(squash(raw.evidence)) ? gap : null;
+  if (quotedIn(raw.evidence, requestText)) return gap;
+  // A product-changing flag whose quote cannot be found is not dropped in
+  // silence: undefined makes the caller ask once more for the field.
+  return gap.productChange === 'different_product' ? undefined : null;
+}
+
+// Is `quote` taken from `text`? Spacing and punctuation are ignored, and a
+// quote shortened with an ellipsis ("손님이 ... 추가해줘") counts when its
+// pieces appear in the same order. Each piece needs two characters or more.
+function quotedIn(quote, text) {
+  const bare = (v) => String(v).normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '');
+  const pieces = String(quote).split(/\.{2,}|…+/).map(bare).filter((piece) => piece.length >= 2);
+  if (pieces.length === 0) return false;
+  const hay = bare(text);
+  let from = 0;
+  for (const piece of pieces) {
+    const at = hay.indexOf(piece, from);
+    if (at === -1) return false;
+    from = at + piece.length;
+  }
+  return true;
 }
 
 /** The plain refusal of a modification whose central point needs a missing capability. */
