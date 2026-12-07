@@ -80,6 +80,7 @@ export function projectStateFiles(slug: string): string[] | null {
     files.push(
       path.join(sessions, `${slug}.json`),
       path.join(sessions, `freeform-${slug}.json`),
+      path.join(sessions, `freeform-${slug}.gaps.json`),
       path.join(specs, `${slug}.json`)
     );
   }

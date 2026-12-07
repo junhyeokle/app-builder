@@ -181,7 +181,7 @@ Module._load = function (request, parent, isMain) {
     return s;
   };
   const finalize = (payment, description, note = '좋아요, 지금부터 만들어볼게요!') =>
-    `===STATE===\n${JSON.stringify(fullState(payment))}\n===END===\n===DESCRIPTION===\n${description}\n===END===\n===NOTE===\n${note}\n===END===`;
+    `===STATE===\n${JSON.stringify(fullState(payment))}\n===END===\n===GAPS===\n[]\n===END===\n===DESCRIPTION===\n${description}\n===END===\n===NOTE===\n${note}\n===END===`;
   const freeformApp = JSON.stringify({ appName: '쿠키', note: 'probe', schemaSql: '', files: { 'src/app/index.tsx': 'export default function Index() { return null; }\n' } });
   const run = (slug, message, replies) =>
     runNode(['freeform-analyze.js', slug, message, '--json'], { ...env, PROBE_REPLIES: JSON.stringify({ 'freeform-analyze.js': replies, 'freeform.js': [freeformApp] }) });
@@ -203,7 +203,7 @@ Module._load = function (request, parent, isMain) {
 
   // B. The user insists again; the model (correctly) asks again -> question passes through.
   resetLog();
-  const askAgain = `===STATE===\n${JSON.stringify(fullState({ status: 'requested', source: 'user_explicit', relevance: 'high', reason: 'still wants card' }))}\n===END===\n===QUESTION===\n카드 결제는 아직 지원되지 않아요. 결제 없이 만들어 볼까요?\n===END===`;
+  const askAgain = `===STATE===\n${JSON.stringify(fullState({ status: 'requested', source: 'user_explicit', relevance: 'high', reason: 'still wants card' }))}\n===END===\n===GAPS===\n[]\n===END===\n===QUESTION===\n카드 결제는 아직 지원되지 않아요. 결제 없이 만들어 볼까요?\n===END===`;
   r = await run('proj-pay-a', '그래도 카드 결제 넣어 주세요', [askAgain]);
   res = resultOf(r.out);
   check(r.code === 0 && res?.type === 'question' && /아직 지원되지 않아요/.test(res.question) && prompts().length === 1 && !freeformRan(),

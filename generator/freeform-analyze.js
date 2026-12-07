@@ -39,6 +39,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const { assertValidSlug } = require('./lib/slug');
 const { sessionReadPath, sessionWritePath, removeSession, beginTurn, recoverTurn, writeFileAtomic } = require('./lib/state-paths');
+const coreGaps = require('./lib/core-gaps');
 const { setProgress } = require('./lib/progress');
 const { generateText, resolveModel, reportUsageOnExit, llmUsage, absorbChildUsage } = require('./lib/llm');
 
@@ -122,6 +123,8 @@ Every turn, you must silently assess ALL TWELVE keys above (not just the one you
 
 A key can start as {"status": "unknown", "source": "model_inferred", "relevance": "low", "reason": "no indication yet"} and that is a perfectly fine, complete answer for something that plainly doesn't matter here (e.g. "offline_support" for an app that's obviously always-online). Do not force every key to be high relevance - most apps only have 2-4 genuinely high-relevance items; the rest should honestly be marked low relevance and left alone.
 
+${coreGaps.GAP_PROMPT_RULE}
+
 Critical conversational rules (this is what actually gets shown to the user, so it matters most):
 - NEVER silently decide a high-relevance item on your own and NEVER info-dump multiple inferred needs at once.
 - Pick the single most important or most uncertain HIGH-relevance item first - weighing both "how central is this to what they described" and "how likely a non-technical founder is to have never considered this" (location and abuse-prevention are classic examples people forget).
@@ -134,6 +137,9 @@ When continuing the conversation, respond with EXACTLY:
 ===STATE===
 {"authentication": {...}, "data_storage": {...}, "realtime": {...}, "location": {...}, "messaging": {...}, "notifications": {...}, "rewards_points_abuse": {...}, "media_upload": {...}, "search_discovery": {...}, "offline_support": {...}, "payment": {...}, "device_feed": {...}}
 ===END===
+===GAPS===
+[] or [{"feature": "...", "whyMissing": "...", "whatYouGetInstead": "...", "productChange": "different_product" | "reduced"}]
+===END===
 ===QUESTION===
 <your natural reply, in the same language the user is writing in - react to what they said, can offer your own opinion/suggestion, should end with one clear question or a clear next step>
 ===END===
@@ -141,6 +147,9 @@ When continuing the conversation, respond with EXACTLY:
 OR, when ready to finalize, respond with EXACTLY:
 ===STATE===
 {... same shape, final values ...}
+===END===
+===GAPS===
+[] or the same kind of list
 ===END===
 ===DESCRIPTION===
 <the DECISIONS for the build, written for an engineer/AI - not for the end user. The build step ALSO receives every message the user wrote in this conversation, verbatim, as the primary specification. So do NOT restate, summarise or paraphrase what the user already wrote: a summary loses names, exact wording, colours, numbers and "must not" rules, and once lost the build cannot know them. Record only:
@@ -264,7 +273,12 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
 
 async function main() {
   const asJson = process.argv.at(-1) === '--json';
-  const args = asJson ? process.argv.slice(2, -1) : process.argv.slice(2);
+  const rawArgs = asJson ? process.argv.slice(2, -1) : process.argv.slice(2);
+  // --gap-choice=<id>: what a choice BUTTON sent, next to the message (the
+  // platform's structured channel; typed text never carries it).
+  // Read only AFTER the slug and the message, so a typed message can never be it.
+  const gapChoiceArg = rawArgs.slice(2).find((a) => a.startsWith('--gap-choice='));
+  const args = rawArgs.slice(0, 2);
   const [projectId, userMessage] = args;
 
   if (!projectId || !userMessage) {
@@ -301,12 +315,95 @@ async function main() {
   const texts = userTexts(savedHistory, userMessage);
   // Every reply's state is kept on the platform's device path (lib/device-feed.js):
   // anonymous / backend sign-in is the connection code, not accounts.
+  // What the model reported about core gaps (lib/core-gaps.js) over ALL its
+  // replies of this turn, merged: a later reply that leaves the block out or
+  // says [] never erases an earlier gap. `decision` is the model's reading of
+  // the user's reply to an open confirmation, from its FIRST reply (the one
+  // that answers the user; nudge replies do not repeat it).
+  const turnGaps = { list: [], lastStatus: 'ok', decision: undefined };
   const parseReply = (text) => {
     const p = parseModelReply(text);
+    const report = coreGaps.readGaps(text);
+    turnGaps.lastStatus = report.status;
+    turnGaps.list = coreGaps.mergeGaps(turnGaps.list, report.gaps);
+    if (turnGaps.decision === undefined) turnGaps.decision = coreGaps.readDecision(text);
     return { ...p, state: normalisePaymentState(normaliseBackendState(p.state, texts), texts) };
   };
+
+  function emitQuestion({ question, state, gaps, choices }) {
+    if (asJson) {
+      console.log(
+        'RESULT_JSON:' +
+          JSON.stringify({
+            type: 'question',
+            question,
+            state,
+            ...(gaps && gaps.length > 0 ? { coreGaps: gaps } : {}),
+            ...(choices ? { gapChoices: choices } : {}),
+            llmUsage: llmUsage(),
+          })
+      );
+    } else {
+      console.log(`AI: ${question}`);
+      console.log(`\n이 질문에 답하려면 다음과 같이 다시 실행해주세요:`);
+      console.log(`  node freeform-analyze.js ${projectId} "<답변>"`);
+    }
+  }
+
+  // --- core gaps: the state, and the user's answer to an open confirmation -----
+  // A different_product gap told to the user last turn is open until they
+  // DECIDE: a button (structured choice) or typed words that the model reads
+  // as an explicit "reduced" / "wait" / "change". Free text is never matched
+  // by keyword here. "wait" is answered in fixed words; anything unclear keeps
+  // the gate closed (the model answers a question about it).
+  const { state: gapState, corrupt: gapStateCorrupt } = coreGaps.readGapState(projectId);
+  let priorGaps = gapState.gaps;
+  const pendingBefore = gapState.pending;
+  const structuredChoice = pendingBefore ? coreGaps.choiceId(gapChoiceArg?.slice('--gap-choice='.length)) : null;
+  let skipGateOnQuestion = false;
+  const forgetOldIdea = () => {
+    // A different idea: what was known about the old one no longer holds.
+    gapState.gaps = [];
+    priorGaps = [];
+    gapState.acknowledged = [];
+    gapState.pending = null;
+    skipGateOnQuestion = true;
+  };
+  const answerWait = () => {
+    const question = coreGaps.waitingText(texts);
+    const reply = coreGaps.asReplyTextWithGaps({ state: pendingBefore.state, question, gaps: pendingBefore.gaps });
+    const history = [...savedHistory, { role: 'user', parts: [{ text: userMessage }] }, { role: 'model', parts: [{ text: reply }] }];
+    writeFileAtomic(sessionWritePath(projectId, 'freeform'), JSON.stringify(history, null, 2));
+    coreGaps.writeGapState(projectId, gapState);
+    emitQuestion({ question, state: pendingBefore.state, gaps: pendingBefore.gaps, choices: coreGaps.gapChoices(texts) });
+    turn.finish();
+  };
+  if (structuredChoice === 'wait') {
+    answerWait();
+    return;
+  }
+  if (structuredChoice === 'reduced') {
+    coreGaps.acknowledge(gapState, pendingBefore.gaps);
+    gapState.pending = null;
+  } else if (structuredChoice === 'change') {
+    forgetOldIdea();
+  }
+
   let replyText = await sendTurn(model, updatedHistory, userMessage);
   let parsed = parseReply(replyText);
+
+  if (pendingBefore && !structuredChoice) {
+    const decision = turnGaps.decision;
+    if (decision === 'reduced') {
+      coreGaps.acknowledge(gapState, pendingBefore.gaps);
+      gapState.pending = null;
+    } else if (decision === 'change') {
+      forgetOldIdea();
+    } else if (decision === 'wait') {
+      answerWait();
+      return;
+    }
+  }
 
   // Device backstop for a QUESTION: a device app's reply must never ask for
   // the user's Firebase / server settings or steer the app onto their
@@ -315,7 +412,7 @@ async function main() {
   if (parsed.type === 'question') {
     const problem = deviceBackendProblem(parsed, texts);
     if (problem) {
-      replyText = await sendTurn(model, updatedHistory, deviceBackendNudge(problem));
+      replyText = await sendTurn(model, updatedHistory, `${deviceBackendNudge(problem)} Keep your ===GAPS=== block (and ===GAPDECISION=== if you gave one) exactly as in your last reply.`);
       parsed = parseReply(replyText);
       if (parsed.type === 'question' && deviceBackendProblem(parsed, texts)) {
         parsed = deviceBackendQuestion(parsed.state, texts);
@@ -336,7 +433,7 @@ async function main() {
       const issues = [];
       if (unresolved.length > 0) issues.push(`these high-relevance items are still unresolved: ${JSON.stringify(unresolved)}`);
       for (const p of extra) issues.push(p);
-      const nudge = `[system note, not from the user] You tried to finalize, but ${issues.join('; ')}. If any of this still needs the user's decision, do not finalize yet - go back to ===QUESTION=== mode and ask about the single most important one next; otherwise finalize again with it corrected.`;
+      const nudge = `[system note, not from the user] You tried to finalize, but ${issues.join('; ')}. If any of this still needs the user's decision, do not finalize yet - go back to ===QUESTION=== mode and ask about the single most important one next; otherwise finalize again with it corrected. Keep your ===GAPS=== block (and ===GAPDECISION=== if you gave one) exactly as in your last reply.`;
       replyText = await sendTurn(model, updatedHistory, nudge);
       parsed = parseReply(replyText);
     }
@@ -364,15 +461,55 @@ async function main() {
     }
   }
 
+  // Core gaps, enforced in code.
+  // 1. The gap report must be usable: when the final reply left the block out
+  //    (or it was malformed), or the saved state was unreadable, the model is
+  //    asked ONCE for just the block (history untouched). If that is unusable
+  //    too, nothing is guessed from prose: the structured discovery state
+  //    decides (lib/core-gaps.js stateEvidenceGaps) - a required, highly
+  //    relevant capability the platform does not have means confirmation.
+  if (turnGaps.lastStatus !== 'ok' || gapStateCorrupt) {
+    const { text } = await generateText({
+      model,
+      role: 'chat',
+      system: SYSTEM_PROMPT,
+      history: updatedHistory,
+      prompt: coreGaps.RECHECK_PROMPT,
+      onRetry: (waitMs) => console.log(`  (busy, retrying in ${waitMs / 1000}s...)`),
+    });
+    const again = coreGaps.readGaps(text);
+    turnGaps.list = coreGaps.mergeGaps(turnGaps.list, again.status === 'ok' ? again.gaps : coreGaps.stateEvidenceGaps(parsed.state));
+  }
+  // 2. Sticky: nothing is ever removed from the known gaps by a later reply;
+  //    an unconfirmed different_product gap stays until a decision above.
+  const reportedNow = skipGateOnQuestion && parsed.type === 'question' ? turnGaps.list.filter((g) => g.productChange === 'reduced') : turnGaps.list;
+  gapState.gaps = coreGaps.mergeGaps(gapState.gaps, reportedNow);
+  // 3. An open different_product gap stops everything: whatever the model
+  //    answered (a question or a finalize) is replaced, and the state is kept
+  //    so the next process still knows. A question the user asked about the
+  //    gap is answered by the model (its text stays, the choices come back).
+  //    Gaps that are only 'reduced' never block anything.
+  const dpOpen = coreGaps.unacknowledgedDifferentProduct(gapState);
+  let shownGaps = gapState.gaps.filter((g) => g.productChange === 'reduced' && !priorGaps.some((k) => coreGaps.sameGap(k, g)));
+  let gapChoices = null;
+  if (dpOpen.length > 0 && !(skipGateOnQuestion && parsed.type === 'question')) {
+    shownGaps = gapState.gaps.filter((g) => g.productChange === 'reduced' || !coreGaps.isAcknowledged(gapState, g));
+    gapChoices = coreGaps.gapChoices(texts);
+    const asks = gapState.pending ? gapState.pending.asks + 1 : 1;
+    let question = gapState.pending && parsed.type === 'question' ? parsed.question : coreGaps.confirmationText(shownGaps, texts, { asks });
+    if (asks >= 3) question = `${question}\n\n${coreGaps.notApprovedLine(texts)}`;
+    parsed = { type: 'question', state: parsed.state, question };
+    updatedHistory[updatedHistory.length - 1] = {
+      role: 'model',
+      parts: [{ text: coreGaps.asReplyTextWithGaps({ state: parsed.state, question, gaps: shownGaps }) }],
+    };
+    gapState.pending = { asks, notApproved: asks >= 3, gaps: shownGaps, state: parsed.state };
+  }
+
   if (parsed.type === 'question') {
     writeFileAtomic(sessionWritePath(projectId, 'freeform'), JSON.stringify(updatedHistory, null, 2));
-    if (asJson) {
-      console.log('RESULT_JSON:' + JSON.stringify({ type: 'question', question: parsed.question, state: parsed.state, llmUsage: llmUsage() }));
-    } else {
-      console.log(`AI: ${parsed.question}`);
-      console.log(`\n이 질문에 답하려면 다음과 같이 다시 실행해주세요:`);
-      console.log(`  node freeform-analyze.js ${projectId} "<답변>"`);
-    }
+    coreGaps.writeGapState(projectId, gapState);
+    emitQuestion({ question: parsed.question, state: parsed.state, gaps: shownGaps, choices: gapChoices });
     turn.finish();
     return;
   }
@@ -391,6 +528,14 @@ async function main() {
     console.log(parsed.description);
     console.log('\n이제 freeform.js로 실제 생성을 진행합니다...\n');
   }
+
+  // The gaps go into the DESCRIPTION so the build constructs exactly the
+  // scope the user was told about (and a later modification finds it there),
+  // and the last check before freeform.js: no open different_product gap.
+  if (gapState.gaps.length > 0) parsed = { ...parsed, description: `${parsed.description}\n\n${coreGaps.descriptionSection(gapState.gaps)}` };
+  coreGaps.assertBuildAllowed(gapState);
+  coreGaps.writeGapState(projectId, gapState);
+  const recordedGaps = gapState.gaps.map((g) => ({ ...g, confirmedByUser: coreGaps.isAcknowledged(gapState, g) }));
 
   await setProgress(projectId, '지금까지 얘기한 내용을 정리하고 있어요...');
 
@@ -477,6 +622,10 @@ async function main() {
           // build received - for the platform to keep with the spec, so a
           // later modification honours them too.
           userRequest,
+          // What the user was told the app will NOT do (lib/core-gaps.js), for
+          // the platform to keep in the spec and show: a later modification and
+          // a later "this is possible now" upgrade start from it.
+          coreGaps: recordedGaps,
           // The agreed device payload contract (lib/device-feed.js), or null:
           // the platform provisions the device and shows the guide from it.
           deviceFeed: deviceContract ? { contract: deviceContract } : null,

@@ -567,7 +567,7 @@ Module._load = function (request, parent, isMain) {
 
   // freeform-analyze.js: a question turn on Claude, then finalize -> freeform.js child
   resetLog();
-  const Q = '===STATE==={}===END===\n===QUESTION===누가 쓰나요?===END===';
+  const Q = '===STATE==={}===END===\n===GAPS===\n[]\n===END===\n===QUESTION===누가 쓰나요?===END===';
   r = await run('freeform-analyze.js', ['proj-llmchat', '메모 앱', '--json'], {
     APP_BUILDER_CHAT_MODEL: 'claude-haiku-5-5',
     PROBE_REPLIES: JSON.stringify({ 'freeform-analyze.js': [Q] }),
@@ -581,7 +581,7 @@ Module._load = function (request, parent, isMain) {
     hist.length === 2 && hist[0].role === 'user' && hist[1].role === 'model' && hist[1].parts[0].text === Q,
     'e2e freeform-analyze.js (Claude Haiku 5.5): question turn, cached system prompt, session in the neutral format', r.err.slice(-400));
   resetLog();
-  const F = '===STATE==={}===END===\n===DESCRIPTION===A notes app.===END===';
+  const F = '===STATE==={}===END===\n===GAPS===\n[]\n===END===\n===DESCRIPTION===A notes app.===END===';
   r = await run('freeform-analyze.js', ['proj-llmchat', '혼자 써요', '--json'], {
     APP_BUILDER_CHAT_MODEL: 'claude-haiku-5-5',
     APP_BUILDER_GENERATION_MODEL: 'claude-opus-5-5',
@@ -597,7 +597,7 @@ Module._load = function (request, parent, isMain) {
 
   // freeform-modify.js on Claude, against the project freeform.js made
   resetLog();
-  const modReply = JSON.stringify({ supported: true, files: { 'src/app/index.tsx': 'export default function Index() { return null; } // v2\n' }, newTablesSql: null, note: 'done' });
+  const modReply = JSON.stringify({ supported: true, coreGap: null, files: { 'src/app/index.tsx': 'export default function Index() { return null; } // v2\n' }, newTablesSql: null, note: 'done' });
   r = await run('freeform-modify.js', ['proj-llmprobe', '제목을 바꿔줘', '--json'], {
     APP_BUILDER_GENERATION_MODEL: 'claude-opus-4-7',
     PROBE_REPLIES: JSON.stringify({ 'freeform-modify.js': [modReply] }),

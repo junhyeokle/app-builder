@@ -12,8 +12,19 @@ import { useElementSize, useSplitPane } from './use-resizable';
 import { WorkspaceSidebar, type SidebarProject } from './workspace-sidebar';
 import { setLeaveGuard } from './leave-guard';
 
+// What the app will not do, told before the build (generator/lib/core-gaps.js),
+// and the answers offered when one of them makes it another kind of app.
+type CoreGap = {
+  feature: string;
+  whyMissing: string;
+  whatYouGetInstead: string;
+  productChange: 'different_product' | 'reduced';
+  confirmedByUser?: boolean;
+};
+type GapChoice = { id: string; label: string; reply: string };
+
 // `model`: the generation model that produced an ai message, when one did.
-type ChatMessage = { role: 'user' | 'ai'; text: string; model?: string };
+type ChatMessage = { role: 'user' | 'ai'; text: string; model?: string; coreGaps?: CoreGap[]; gapChoices?: GapChoice[] };
 
 // What POST /api/projects/[slug]/chat can return. Previously this was the
 // implicit `any` from res.json(); naming it means a route change that drops a
@@ -29,6 +40,8 @@ type ChatResponse = {
     | 'failed'
     | 'cancelled';
   question?: string;
+  coreGaps?: CoreGap[];
+  gapChoices?: GapChoice[];
   message?: string;
   note?: string;
   appName?: string;
@@ -64,6 +77,50 @@ const EXAMPLES = ['음반 감상 기록 앱', '동아리 출석부', '냉장고 
 // How long to wait for the chat response after the server stopped a run
 // (longer than lib/generator-runs.ts KILL_GRACE_MS).
 const CANCEL_RESPONSE_WAIT_MS = 30_000;
+
+// An old confirmation message: what the user answered (the buttons are gone).
+function resolvedChoice(m: ChatMessage, next: ChatMessage | undefined): string | undefined {
+  if (!m.gapChoices?.length || !next) return undefined;
+  const picked = m.gapChoices.find((c) => c.reply === next.text);
+  return picked ? `선택함 · ${picked.label}` : '이후 대화로 이어갔어요';
+}
+
+// The warning shown ABOVE a message: a gap that turns the app into another
+// kind of app (not yet confirmed) stands out as its own block; reduced gaps,
+// and ones the user already confirmed, are one compact list.
+function CoreGapBlock({ gaps, resolved }: { gaps: CoreGap[]; resolved?: string }) {
+  const warnings = gaps.filter((g) => g.productChange === 'different_product' && !g.confirmedByUser);
+  const listed = gaps.filter((g) => !warnings.includes(g));
+  return (
+    <>
+      {warnings.length > 0 && (
+        <div className={resolved ? 'gap-warning gap-warning-resolved' : 'gap-warning'} role="note">
+          <strong>말씀하신 앱과 다른 종류의 앱이 돼요</strong>
+          {resolved && <em>{resolved}</em>}
+          {warnings.map((g, n) => (
+            <div className="gap-warning-item" key={n}>
+              <b>{g.feature}</b>
+              <span>{g.whyMissing}</span>
+              <span>{g.whatYouGetInstead}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      {listed.length > 0 && (
+        <div className="gap-list">
+          <strong>아직 지원하지 않아서 달라지는 점</strong>
+          <ul>
+            {listed.map((g, n) => (
+              <li key={n}>
+                <b>{g.feature}</b> · {g.whatYouGetInstead}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
+  );
+}
 
 export function ProjectWorkspace({
   initialProject,
@@ -330,11 +387,14 @@ export function ProjectWorkspace({
     setTimeout(() => controller?.abort(), CANCEL_RESPONSE_WAIT_MS);
   }
 
-  async function sendMessage() {
-    const text = input.trim();
+  // `override` / `gapChoice`: a choice button's own words and its structured
+  // id (the composer is left alone). Only a button sends the id; typed text
+  // never counts as a choice on the server.
+  async function sendMessage(override?: string, gapChoice?: string) {
+    const text = (override ?? input).trim();
     if (!text || busy) return;
     setMessages((m) => [...m, { role: 'user', text }]);
-    setInput('');
+    if (override === undefined) setInput('');
     if (inputRef.current) inputRef.current.style.height = 'auto';
     setBusy(true);
     setBuildStarted(false);
@@ -356,7 +416,11 @@ export function ProjectWorkspace({
         headers: { 'Content-Type': 'application/json' },
         // `model` only when the creator chose one; otherwise the server's
         // default applies, exactly as before the picker existed.
-        body: JSON.stringify(modelChoice.requestModel ? { message: text, model: modelChoice.requestModel } : { message: text }),
+        body: JSON.stringify({
+          message: text,
+          ...(modelChoice.requestModel ? { model: modelChoice.requestModel } : {}),
+          ...(gapChoice ? { gapChoice } : {}),
+        }),
         signal: controller.signal,
       });
       result = await res.json();
@@ -393,12 +457,23 @@ export function ProjectWorkspace({
     // text: typing the response surfaced that they all assumed the field was
     // present, and an absent one would have rendered an empty bubble.
     if (result.type === 'question') {
-      setMessages((m) => [...m, { role: 'ai', text: result.question ?? '(응답을 받지 못했어요)' }]);
+      setMessages((m) => [
+        ...m,
+        {
+          role: 'ai',
+          text: result.question ?? '(응답을 받지 못했어요)',
+          ...(result.coreGaps?.length ? { coreGaps: result.coreGaps } : {}),
+          ...(result.gapChoices?.length ? { gapChoices: result.gapChoices } : {}),
+        },
+      ]);
       setProject((p) => ({ ...p, status: 'chatting' }));
     } else if (result.type === 'spec') {
       setMessages((m) => [
         ...m,
-        withModel(result.note || (result.generateOk ? '앱이 생성됐습니다.' : '생성 중 오류가 발생했습니다.'), result.model),
+        {
+          ...withModel(result.note || (result.generateOk ? '앱이 생성됐습니다.' : '생성 중 오류가 발생했습니다.'), result.model),
+          ...(result.coreGaps?.length ? { coreGaps: result.coreGaps } : {}),
+        },
       ]);
       setProject((p) => ({
         ...p,
@@ -662,7 +737,23 @@ export function ProjectWorkspace({
           <div className="ai-message" key={i}>
             <div className="ai-badge">A</div>
             <div className="message-content">
+              {m.coreGaps && m.coreGaps.length > 0 && <CoreGapBlock gaps={m.coreGaps} resolved={resolvedChoice(m, messages[i + 1])} />}
               <p>{m.text}</p>
+              {m.gapChoices && m.gapChoices.length > 0 && i === messages.length - 1 && (
+                <div className="gap-choices">
+                  {m.gapChoices.map((choice, n) => (
+                    <button
+                      key={choice.id}
+                      type="button"
+                      className={n === 0 ? 'gap-choice gap-choice-primary' : 'gap-choice'}
+                      disabled={busy || isBlocked}
+                      onClick={() => sendMessage(choice.reply, choice.id)}
+                    >
+                      {choice.label}
+                    </button>
+                  ))}
+                </div>
+              )}
               {m.model && <p className="message-model">생성 모델 · {m.model}</p>}
             </div>
           </div>
