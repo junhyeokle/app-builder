@@ -29,6 +29,15 @@ class LlmTruncatedError extends LlmError {
   }
 }
 
+// The stream went silent: no event for too long, or no new output for too
+// long. The request was aborted by this layer; whatever the caller received
+// through onText before that is still valid.
+class LlmStalledError extends LlmError {
+  constructor(message, extra) {
+    super('LLM_STALLED', message, 'AI의 응답이 멈춰서 작업을 중단했어요. 잠시 후 다시 시도해 주세요.', extra);
+  }
+}
+
 // The model choice or the provider's credentials are not usable: unknown or
 // non-selectable model id, a model that does not serve the role, a missing
 // API key. Raised before any work starts.
@@ -38,4 +47,4 @@ class LlmConfigError extends LlmError {
   }
 }
 
-module.exports = { LlmError, LlmRefusalError, LlmTruncatedError, LlmConfigError };
+module.exports = { LlmError, LlmRefusalError, LlmTruncatedError, LlmStalledError, LlmConfigError };

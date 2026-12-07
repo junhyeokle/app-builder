@@ -124,13 +124,19 @@ const script = path.basename(process.argv[1] || '');
 const replies = JSON.parse(process.env.PROBE_REPLIES || '{}')[script] || [];
 let n = 0;
 const next = () => replies[Math.min(n++, replies.length - 1)];
+const SDK = require(${JSON.stringify(path.join(__dirname, 'fixtures', 'fake-llm-sdk.js'))});
 const fakeGemini = { GoogleGenerativeAI: class {
-  getGenerativeModel() {
+  getGenerativeModel(params) {
     const answer = async (prompt) => {
-      fs.appendFileSync(${JSON.stringify(LOG)}, JSON.stringify({ script, prompt: String(prompt) }) + '\\n');
-      return { response: { text: () => next(), candidates: [{ finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 5 } } };
+      // freeform.js sends its rules as the system instruction; the probe looks for them in the prompt.
+      const full = (script === 'freeform.js' ? String((params && params.systemInstruction) || '') + '\\n' : '') + String(prompt);
+      fs.appendFileSync(${JSON.stringify(LOG)}, JSON.stringify({ script, prompt: full }) + '\\n');
+      const raw = next();
+      const reply = script === 'freeform.js' ? SDK.appJsonToBlocks(raw, full) : raw;
+      return { response: { text: () => reply, candidates: [{ finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 5 } } };
     };
-    return { generateContent: answer, startChat: () => ({ sendMessage: answer }) };
+    const answerStream = async (prompt) => SDK.geminiStream((await answer(prompt)).response);
+    return { generateContent: answer, generateContentStream: answerStream, startChat: () => ({ sendMessage: answer, sendMessageStream: answerStream }) };
   }
 } };
 class FakeClient { async connect() {} async end() {} async query() { return { rows: [] }; } escapeIdentifier(s) { return '"' + s + '"'; } escapeLiteral(s) { return "'" + s + "'"; } }

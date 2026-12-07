@@ -17,7 +17,7 @@ real database.
 | `supabase_admin` is the real superuser, used only to build the stand-in | Supabase's superuser |
 | `anon`, `authenticated`, `service_role` (BYPASSRLS), `authenticator` (login, NOINHERIT, member of the three, `statement_timeout = lock_timeout = 8s`) | measured |
 | schema `auth` owned by `supabase_auth_admin`; `postgres` has USAGE **without grant option** (so granting it on is a silent no-op) | measured |
-| `auth.users`, `auth.uid()/role()/email()/jwt()` with Supabase's definitions (read `request.jwt.claims`, no `search_path`) | Supabase's definitions |
+| `auth.users` (with `email_confirmed_at`, `is_anonymous`), `auth.uid()/role()/email()/jwt()` with Supabase's definitions (read `request.jwt.claims`, no `search_path`) | Supabase's definitions |
 | default privileges: what `postgres` creates in `public` is granted to anon/authenticated/service_role; what an app role creates gets nothing | measured (stage 0: API answered 401) |
 | `extensions` schema with pgcrypto and uuid-ossp | Supabase installs these there |
 | publication `supabase_realtime`, owned by the superuser | measured (app role: "must be owner") |
