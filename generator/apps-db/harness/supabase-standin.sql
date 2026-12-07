@@ -47,6 +47,7 @@ create table auth.users (
   id uuid primary key,
   email text,
   is_anonymous boolean not null default false,
+  email_confirmed_at timestamptz,
   raw_app_meta_data jsonb,
   created_at timestamptz not null default now()
 );
