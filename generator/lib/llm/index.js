@@ -17,7 +17,7 @@
 //     failed run's usage is not lost either.
 const fs = require('fs');
 const { getModel, defaultModel } = require('./catalog');
-const { LlmError, LlmConfigError, LlmRefusalError, LlmTruncatedError } = require('./errors');
+const { LlmError, LlmConfigError, LlmRefusalError, LlmTruncatedError, LlmStalledError } = require('./errors');
 const gemini = require('./providers/gemini');
 const claude = require('./providers/claude');
 
@@ -27,9 +27,38 @@ const PROVIDERS = { gemini, claude };
 const ROLE_ENV = { generation: 'APP_BUILDER_GENERATION_MODEL', chat: 'APP_BUILDER_CHAT_MODEL' };
 
 // Per-request ceilings. A conversational turn that has not answered in 90s is
-// not going to; a full app generation legitimately takes minutes (and longer
-// on a thinking model).
-const TIMEOUTS_MS = { chat: 90_000, generation: 10 * 60_000 };
+// not going to. A generation call's ceiling follows from how much it may
+// write: 90s plus maxOutputTokens at half the measured Claude rate (60 of
+// ~125 tokens/s). It replaces the flat 10 minutes, which every heavy app
+// (70-128k tokens, ~15 minutes of output) ran into while the answer was
+// still being written. A caller with a build budget passes a smaller
+// `timeoutMs`; a stream that stops moving is caught by the stall check
+// below, long before the ceiling.
+const TIMEOUTS_MS = { chat: 90_000 };
+const GENERATION_BASE_MS = 90_000;
+const ASSUMED_TOKENS_PER_SEC = 60;
+
+/** The hard ceiling of one call, in ms. */
+function callCeilingMs(role, model, maxOutputTokens) {
+  if (role !== 'generation') return TIMEOUTS_MS[role];
+  const entry = typeof model === 'string' ? getModel(model) : model;
+  const tokens = maxOutputTokens || entry?.maxOutputTokens || 32768;
+  return GENERATION_BASE_MS + Math.ceil((tokens / ASSUMED_TOKENS_PER_SEC) * 1000);
+}
+
+// Stall detection for a generation stream (lib/llm/stall.js): no event at
+// all (a keep-alive ping counts) for eventMs, or no new output for
+// progressMs. A thinking model can be quiet for minutes before its first
+// text, and how long exactly is unmeasured, so the progress limit is
+// generous: a false stall throws away a working call, a late one only waits.
+// Gemini sends nothing while it thinks, hence the same wide limit on both.
+const STALL_MS = {
+  // Measured 2026-12-06: Opus 5.5 planning a heavy app sent no stream event
+  // at all for over 120 s while thinking, so the event limit cannot be
+  // shorter than the progress limit.
+  claude: { eventMs: 600_000, progressMs: 600_000 },
+  gemini: { eventMs: 600_000, progressMs: 600_000 },
+};
 
 // Effort for the models that take one (Claude): writing an app is the
 // product, a discovery turn is "ask the next question".
@@ -74,6 +103,9 @@ function resolveModel(role, { fallbackId = null, env = process.env } = {}) {
 const RETRYABLE_STATUS = new Set([429, 500, 502, 503, 504, 529]);
 function isRetryable(err) {
   if (err instanceof LlmError) return false;
+  // The caller took text from this attempt (onText); a second attempt would
+  // start the answer over, so the caller decides (continuation) instead.
+  if (err?.partialOutput) return false;
   if (RETRYABLE_STATUS.has(err?.status)) return true;
   if (err?.name === 'APIConnectionError' || err?.name === 'APIConnectionTimeoutError') return true;
   if (err?.name === 'AbortError' || err?.name === 'APIUserAbortError') return false;
@@ -103,19 +135,27 @@ async function withRetry(send, { maxAttempts = 4, onRetry, baseDelayMs = 6000, s
 // signal aborts it too. One deadline covers all retries of one call.
 function deadlineSignal(timeoutMs, outer) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(new Error(`LLM request timed out after ${timeoutMs} ms`)), timeoutMs);
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort(new Error(`LLM request timed out after ${timeoutMs} ms`));
+  }, timeoutMs);
   timer.unref?.();
   if (outer) {
     if (outer.aborted) controller.abort(outer.reason);
     else outer.addEventListener('abort', () => controller.abort(outer.reason), { once: true });
   }
-  return { signal: controller.signal, clear: () => clearTimeout(timer) };
+  return { signal: controller.signal, clear: () => clearTimeout(timer), timedOut: () => timedOut };
 }
 
 // --- usage accounting ------------------------------------------------------
 
 const usageLog = [];
 let keepUsage = false;
+
+// Calls in flight, so a process that exits while one is running (cancelled,
+// killed by a timeout) still reports what that call had cost so far.
+const inflight = new Set();
 
 /** USD for one call, or null when the model's prices are not known. */
 function costUsd(model, usage) {
@@ -163,13 +203,58 @@ function reportUsageOnExit() {
   if (keepUsage) return;
   keepUsage = true;
   process.on('exit', () => {
-    if (usageLog.length === 0) return;
+    const entries = [...llmUsage(), ...[...inflight].map((f) => partialEntry(f, 'aborted')).filter(Boolean)];
+    if (entries.length === 0) return;
     try {
-      fs.writeSync(1, `LLM_USAGE_JSON:${JSON.stringify(llmUsage())}\n`);
+      fs.writeSync(1, `LLM_USAGE_JSON:${JSON.stringify(entries)}\n`);
     } catch {
       // stdout closed - nothing to report to
     }
   });
+}
+
+/**
+ * The usage entry of a call that did not finish, or null when it had cost
+ * nothing yet. Input is from message_start. Output is exact only once the
+ * final message arrived (max_tokens, refusal); before that the stream gives
+ * no count (Claude sends one message_delta, at the very end), so it is
+ * ESTIMATED from the characters received, text and visible thinking, at 3 per
+ * token, and the entry says so (`estimated: true`). Limit: thinking that is
+ * never streamed (display omitted) is billed but invisible, so a call cut
+ * during a long silent thinking phase is under-counted.
+ */
+function partialEntry(flight, outcome) {
+  const t = flight.track;
+  const seen = (t.chars || 0) + (t.thinkingChars || 0);
+  if (!t.inputTokens && !t.outputTokens && !seen) return null;
+  const estimated = !t.final;
+  const usage = {
+    inputTokens: t.inputTokens || 0,
+    outputTokens: t.final ? t.outputTokens || 0 : Math.max(t.outputTokens || 0, Math.ceil(seen / 3)),
+    cachedInputTokens: t.cachedInputTokens || 0,
+    cacheWriteInputTokens: t.cacheWriteInputTokens || 0,
+  };
+  const served = getModel(t.servedModelId) || flight.entry;
+  return {
+    model: served.id,
+    requestedModel: flight.entry.id,
+    provider: flight.entry.provider,
+    role: flight.role,
+    ...usage,
+    costUsd: costUsd(served, usage),
+    outcome,
+    thinkingChars: t.thinkingChars || 0,
+    ...(estimated ? { estimated: true } : {}),
+  };
+}
+
+function outcomeOf(err, deadline, outer) {
+  if (err instanceof LlmTruncatedError) return 'truncated';
+  if (err instanceof LlmStalledError) return 'stalled';
+  if (err instanceof LlmRefusalError) return 'refused';
+  if (deadline.timedOut()) return 'timeout';
+  if (outer?.aborted || err?.name === 'AbortError' || err?.name === 'APIUserAbortError') return 'aborted';
+  return 'failed';
 }
 
 // --- the call ----------------------------------------------------------------
@@ -184,40 +269,88 @@ function reportUsageOnExit() {
  *   prompt           this call's input (the user turn)
  *   history          earlier turns, [{role: 'user'|'model', parts: [{text}]}]; optional
  *   json             null, or { schema } to ask for JSON (parsed into `parsed`)
+ *   cachedPrefix     optional stable text (or a list of blocks, append-only) that leads the user turn and is cached on
+ *                    Claude (a second breakpoint after `system`); on Gemini it is
+ *                    simply the start of the prompt
+ *   cacheTtl         optional '1h': the system prompt and the first cachedPrefix block are
+ *                    cached for an hour (written at 2x) instead of 5 minutes - for a build
+ *                    whose first call outlasts 5 minutes
+ *   effort           optional 'low' | 'medium' | 'high' | 'xhigh' replacing the role's default
+ *                    (a level the model does not accept is not sent); the caller reads any env
  *   maxOutputTokens  optional ceiling (default: the provider's / the model's)
- *   timeoutMs        optional; default by role
+ *   timeoutMs        optional; default: chat 90s, generation callCeilingMs()
+ *   onText           optional (delta) => void: the answer as it streams (generation
+ *                    role). A call that fails after text was delivered is not retried
+ *                    - the caller keeps what it received and decides (continuation) -
+ *                    and its error carries `llmOutcome`
+ *   stall            optional { eventMs, progressMs } overriding the stall limits, or
+ *                    false to turn the check off (generation role)
  *   signal           optional caller abort signal
  *   onRetry          optional (waitMs, err) => void
- *   onUsage          optional (entry) => void, called once per successful call with
- *                    { model, requestedModel, provider, role, inputTokens, outputTokens,
- *                    cachedInputTokens, costUsd }; an exception it throws propagates
+ *   onUsage          optional (entry) => void, called once per call that cost anything -
+ *                    finished or not - with { model, requestedModel, provider, role,
+ *                    inputTokens, outputTokens, cachedInputTokens, cacheWriteInputTokens,
+ *                    costUsd, outcome }. outcome is 'completed', or 'truncated' |
+ *                    'stalled' | 'timeout' | 'aborted' | 'refused' | 'failed' for a call
+ *                    that did not finish (`estimated: true` when its output count is
+ *                    inferred from the text received). An exception it throws propagates
  *                    (metering is not silently lost)
  * Returns { text, parsed, usage, model, provider, stopReason }.
  */
-async function generateText({ model, role, system = null, inlineSystem = false, prompt, history = null, json = null, maxOutputTokens, timeoutMs, signal, onRetry, onUsage }) {
+async function generateText({ model, role, system = null, inlineSystem = false, prompt, cachedPrefix = null, cacheTtl, effort, history = null, json = null, maxOutputTokens, timeoutMs, signal, onRetry, onUsage, onText, stall }) {
   const entry = typeof model === 'string' ? getModel(model) : model;
   if (!entry) throw new LlmConfigError(`unknown model "${model}"`);
   const provider = PROVIDERS[entry.provider];
   if (!provider) throw new LlmConfigError(`no provider for "${entry.provider}"`);
-  if (!TIMEOUTS_MS[role]) throw new LlmConfigError(`unknown model role "${role}"`);
+  if (!EFFORT[role]) throw new LlmConfigError(`unknown model role "${role}"`);
 
-  const deadline = deadlineSignal(timeoutMs || TIMEOUTS_MS[role], signal);
+  const streamed = role === 'generation';
+  const stallLimits = streamed && stall !== false ? { ...STALL_MS[entry.provider], ...(stall || {}) } : null;
+  const deadline = deadlineSignal(timeoutMs || callCeilingMs(role, entry, maxOutputTokens), signal);
   let result;
   try {
     result = await withRetry(
-      () =>
-        provider.generate({
-          model: entry,
-          system,
-          inlineSystem,
-          prompt,
-          history,
-          json,
-          maxOutputTokens,
-          signal: deadline.signal,
-          sampling: DETERMINISTIC,
-          effort: EFFORT[role],
-        }),
+      async () => {
+        const track = { chars: 0, thinkingChars: 0, final: false, inputTokens: 0, outputTokens: 0, cachedInputTokens: 0, cacheWriteInputTokens: 0, servedModelId: null };
+        const flight = { entry, role, track };
+        inflight.add(flight);
+        try {
+          return await provider.generate({
+            model: entry,
+            system,
+            inlineSystem,
+            prompt,
+            cachedPrefix,
+            history,
+            json,
+            maxOutputTokens,
+            signal: deadline.signal,
+            sampling: DETERMINISTIC,
+            effort: effort || EFFORT[role],
+            cacheTtl,
+            stream: streamed,
+            stall: stallLimits,
+            onText,
+            track,
+          });
+        } catch (err) {
+          // What the failed attempt had cost is reported before the error
+          // moves on: a cut-off answer is billed like any other.
+          const outcome = outcomeOf(err, deadline, signal);
+          const partial = partialEntry(flight, outcome);
+          if (partial) {
+            if (keepUsage) usageLog.push(partial);
+            if (onUsage) onUsage({ ...partial });
+          }
+          if (err && typeof err === 'object') {
+            err.llmOutcome = outcome;
+            if (onText && track.chars > 0 && !(err instanceof LlmError)) err.partialOutput = true;
+          }
+          throw err;
+        } finally {
+          inflight.delete(flight);
+        }
+      },
       { onRetry }
     );
   } finally {
@@ -234,7 +367,10 @@ async function generateText({ model, role, system = null, inlineSystem = false, 
     inputTokens: usage.inputTokens,
     outputTokens: usage.outputTokens,
     cachedInputTokens: usage.cachedInputTokens,
+    cacheWriteInputTokens: usage.cacheWriteInputTokens || 0,
     costUsd: costUsd(getModel(result.servedModelId), usage),
+    outcome: 'completed',
+    thinkingChars: result.thinkingChars || 0,
   };
   if (keepUsage) usageLog.push(usageEntry);
   if (onUsage) onUsage({ ...usageEntry });
@@ -266,10 +402,13 @@ module.exports = {
   reportUsageOnExit,
   ROLE_ENV,
   TIMEOUTS_MS,
+  callCeilingMs,
+  STALL_MS,
   DETERMINISTIC,
   LlmError,
   LlmConfigError,
   LlmRefusalError,
   LlmTruncatedError,
+  LlmStalledError,
   _setClientFactory,
 };

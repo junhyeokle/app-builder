@@ -63,9 +63,20 @@ export class GeneratorStartError extends Error {
 
 // Overall limit for one generator run. A hung child (stuck model call,
 // stuck build) used to hold its project lock and its concurrency slot for
-// good. Env APP_BUILDER_GENERATOR_TIMEOUT_MINUTES, default 20; a real
-// generation takes 1-2.5 minutes, a slow one with repairs about 10.
-const DEFAULT_GENERATOR_TIMEOUT_MINUTES = 20;
+// good. Env APP_BUILDER_GENERATOR_TIMEOUT_MINUTES, default 45. A light app
+// takes 1-2.5 minutes, but a heavy one does not fit in one model answer
+// (measured 2026-12-06: 70-128k output tokens, ~15 minutes of streaming) and
+// is written over several calls, so a run needs room for the discovery turn,
+// the generation budget below, the build check and up to two repairs.
+const DEFAULT_GENERATOR_TIMEOUT_MINUTES = 45;
+
+// What the run limit leaves for the generator's own work after the model
+// calls: the discovery turn that starts the build, the schema, and the
+// tsc / export / load check. The generator's model calls (generation,
+// continuations, repairs) get the rest as their build budget, so the two
+// limits cannot drift apart: the budget is passed down as
+// APP_BUILDER_BUILD_BUDGET_MS (generator/freeform.js).
+const BUILD_BUDGET_RESERVE_MINUTES = 15;
 
 // Clamped to [1, 120] minutes: a smaller value would kill healthy runs, a
 // larger one (or a typo like 2000) defeats the point. Above 60 a run can
@@ -144,7 +155,13 @@ export function runGeneratorScript(
         // generate.js) with execFileSync and no `env` option, which inherits
         // this environment. Absent: the child gets exactly this server's
         // environment, as before.
-        env: generationModel ? { ...process.env, APP_BUILDER_GENERATION_MODEL: generationModel } : process.env,
+        env: {
+          ...process.env,
+          // An explicit APP_BUILDER_BUILD_BUDGET_MS of the server wins.
+          APP_BUILDER_BUILD_BUDGET_MS:
+            process.env.APP_BUILDER_BUILD_BUDGET_MS ?? String(Math.max(3, generatorTimeoutMinutes() - BUILD_BUDGET_RESERVE_MINUTES) * 60_000),
+          ...(generationModel ? { APP_BUILDER_GENERATION_MODEL: generationModel } : {}),
+        },
       });
     } catch (err) {
       reject(new GeneratorStartError(err));

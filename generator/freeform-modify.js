@@ -42,6 +42,7 @@ const { cleanStart, guardModification, restoreLastCommit, commitModification } =
 const { validateWithRepair, buildRepairPrompt } = require('./lib/auto-repair');
 const { assertSafeGeneratedSql, applyStatementsAtomically, assertSafeWithExistingPolicies } = require('./lib/sql-guard');
 const { generateText, resolveModel, reportUsageOnExit, llmUsage } = require('./lib/llm');
+const { generationEffort } = require('./lib/effort-override');
 
 // Keep this run's usage for RESULT_JSON and print LLM_USAGE_JSON on exit.
 reportUsageOnExit();
@@ -211,6 +212,7 @@ async function callModel(model, prompt, system = null) {
     system,
     inlineSystem: true,
     prompt,
+    effort: generationEffort(),
     // 32768 as always on Gemini; on Claude thinking counts against
     // max_tokens, so the model's own ceiling (the call is streamed).
     maxOutputTokens: model.provider === 'gemini' ? 32768 : undefined,
@@ -221,7 +223,17 @@ async function callModel(model, prompt, system = null) {
 
 function parseJsonResponse(text) {
   const cleaned = text.trim().replace(/^```json\s*/i, '').replace(/^```\s*/, '').replace(/```\s*$/, '');
-  return JSON.parse(cleaned);
+  try {
+    return JSON.parse(cleaned);
+  } catch (err) {
+    // Measured 2026-12-07: Opus 5.5 put a sentence for the user before the
+    // JSON object in three of three modification answers. Take the outermost
+    // {...} before giving up (freeform.js did the same for builds).
+    const first = cleaned.indexOf('{');
+    const last = cleaned.lastIndexOf('}');
+    if (first === -1 || last <= first) throw err;
+    return JSON.parse(cleaned.slice(first, last + 1));
+  }
 }
 
 async function main() {

@@ -22,6 +22,7 @@ const GENERATOR = path.resolve(__dirname, '..');
 const catalog = require('../lib/llm/catalog');
 const llm = require('../lib/llm');
 const claudeProvider = require('../lib/llm/providers/claude');
+const { claudeStream, specFromMessage, geminiStream } = require('./fixtures/fake-llm-sdk');
 
 let failures = 0;
 let checks = 0;
@@ -53,7 +54,7 @@ function fakeClaude(reply) {
   const api = (beta) => ({
     stream(params, options) {
       calls.push({ beta, params, options });
-      return { finalMessage: async () => (typeof reply === 'function' ? reply(params, calls.length) : reply) };
+      return claudeStream(specFromMessage(typeof reply === 'function' ? reply(params, calls.length) : reply), options);
     },
     create() {
       throw new Error('non-streaming messages.create must not be used');
@@ -77,17 +78,28 @@ function fakeGemini(response) {
       getGenerativeModel(params, options) {
         const call = { params, options };
         calls.push(call);
+        const res = () => (typeof response === 'function' ? response() : response);
         return {
           async generateContent(prompt) {
             call.prompt = prompt;
-            return { response: typeof response === 'function' ? response() : response };
+            return { response: res() };
+          },
+          async generateContentStream(prompt) {
+            call.prompt = prompt;
+            call.streamed = true;
+            return geminiStream(res());
           },
           startChat({ history }) {
             call.history = history;
             return {
               async sendMessage(prompt) {
                 call.prompt = prompt;
-                return { response: typeof response === 'function' ? response() : response };
+                return { response: res() };
+              },
+              async sendMessageStream(prompt) {
+                call.prompt = prompt;
+                call.streamed = true;
+                return geminiStream(res());
               },
             };
           },
@@ -384,7 +396,7 @@ function selfContained() {
     fs.cpSync(LLM_DIR, moved, { recursive: true });
     const code = `
       const llm = require(${JSON.stringify(moved)});
-      llm._setClientFactory('claude', () => ({ messages: { stream: () => ({ finalMessage: async () => ({
+      llm._setClientFactory('claude', () => ({ messages: { stream: () => ({ on() { return this; }, finalMessage: async () => ({
         model: 'claude-haiku-5-5', stop_reason: 'end_turn', content: [{ type: 'text', text: 'moved ok' }],
         usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } }) }) } }));
       llm.generateText({ model: 'claude-haiku-5-5', role: 'chat', prompt: 'P' })
@@ -436,17 +448,18 @@ const replies = JSON.parse(process.env.PROBE_REPLIES || '{}')[script] || [];
 let n = 0;
 const next = () => replies[Math.min(n++, replies.length - 1)];
 const log = (entry) => fs.appendFileSync(LOG, JSON.stringify({ script, ...entry }) + '\\n');
+const SDK = require(${JSON.stringify(path.join(__dirname, 'fixtures', 'fake-llm-sdk.js'))});
 class FakeAnthropic {
   constructor(opts) {
     const api = (beta) => ({
       stream(params, options) {
         log({ provider: 'claude', beta, params, signal: !!(options && options.signal), maxRetries: opts.maxRetries });
-        return { finalMessage: async () => ({
+        return SDK.claudeStream(SDK.specFromMessage({
           model: params.model,
-          content: [{ type: 'text', text: next() }],
+          content: [{ type: 'text', text: SDK.resolveSpec({ text: next() }, JSON.stringify(params)).text }],
           stop_reason: 'end_turn',
           usage: { input_tokens: 1200, output_tokens: 300, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
-        }) };
+        }), options);
       },
       create() { throw new Error('non-streaming create used'); },
     });
@@ -458,9 +471,11 @@ const fakeGemini = { GoogleGenerativeAI: class {
   getGenerativeModel(params) {
     const answer = async (prompt) => {
       log({ provider: 'gemini', params });
-      return { response: { text: () => next(), candidates: [{ finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 50, candidatesTokenCount: 20 } } };
+      const reply = SDK.resolveSpec({ text: next() }, String(prompt)).text;
+      return { response: { text: () => reply, candidates: [{ finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 50, candidatesTokenCount: 20 } } };
     };
-    return { generateContent: answer, startChat: () => ({ sendMessage: answer }) };
+    const answerStream = async (prompt) => SDK.geminiStream((await answer(prompt)).response);
+    return { generateContent: answer, generateContentStream: answerStream, startChat: () => ({ sendMessage: answer, sendMessageStream: answerStream }) };
   }
 } };
 class FakeClient {
@@ -514,13 +529,12 @@ Module._load = function (request, parent, isMain) {
   };
   const run = (script, args, env) => runNode([script, ...args], { ...baseEnv, ...env });
 
+  // freeform.js answers in blocks (lib/file-stream.js): manifest, schema, files, note.
   const freeformApp = (name) =>
-    JSON.stringify({
-      appName: name,
-      note: 'probe',
-      schemaSql: '',
-      files: { 'src/app/index.tsx': 'export default function Index() { return null; }\n' },
-    });
+    `===${'{{T}}'}:MANIFEST===\n${JSON.stringify({ appName: name, files: [{ path: 'src/app/index.tsx', exports: 'default', size: 'S' }] })}\n===${'{{T}}'}:END===\n` +
+    `===${'{{T}}'}:SCHEMA===\n===${'{{T}}'}:END===\n` +
+    `===${'{{T}}'}:FILE: src/app/index.tsx===\nexport default function Index() { return null; }\n===${'{{T}}'}:END src/app/index.tsx===\n` +
+    `===${'{{T}}'}:NOTE===\nprobe\n===${'{{T}}'}:END===\n`;
 
   // freeform.js on Claude
   resetLog();
@@ -542,8 +556,8 @@ Module._load = function (request, parent, isMain) {
   res = resultOf(r.out);
   reqs = requests();
   check(r.code === 0 && res?.llmUsage?.[0]?.model === 'gemini-3.1-pro-preview' && res.llmUsage[0].costUsd === null &&
-    reqs[0]?.params.model === 'gemini-3.1-pro-preview' && reqs[0].params.generationConfig.temperature === 0 && reqs[0].params.generationConfig.maxOutputTokens === 32768,
-    'e2e freeform.js (default): Gemini 3.1 Pro with the same settings as before', r.err.slice(-400));
+    reqs[0]?.params.model === 'gemini-3.1-pro-preview' && reqs[0].params.generationConfig.temperature === 0 && reqs[0].params.generationConfig.maxOutputTokens === 65536,
+    'e2e freeform.js (default): Gemini 3.1 Pro, same sampling, streamed with the model\'s own output ceiling (was a hard-coded 32768)', r.err.slice(-400));
 
   // bad model id: fails before any work
   resetLog();

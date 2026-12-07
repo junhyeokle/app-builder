@@ -30,7 +30,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const { Client } = require('pg');
 const { setProgress } = require('./lib/progress');
-const { generateText, resolveModel, reportUsageOnExit, llmUsage } = require('./lib/llm');
+const { generateText, resolveModel, reportUsageOnExit, llmUsage, callCeilingMs } = require('./lib/llm');
 
 // Keep this run's usage for RESULT_JSON and print LLM_USAGE_JSON on exit.
 reportUsageOnExit();
@@ -61,7 +61,10 @@ const { availablePackagesLine } = require('./lib/capabilities');
 const { appLanguageRules } = require('./lib/app-language');
 const { DB_RULES, perUserTableExample } = require('./lib/db-rules');
 const { validateBuild, publishPreview } = require('./lib/build-validate');
-const { validateWithRepair, buildRepairPrompt } = require('./lib/auto-repair');
+const { validateWithRepair, buildRepairPrompt, filesNamedInErrors } = require('./lib/auto-repair');
+const { createBuildStream } = require('./lib/file-stream');
+const { generationEffort } = require('./lib/effort-override');
+const { generateAllFiles, finishedFilesBlocks, GenerationIncompleteError } = require('./lib/generation-pipeline');
 
 const ROOT = path.resolve(__dirname, '..');
 const SCAFFOLD_DIR = path.join(ROOT, 'app-template');
@@ -98,7 +101,12 @@ function copyBareSkeleton(destDir) {
   writeScaffoldIgnores(destDir);
 }
 
-function buildPrompt(projectId, description, tablePrefix, deviceContract = null, userRequest = null) {
+// The prompt is three parts so the stable ones can be cached and reused by
+// every call of one build (the first, each continuation, each repair):
+//   system         the platform rules - the same bytes for the whole build
+//   cachedPrefix   what the app is: the user's own words and the decisions
+//   task           this call's job: the output format and what to write now
+function buildPrompts(projectId, description, tablePrefix, deviceContract = null, userRequest = null, token) {
   // With the user's own messages (freeform-analyze.js): those are the
   // specification, the discovery DESCRIPTION the decisions on top of it.
   const section = userRequestSection(userRequest);
@@ -110,11 +118,10 @@ DECISIONS from the requirements conversation (platform mappings, answers the use
 ${description}
 ---END DECISIONS---`
     : `User's app request: "${description}"`;
-  return `You are building a complete, working mobile app from scratch - a React Native (Expo, Expo Router, TypeScript) app with a Supabase backend. You have full creative freedom over the app's structure: how many screens, what navigation pattern, what data model(s), what UI - whatever best fits the user's idea. This is NOT a single-list-screen template; design whatever shape genuinely fits.
+  const cachedPrefix = `You are building a complete, working mobile app from scratch - a React Native (Expo, Expo Router, TypeScript) app with a Supabase backend. You have full creative freedom over the app's structure: how many screens, what navigation pattern, what data model(s), what UI - whatever best fits the user's idea. This is NOT a single-list-screen template; design whatever shape genuinely fits.
 
-${request}
-
-Hard requirements (non-negotiable infrastructure conventions - everything else, INCLUDING whether this app needs accounts/login at all, is your creative call driven by the description above):
+${request}`;
+  const system = `Hard requirements (non-negotiable infrastructure conventions - everything else, INCLUDING whether this app needs accounts/login at all, is your creative call driven by the user's request in the first message):
 
 1. ${DB_RULES.replaceAll('<PREFIX>', tablePrefix)}
 
@@ -130,7 +137,7 @@ export const supabase = createClient(
   { auth: { storage: AsyncStorage, storageKey: 'sb-${projectId}-auth-token', autoRefreshToken: true, persistSession: true, detectSessionInUrl: false } }
 );
 
-3. Only add real signup/login (Supabase Auth) if the description above actually calls for user accounts, personalized/private data, or multi-user ownership of content. If it doesn't need any of that (e.g. a single-player game, a public read-only tool, a personal utility with no sharing), do NOT add any signup/login screens or flows at all - keep it simple and skip auth entirely. Follow whatever the description above explicitly resolved about this; don't second-guess it.
+3. Only add real signup/login (Supabase Auth) if the user's request actually calls for user accounts, personalized/private data, or multi-user ownership of content. If it doesn't need any of that (e.g. a single-player game, a public read-only tool, a personal utility with no sharing), do NOT add any signup/login screens or flows at all - keep it simple and skip auth entirely. Follow whatever the request and its decisions explicitly resolved about this; don't second-guess it.
 
 4. Only use packages that are already installed in this project (${availablePackagesLine()}). Do not import anything else - if you need an icon, use @expo/vector-icons; do not invent dependencies that aren't in this list.
 
@@ -142,37 +149,149 @@ ${perUserTableExample(tablePrefix)}
 ${appLanguageRules()}
 
 ${ENV_CONSTRAINTS}
-${deviceContract ? `\n${deviceFeedPromptSection(deviceContract)}\nsrc/lib/device.ts, src/lib/device-config.ts and src/lib/supabase.ts are installed by the platform - do not include them in "files".\n` : ''}
-Respond with ONLY a single JSON object (no markdown fences, no commentary), in this exact shape:
-{
-  "appName": "<human readable app name>",
-  "note": "<a sentence or two, in the same language as the request, explaining what you built and any notable design decisions>",
-  "files": {
-    "<relative file path, e.g. src/app/_layout.tsx>": "<full file content as a string>"
-  },
-  "schemaSql": "<the full SQL script creating every table/policy this app needs>"
+${deviceContract ? `\n${deviceFeedPromptSection(deviceContract)}\nsrc/lib/device.ts, src/lib/device-config.ts and src/lib/supabase.ts are installed by the platform - do not include them in the manifest or write them.\n` : ''}`;
+  const task = `${outputFormat(token)}
+
+Write the app now: the manifest first, then the schema, then every file, then the note.`;
+  return { system, cachedPrefix, task };
 }
 
-Write every file the app actually needs (screens, components, lib/services, types) under "files". Do not include package.json, tsconfig.json, app.json, or anything outside src/ - those already exist.`;
+// How the model must answer (lib/file-stream.js reads it as it streams). The
+// token is random per build, so a line inside a file can never be taken for a
+// marker; a file's end line names the file, so a stray end line is not
+// mistaken for it either.
+const outputFormat = (token) => `OUTPUT FORMAT - answer with ONLY these blocks, in this order, with no markdown fences and no commentary between or outside them. This build's boundary token is ${token}: every marker line is exactly as shown below, with that token in it. A marker is a line of its own.
+
+===${token}:MANIFEST===
+{"appName": "<human readable app name>", "files": [{"path": "src/lib/types.ts", "exports": "<what other files import from it>", "size": "S"}]}
+===${token}:END===
+===${token}:SCHEMA===
+<the full SQL script creating every table/policy this app needs; leave the block empty if it needs none>
+===${token}:END===
+===${token}:FILE: src/lib/types.ts===
+<the full content of the file>
+===${token}:END src/lib/types.ts===
+===${token}:NOTE===
+<a sentence or two, in the same language as the request, explaining what you built and any notable design decisions>
+===${token}:END===
+
+About the manifest and the files:
+- The manifest lists EVERY file you will write, before you write any, in the order you will write them: shared types, theme, data layer and helpers first, then components, then the screens, with src/app/_layout.tsx among them. Each entry has "path", "exports" (what other files import from it) and "size": S (under 150 lines), M (under 400) or L (under 900). No file may be longer than 900 lines - split a bigger one into several files.
+- Then one FILE block for each manifest entry, in manifest order, each with the COMPLETE content (never "rest unchanged", never elided code). A file's end line names that file: ===${token}:END path===. A file without its own end line is discarded, so finish every file you start.
+- Write every file the app actually needs (screens, components, lib/services, types), all under src/. Do not include package.json, tsconfig.json, app.json, or anything outside src/ - those already exist.`;
+
+// What a continuation call is asked: the same request (cached), the finished
+// files as reference, and only the missing files to write.
+// A cache entry lives 5 minutes from its last use. The finished files are
+// worth a cache write (1.25x) only if the next call starts within that time,
+// which is the case when the call just made was short: after a 17-minute
+// first call the entry would be gone before anyone read it (measured: every
+// continuation of the ten heavy apps read 0 from the cache).
+const cacheFilesWithinMs = () => {
+  const raw = process.env.APP_BUILDER_CACHE_FILES_WITHIN_MS;
+  const v = raw === undefined || raw.trim() === '' ? NaN : Number(raw);
+  return Number.isFinite(v) && v >= 0 ? v : 4 * 60_000;
+};
+
+function buildContinuationPrompt(token, { missing, files, roundFiles, lastCallMs = 0, schemaSql, noteWritten, manifest }) {
+  const cache = lastCallMs < cacheFilesWithinMs();
+  // Reference text is cached, in blocks that only grow at the end (one per
+  // earlier call), so each continuation reads the earlier ones from the cache.
+  const texts = [
+    `CONTINUATION REFERENCE. Your earlier answer to this request was cut off before it was finished. What it finished was saved and is final.
+
+The manifest you announced:
+${JSON.stringify(manifest)}
+${schemaSql === null ? '' : `\nThe SQL schema (finished and saved):\n${schemaSql}\n`}
+The files finished and saved are shown next, so that every import, prop, type, table and column name in the files you still write matches them exactly (a file whose body was left out for length shows only its exports):`,
+    ...finishedFilesBlocks(roundFiles, files),
+  ];
+  const blocks = texts.map((text) => ({ text, cache }));
+  const prompt = `${outputFormat(token)}
+
+CONTINUATION. Do NOT write the manifest again, and do NOT write any finished file again - not even to improve it.
+
+Write now - and only this - in this order:
+${schemaSql === null ? `- the ===${token}:SCHEMA=== block first (the full SQL script for this app)\n` : ''}${missing.map((p) => `- ===${token}:FILE: ${p}===`).join('\n')}
+${noteWritten ? '' : `- the ===${token}:NOTE=== block last\n`}A file that was cut off in the middle of the previous answer is to be written again from its first line. Every file complete, each ending with its own end line.`;
+  return { blocks, prompt };
+}
+
+// Throttled: every write opens a database connection (lib/progress.js).
+let lastFileProgressAt = 0;
+function reportFileProgress(slug, label, { done, total }) {
+  const now = Date.now();
+  if (done < total && now - lastFileProgressAt < 5000) return;
+  lastFileProgressAt = now;
+  void setProgress(slug, `${label} (${done}/${total} 파일)`);
+}
+
+// Time and size limits of this run. The platform passes its own run limit
+// down as APP_BUILDER_BUILD_BUDGET_MS (platform/lib/generator-runs.ts), so
+// the two cannot drift apart.
+function buildLimits() {
+  const raw = Number(process.env.APP_BUILDER_BUILD_BUDGET_MS);
+  const budgetMs = Number.isFinite(raw) && raw >= 1000 ? raw : 30 * 60_000;
+  const startedAt = Date.now();
+  // Time kept back for repairs: generation and continuations may not eat it,
+  // so a heavy app that used all of its generation time can still be repaired
+  // (validateWithRepair allows 2 repair calls).
+  const reserveMs = Math.min(10 * 60_000, Math.floor(budgetMs / 4));
+  const remainingMs = () => budgetMs - (Date.now() - startedAt);
+  return {
+    budgetMs,
+    reserveMs,
+    remainingMs,
+    generationRemainingMs: () => remainingMs() - reserveMs,
+    // A call is not started with less time left than this.
+    minCallMs: Math.min(120_000, Math.floor(budgetMs / 4)),
+  };
+}
+
+// Stall limits can be tightened for a test; unset = the layer's defaults.
+function stallOverride() {
+  const eventMs = Number(process.env.APP_BUILDER_STALL_EVENT_MS);
+  const progressMs = Number(process.env.APP_BUILDER_STALL_PROGRESS_MS);
+  const out = {};
+  if (Number.isFinite(eventMs) && eventMs > 0) out.eventMs = eventMs;
+  if (Number.isFinite(progressMs) && progressMs > 0) out.progressMs = progressMs;
+  return Object.keys(out).length ? out : undefined;
 }
 
 // One generation-role call through the provider-neutral layer (lib/llm).
-async function callModel(model, prompt) {
+// Its time limit is the per-call ceiling for how much it may write, or the
+// time left of the build budget when that is less; a call that cannot be
+// given a minimum of time is not started.
+async function callModel(model, limits, { system, cachedPrefix, prompt, onText, maxOutputTokens, forGeneration = false }) {
+  const override = Number(process.env.APP_BUILDER_GENERATION_TIMEOUT_MS) >= 60_000 ? Number(process.env.APP_BUILDER_GENERATION_TIMEOUT_MS) : null;
+  const ceiling = override ?? callCeilingMs('generation', model, maxOutputTokens);
+  const remaining = forGeneration ? limits.generationRemainingMs() : limits.remainingMs();
+  if (remaining < limits.minCallMs) throw new Error('the build time budget is used up');
   const { text } = await generateText({
     model,
     role: 'generation',
+    system,
+    cachedPrefix,
+    cacheTtl: '1h',
+    effort: generationEffort(),
     prompt,
-    // 32768 as always on Gemini; on Claude thinking counts against
-    // max_tokens, so the model's own ceiling (the call is streamed).
-    maxOutputTokens: model.provider === 'gemini' ? 32768 : undefined,
-    // Measured 2026-12-06: ten feature-heavy apps all hit the default
-    // 10-minute ceiling while the one answer was still being written.
-    // APP_BUILDER_GENERATION_TIMEOUT_MS raises it for a run.
-    timeoutMs: Number(process.env.APP_BUILDER_GENERATION_TIMEOUT_MS) >= 60_000 ? Number(process.env.APP_BUILDER_GENERATION_TIMEOUT_MS) : undefined,
+    maxOutputTokens,
+    timeoutMs: Math.max(1, Math.min(ceiling, remaining)),
+    signal: buildAbort.signal,
+    onText,
+    stall: stallOverride(),
     onRetry: (waitMs) => console.log(`  (busy, retrying in ${waitMs / 1000}s...)`),
   });
   return text;
 }
+
+// Claude: its own ceiling (thinking counts against max_tokens, and the call is
+// streamed). Gemini: what the model allows - 32,768 was a hard-coded cap that
+// a heavy app does not fit under.
+const generationTokens = (model) => (model.provider === 'gemini' ? model.maxOutputTokens : undefined);
+// A repair answers with the corrected files only, so it needs less room.
+const REPAIR_MAX_TOKENS = 48000;
+const repairTokens = (model) => Math.min(REPAIR_MAX_TOKENS, model.maxOutputTokens);
 
 function parseJsonResponse(text) {
   const cleaned = text.trim().replace(/^```json\s*/i, '').replace(/^```\s*/, '').replace(/```\s*$/, '');
@@ -233,6 +352,10 @@ function exitFailed() {
   return exiting;
 }
 
+// Aborted on SIGTERM / SIGINT: every model call of the build listens to it,
+// so a cancel stops the stream at once and the call is metered as aborted.
+const buildAbort = new AbortController();
+
 // Cancel (platform lib/generator-runs.ts) sends SIGTERM to the process group
 // and SIGKILL 20s later (KILL_GRACE_MS), so the rollback has that long.
 for (const signal of ['SIGTERM', 'SIGINT']) {
@@ -242,6 +365,7 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
       return;
     }
     console.error(`Received ${signal} - rolling back.`);
+    buildAbort.abort(new Error(`Received ${signal}`));
     exitFailed();
   });
 }
@@ -333,29 +457,76 @@ async function main() {
 
   console.log(`[1/5] Calling ${model.displayName} for full freeform generation: "${description}"...`);
   await setProgress(projectId, "앱 구조를 설계하고 있어요...");
-  const prompt = buildPrompt(projectId, description, tablePrefix, deviceContract, userRequest);
-  const text = await callModel(model, prompt);
+  const token = require('crypto').randomBytes(5).toString('hex');
+  const { system, cachedPrefix: requestText, task } = buildPrompts(projectId, description, tablePrefix, deviceContract, userRequest, token);
+  // The first call can run 15+ minutes, longer than the 5-minute cache life, so the rules and the
+  // request - read again by every continuation and repair - are cached for an hour.
+  const cachedPrefix = { text: requestText, ttl: '1h' };
+  const limits = buildLimits();
 
-  let result;
+  // Finished files are saved here as the answer streams in, outside the
+  // project (its tsconfig would compile them) and outside destDir, which
+  // keeps the previous version of this app until the new one is complete.
+  // Kept when the build fails, removed once it is committed.
+  const stagingDir = path.join(OUT_BASE, '.generation-staging', projectId);
+  fs.rmSync(stagingDir, { recursive: true, force: true });
+  fs.mkdirSync(stagingDir, { recursive: true });
+  let stageLabel = '코드를 작성하고 있어요';
+  const build = createBuildStream({
+    dir: stagingDir,
+    token,
+    log: (message) => console.log(message),
+    acceptPath(rel) {
+      try {
+        resolveModelPath(stagingDir, rel);
+      } catch (err) {
+        return { ok: false, reason: err.message };
+      }
+      if (filterPlatformFiles(stagingDir, { [rel]: '' }, { deviceFeed: !!deviceContract }).dropped.length > 0) {
+        return { ok: false, reason: 'platform file' };
+      }
+      return { ok: true };
+    },
+    onProgress: (counts) => reportFileProgress(projectId, stageLabel, counts),
+  });
+
   try {
-    result = parseJsonResponse(text);
+    await generateAllFiles({
+      build,
+      initialPrompt: task,
+      continuationPrompt: (args) => buildContinuationPrompt(token, args),
+      remainingMs: limits.generationRemainingMs,
+      minCallMs: limits.minCallMs,
+      signal: buildAbort.signal,
+      log: (message) => console.log(message),
+      onStage: async ({ kind, round, done, total }) => {
+        stageLabel = kind === 'first' ? '코드를 작성하고 있어요' : '남은 파일을 마저 작성하고 있어요';
+        if (kind === 'continuation') {
+          console.log(`  continuation ${round}: ${total - done} file(s) to write`);
+          lastFileProgressAt = 0;
+          await setProgress(projectId, `${stageLabel} (${done}/${total} 파일)`);
+        }
+      },
+      callModel: ({ prompt, cachedBlocks, onText }) =>
+        callModel(model, limits, { system, cachedPrefix: [cachedPrefix, ...cachedBlocks], prompt, onText, maxOutputTokens: generationTokens(model), forGeneration: true }),
+    });
   } catch (err) {
-    // Keep the whole reply: the 3000-character tail below has not been
-    // enough to tell a stray sentence from broken JSON inside a file.
-    try {
-      const dump = path.join(process.env.APP_BUILDER_STATE_DIR || path.join(ROOT, '..', 'app-builder-generated-projects', '.state'), 'logs', `unparsed-${projectId}-${Date.now()}.txt`);
-      fs.mkdirSync(path.dirname(dump), { recursive: true });
-      fs.writeFileSync(dump, text);
-      console.error('raw response saved to', dump);
-    } catch { /* diagnosis only */ }
-    console.error('Failed to parse model response as JSON:', err.message);
-    console.error('--- raw response (last 3000 chars) ---');
-    console.error(text.slice(-3000));
-    process.exit(1);
+    if (!(err instanceof GenerationIncompleteError)) throw err;
+    console.error(`${err.message}. Built ${err.done} of ${err.total} files; ${err.missing.length} missing: ${err.missing.slice(0, 12).join(', ')}${err.missing.length > 12 ? ', ...' : ''}.`);
+    console.error(`The finished files are kept in ${path.relative(ROOT, stagingDir)}.`);
+    console.error(`앱이 커서 끝까지 만들지 못했어요 (${err.total}개 파일 중 ${err.done}개 작성). 다시 시도해 주세요.`);
+    await exitFailed();
   }
 
+  const result = {
+    appName: build.state.appName || projectId,
+    note: build.state.note || '요청하신 앱을 만들었어요.',
+    files: build.filesObject(),
+    schemaSql: build.state.schemaSql,
+  };
+
   console.log(`[2/5] Assembling project at ${path.relative(ROOT, destDir)}...`);
-  await setProgress(projectId, "코드를 작성하고 있어요...");
+  await setProgress(projectId, `코드를 작성하고 있어요 (${Object.keys(result.files).length}/${Object.keys(result.files).length} 파일)`);
   fs.rmSync(destDir, { recursive: true, force: true });
   copyBareSkeleton(destDir);
   // Same as generate.js: the scaffold's app.json is named "app-template"
@@ -425,14 +596,20 @@ async function main() {
         const abs = path.join(destDir, relPath);
         if (fs.existsSync(abs)) onDisk[relPath] = fs.readFileSync(abs, 'utf8');
       }
-      const raw = await callModel(
-        model,
-        buildRepairPrompt({
+      // Only the files the errors name, and the files that import them; when
+      // the errors name none, all of them (as before).
+      const shown = filesNamedInErrors(errorText, onDisk) || onDisk;
+      const others = Object.keys(onDisk).filter((p) => !(p in shown));
+      const raw = await callModel(model, limits, {
+        system,
+        cachedPrefix,
+        prompt: buildRepairPrompt({
           errorText,
-          files: onDisk,
-          extraRules: `- The app being built is: ${description.slice(0, 1200)}\n${appLanguageRules()}\n${ENV_CONSTRAINTS}${deviceContract ? `\n${deviceFeedPromptSection(deviceContract)}` : ''}`,
-        })
-      );
+          files: shown,
+          extraRules: `- What the app must be is in the user's request in the first message.${others.length ? `\n- These other files of the app exist and are not shown; do not rewrite them, and keep importing from them as they are: ${others.join(', ')}` : ''}`,
+        }),
+        maxOutputTokens: repairTokens(model),
+      });
       return parseJsonResponse(raw).files || null;
     },
     onAttempt: async (n) => {
@@ -462,6 +639,7 @@ async function main() {
     { cwd: destDir }
   );
   finished = true;
+  fs.rmSync(stagingDir, { recursive: true, force: true });
 
   console.log(`\nSUCCESS (freeform). "${result.appName}" generated at: ${destDir}`);
   console.log(`Note: ${result.note}`);

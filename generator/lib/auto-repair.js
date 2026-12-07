@@ -157,4 +157,31 @@ Respond with ONLY a single JSON object (no markdown fences, no commentary):
 Include ONLY the files you actually changed, with their complete contents.`;
 }
 
-module.exports = { validateWithRepair, buildRepairPrompt, REPAIR_LOG };
+// Which of an app's files a build error is about, for a repair that should
+// not re-send the whole app: the files whose path appears in the error text
+// (tsc and Metro both print it), plus the files that import one of them
+// (a changed export breaks its importers). Returns { path: content } or null
+// when the error names no file - the caller then falls back to all of them.
+// If the set is over MAX_REPAIR_CHARS the importers are left out.
+const MAX_REPAIR_CHARS = 300_000;
+
+function filesNamedInErrors(errorText, files) {
+  const paths = Object.keys(files);
+  const named = paths.filter((p) => errorText.includes(p));
+  if (named.length === 0) return null;
+  const stem = (p) => p.replace(/\.(tsx?|jsx?)$/, '').replace(/\/index$/, '');
+  const targets = new Set(named.map(stem));
+  const importers = paths.filter((p) => {
+    if (named.includes(p)) return false;
+    const specs = [...files[p].matchAll(/(?:from\s+|require\(\s*|import\(\s*)['"]([^'"]+)['"]/g)].map((m) => m[1]);
+    return specs.some((spec) => {
+      const resolved = spec.startsWith('@/') ? `src/${spec.slice(2)}` : spec.startsWith('.') ? path.posix.join(path.posix.dirname(p), spec) : null;
+      return resolved !== null && targets.has(stem(resolved));
+    });
+  });
+  const size = (list) => list.reduce((n, p) => n + files[p].length, 0);
+  const chosen = size([...named, ...importers]) <= MAX_REPAIR_CHARS ? [...named, ...importers] : named;
+  return Object.fromEntries(chosen.map((p) => [p, files[p]]));
+}
+
+module.exports = { validateWithRepair, buildRepairPrompt, filesNamedInErrors, REPAIR_LOG };
