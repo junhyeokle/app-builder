@@ -1,0 +1,1925 @@
+{
+ "misc": {
+  "role": [
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false
+  ],
+  "types": [],
+  "schema": {
+   "acl": [
+    [
+     "anon",
+     "USAGE"
+    ],
+    [
+     "app_bazaar_owner",
+     "CREATE"
+    ],
+    [
+     "app_bazaar_owner",
+     "USAGE"
+    ],
+    [
+     "authenticated",
+     "USAGE"
+    ]
+   ],
+   "owner": "app_bazaar_owner"
+  },
+  "role_temp": false,
+  "default_acl": [],
+  "memberships": [
+   [
+    "app_bazaar_owner",
+    "postgres"
+   ],
+   [
+    "app_bazaar_owner",
+    "postgres"
+   ]
+  ]
+ },
+ "functions": {
+  "bazaar.trg_chats_bi()": {
+   "acl": [
+    [
+     "app_bazaar_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_bazaar_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "58d8f27cdb6eaebc32a0b10b5053aba5"
+  },
+  "bazaar.trg_chats_bu()": {
+   "acl": [
+    [
+     "app_bazaar_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_bazaar_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "5436c8cefc5694129f4d616c16094621"
+  },
+  "bazaar.trg_blocks_bi()": {
+   "acl": [
+    [
+     "app_bazaar_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_bazaar_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "5df418be2a5181c557a816c16afa0dce"
+  },
+  "bazaar.trg_ratings_bi()": {
+   "acl": [
+    [
+     "app_bazaar_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_bazaar_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "1224a3386f71445f9a4035c19c0cc0c0"
+  },
+  "bazaar.chk_chats_2(uuid)": {
+   "acl": [
+    [
+     "app_bazaar_owner",
+     "EXECUTE",
+     false
+    ],
+    [
+     "authenticated",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "sql",
+   "owner": "app_bazaar_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": true,
+   "returns": "boolean",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "s",
+   "acl_default": false,
+   "definition_md5": "a27dfe7ccb6828ff220bdf42679e214d"
+  },
+  "bazaar.chk_chats_3(uuid)": {
+   "acl": [
+    [
+     "app_bazaar_owner",
+     "EXECUTE",
+     false
+    ],
+    [
+     "authenticated",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "sql",
+   "owner": "app_bazaar_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": true,
+   "returns": "boolean",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "s",
+   "acl_default": false,
+   "definition_md5": "efedc62190c3073cd9255ea0bff0994b"
+  },
+  "bazaar.trg_listings_bi()": {
+   "acl": [
+    [
+     "app_bazaar_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_bazaar_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "9b4d81cca5338cc7fbf3223cc952fc84"
+  },
+  "bazaar.trg_listings_bu()": {
+   "acl": [
+    [
+     "app_bazaar_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_bazaar_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "d0ee78eadb0b4b213bdeba04c8f3a886"
+  },
+  "bazaar.trg_messages_bi()": {
+   "acl": [
+    [
+     "app_bazaar_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_bazaar_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "ba3961d25e2f89944e1413e985d1cb82"
+  },
+  "bazaar.trg_listings_lim()": {
+   "acl": [
+    [
+     "app_bazaar_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_bazaar_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": true,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "db9da498296b1725846aff54957c78f5"
+  },
+  "bazaar.chk_listings_1(uuid)": {
+   "acl": [
+    [
+     "app_bazaar_owner",
+     "EXECUTE",
+     false
+    ],
+    [
+     "authenticated",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "sql",
+   "owner": "app_bazaar_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": true,
+   "returns": "boolean",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "s",
+   "acl_default": false,
+   "definition_md5": "d0922acdd694c397e918c63feec1cda7"
+  },
+  "bazaar.cpy_listings_1(uuid)": {
+   "acl": [
+    [
+     "app_bazaar_owner",
+     "EXECUTE",
+     false
+    ],
+    [
+     "authenticated",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "sql",
+   "owner": "app_bazaar_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "uuid",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "s",
+   "acl_default": false,
+   "definition_md5": "a3207d2051882dbcc3ff0a3fbbaa3f38"
+  },
+  "bazaar.blk_blocks_1(uuid, uuid)": {
+   "acl": [
+    [
+     "app_bazaar_owner",
+     "EXECUTE",
+     false
+    ],
+    [
+     "authenticated",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "sql",
+   "owner": "app_bazaar_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": true,
+   "returns": "boolean",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "s",
+   "acl_default": false,
+   "definition_md5": "935699f8b72ca574a10585dead36f25f"
+  },
+  "bazaar.cnt_listings_1(uuid, timestamp with time zone)": {
+   "acl": [
+    [
+     "app_bazaar_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "sql",
+   "owner": "app_bazaar_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": true,
+   "returns": "integer",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "s",
+   "acl_default": false,
+   "definition_md5": "4889c49573c92ae3dd2333247e167917"
+  },
+  "bazaar.rec_listings_1(uuid, timestamp with time zone)": {
+   "acl": [
+    [
+     "app_bazaar_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "sql",
+   "owner": "app_bazaar_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": true,
+   "returns": "void",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "3b03879a90c2b533c59f85fd49f38811"
+  }
+ },
+ "relations": {
+  "bazaar.limit_log": {
+   "acl": [
+    [
+     "app_bazaar_owner",
+     "DELETE",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "INSERT",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "MAINTAIN",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "REFERENCES",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "SELECT",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "TRIGGER",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "TRUNCATE",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "UPDATE",
+     false,
+     "app_bazaar_owner"
+    ]
+   ],
+   "rls": false,
+   "kind": "r",
+   "owner": "app_bazaar_owner",
+   "rules": [],
+   "columns": [
+    [
+     "tbl",
+     "text",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "owner",
+     "uuid",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "at",
+     "timestamp with time zone",
+     true,
+     null,
+     "",
+     "",
+     []
+    ]
+   ],
+   "indexes": [
+    "CREATE INDEX limit_log_idx ON bazaar.limit_log USING btree (tbl, owner, at)"
+   ],
+   "options": null,
+   "inherits": [],
+   "policies": [],
+   "triggers": [],
+   "view_def": null,
+   "force_rls": false,
+   "partition": false,
+   "acl_default": false,
+   "constraints": [],
+   "persistence": "p"
+  },
+  "public.bazaar__chats": {
+   "acl": [
+    [
+     "app_bazaar_owner",
+     "DELETE",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "INSERT",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "MAINTAIN",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "REFERENCES",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "SELECT",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "TRIGGER",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "TRUNCATE",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "UPDATE",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "authenticated",
+     "INSERT",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "authenticated",
+     "SELECT",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "authenticated",
+     "UPDATE",
+     false,
+     "app_bazaar_owner"
+    ]
+   ],
+   "rls": true,
+   "kind": "r",
+   "owner": "app_bazaar_owner",
+   "rules": [],
+   "columns": [
+    [
+     "id",
+     "uuid",
+     true,
+     "gen_random_uuid()",
+     "",
+     "",
+     []
+    ],
+    [
+     "created_at",
+     "timestamp with time zone",
+     true,
+     "now()",
+     "",
+     "",
+     []
+    ],
+    [
+     "listing",
+     "uuid",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "seller",
+     "uuid",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "buyer",
+     "uuid",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "done",
+     "boolean",
+     false,
+     "false",
+     "",
+     "",
+     []
+    ]
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX bazaar__chats_pkey ON public.bazaar__chats USING btree (id)"
+   ],
+   "options": null,
+   "inherits": [],
+   "policies": [
+    [
+     "app_builder_frozen_d",
+     "d",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_writable('bazaar'::text) AS app_writable)",
+     null
+    ],
+    [
+     "app_builder_frozen_i",
+     "a",
+     false,
+     [
+      "public"
+     ],
+     null,
+     "( SELECT app_builder.app_writable('bazaar'::text) AS app_writable)"
+    ],
+    [
+     "app_builder_frozen_u",
+     "w",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_writable('bazaar'::text) AS app_writable)",
+     "( SELECT app_builder.app_writable('bazaar'::text) AS app_writable)"
+    ],
+    [
+     "app_builder_open",
+     "r",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_open('bazaar'::text) AS app_open)",
+     null
+    ],
+    [
+     "app_builder_wall",
+     "*",
+     false,
+     [
+      "authenticated"
+     ],
+     "( SELECT app_builder.in_app('bazaar'::text) AS in_app)",
+     "( SELECT app_builder.in_app('bazaar'::text) AS in_app)"
+    ],
+    [
+     "chats_ins_1",
+     "a",
+     true,
+     [
+      "authenticated"
+     ],
+     null,
+     "((buyer = ( SELECT app_builder.uid() AS uid)) AND (done = false) AND bazaar.chk_listings_1(listing))"
+    ],
+    [
+     "chats_sel_1",
+     "r",
+     true,
+     [
+      "authenticated"
+     ],
+     "((seller = ( SELECT app_builder.uid() AS uid)) OR (buyer = ( SELECT app_builder.uid() AS uid)))",
+     null
+    ],
+    [
+     "chats_upd_1",
+     "w",
+     true,
+     [
+      "authenticated"
+     ],
+     "(seller = ( SELECT app_builder.uid() AS uid))",
+     "(seller = ( SELECT app_builder.uid() AS uid))"
+    ]
+   ],
+   "triggers": [
+    [
+     "trg_bi",
+     "O",
+     "CREATE TRIGGER trg_bi BEFORE INSERT ON public.bazaar__chats FOR EACH ROW EXECUTE FUNCTION bazaar.trg_chats_bi()",
+     "bazaar.trg_chats_bi"
+    ],
+    [
+     "trg_bu",
+     "O",
+     "CREATE TRIGGER trg_bu BEFORE UPDATE ON public.bazaar__chats FOR EACH ROW EXECUTE FUNCTION bazaar.trg_chats_bu()",
+     "bazaar.trg_chats_bu"
+    ]
+   ],
+   "view_def": null,
+   "force_rls": false,
+   "partition": false,
+   "acl_default": false,
+   "constraints": [
+    [
+     "bazaar__chats_buyer_fkey",
+     "f",
+     "FOREIGN KEY (buyer) REFERENCES auth.users(id) ON DELETE CASCADE",
+     true
+    ],
+    [
+     "bazaar__chats_listing_fkey",
+     "f",
+     "FOREIGN KEY (listing) REFERENCES public.bazaar__listings(id) ON DELETE CASCADE",
+     true
+    ],
+    [
+     "bazaar__chats_pkey",
+     "p",
+     "PRIMARY KEY (id)",
+     true
+    ],
+    [
+     "bazaar__chats_seller_fkey",
+     "f",
+     "FOREIGN KEY (seller) REFERENCES auth.users(id) ON DELETE CASCADE",
+     true
+    ]
+   ],
+   "persistence": "p"
+  },
+  "public.bazaar__blocks": {
+   "acl": [
+    [
+     "app_bazaar_owner",
+     "DELETE",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "INSERT",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "MAINTAIN",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "REFERENCES",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "SELECT",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "TRIGGER",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "TRUNCATE",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "UPDATE",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "authenticated",
+     "DELETE",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "authenticated",
+     "INSERT",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "authenticated",
+     "SELECT",
+     false,
+     "app_bazaar_owner"
+    ]
+   ],
+   "rls": true,
+   "kind": "r",
+   "owner": "app_bazaar_owner",
+   "rules": [],
+   "columns": [
+    [
+     "id",
+     "uuid",
+     true,
+     "gen_random_uuid()",
+     "",
+     "",
+     []
+    ],
+    [
+     "created_at",
+     "timestamp with time zone",
+     true,
+     "now()",
+     "",
+     "",
+     []
+    ],
+    [
+     "blocker",
+     "uuid",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "blocked",
+     "uuid",
+     true,
+     null,
+     "",
+     "",
+     []
+    ]
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX bazaar__blocks_pkey ON public.bazaar__blocks USING btree (id)",
+    "CREATE UNIQUE INDEX bazaar__blocks_uq1 ON public.bazaar__blocks USING btree (blocker, blocked)"
+   ],
+   "options": null,
+   "inherits": [],
+   "policies": [
+    [
+     "app_builder_frozen_d",
+     "d",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_writable('bazaar'::text) AS app_writable)",
+     null
+    ],
+    [
+     "app_builder_frozen_i",
+     "a",
+     false,
+     [
+      "public"
+     ],
+     null,
+     "( SELECT app_builder.app_writable('bazaar'::text) AS app_writable)"
+    ],
+    [
+     "app_builder_frozen_u",
+     "w",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_writable('bazaar'::text) AS app_writable)",
+     "( SELECT app_builder.app_writable('bazaar'::text) AS app_writable)"
+    ],
+    [
+     "app_builder_open",
+     "r",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_open('bazaar'::text) AS app_open)",
+     null
+    ],
+    [
+     "app_builder_wall",
+     "*",
+     false,
+     [
+      "authenticated"
+     ],
+     "( SELECT app_builder.in_app('bazaar'::text) AS in_app)",
+     "( SELECT app_builder.in_app('bazaar'::text) AS in_app)"
+    ],
+    [
+     "blocks_del_1",
+     "d",
+     true,
+     [
+      "authenticated"
+     ],
+     "(blocker = ( SELECT app_builder.uid() AS uid))",
+     null
+    ],
+    [
+     "blocks_ins_1",
+     "a",
+     true,
+     [
+      "authenticated"
+     ],
+     null,
+     "(blocker = ( SELECT app_builder.uid() AS uid))"
+    ],
+    [
+     "blocks_sel_1",
+     "r",
+     true,
+     [
+      "authenticated"
+     ],
+     "(blocker = ( SELECT app_builder.uid() AS uid))",
+     null
+    ]
+   ],
+   "triggers": [
+    [
+     "trg_bi",
+     "O",
+     "CREATE TRIGGER trg_bi BEFORE INSERT ON public.bazaar__blocks FOR EACH ROW EXECUTE FUNCTION bazaar.trg_blocks_bi()",
+     "bazaar.trg_blocks_bi"
+    ]
+   ],
+   "view_def": null,
+   "force_rls": false,
+   "partition": false,
+   "acl_default": false,
+   "constraints": [
+    [
+     "bazaar__blocks_blocked_fkey",
+     "f",
+     "FOREIGN KEY (blocked) REFERENCES auth.users(id) ON DELETE CASCADE",
+     true
+    ],
+    [
+     "bazaar__blocks_blocker_fkey",
+     "f",
+     "FOREIGN KEY (blocker) REFERENCES auth.users(id) ON DELETE CASCADE",
+     true
+    ],
+    [
+     "bazaar__blocks_pkey",
+     "p",
+     "PRIMARY KEY (id)",
+     true
+    ],
+    [
+     "bazaar__blocks_uq1",
+     "u",
+     "UNIQUE (blocker, blocked)",
+     true
+    ]
+   ],
+   "persistence": "p"
+  },
+  "public.bazaar__ratings": {
+   "acl": [
+    [
+     "app_bazaar_owner",
+     "DELETE",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "INSERT",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "MAINTAIN",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "REFERENCES",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "SELECT",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "TRIGGER",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "TRUNCATE",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "UPDATE",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "authenticated",
+     "INSERT",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "authenticated",
+     "SELECT",
+     false,
+     "app_bazaar_owner"
+    ]
+   ],
+   "rls": true,
+   "kind": "r",
+   "owner": "app_bazaar_owner",
+   "rules": [],
+   "columns": [
+    [
+     "id",
+     "uuid",
+     true,
+     "gen_random_uuid()",
+     "",
+     "",
+     []
+    ],
+    [
+     "created_at",
+     "timestamp with time zone",
+     true,
+     "now()",
+     "",
+     "",
+     []
+    ],
+    [
+     "chat",
+     "uuid",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "rater",
+     "uuid",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "ratee",
+     "uuid",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "score",
+     "integer",
+     true,
+     null,
+     "",
+     "",
+     []
+    ]
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX bazaar__ratings_pkey ON public.bazaar__ratings USING btree (id)",
+    "CREATE UNIQUE INDEX bazaar__ratings_uq1 ON public.bazaar__ratings USING btree (chat, rater)"
+   ],
+   "options": null,
+   "inherits": [],
+   "policies": [
+    [
+     "app_builder_frozen_d",
+     "d",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_writable('bazaar'::text) AS app_writable)",
+     null
+    ],
+    [
+     "app_builder_frozen_i",
+     "a",
+     false,
+     [
+      "public"
+     ],
+     null,
+     "( SELECT app_builder.app_writable('bazaar'::text) AS app_writable)"
+    ],
+    [
+     "app_builder_frozen_u",
+     "w",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_writable('bazaar'::text) AS app_writable)",
+     "( SELECT app_builder.app_writable('bazaar'::text) AS app_writable)"
+    ],
+    [
+     "app_builder_open",
+     "r",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_open('bazaar'::text) AS app_open)",
+     null
+    ],
+    [
+     "app_builder_wall",
+     "*",
+     false,
+     [
+      "authenticated"
+     ],
+     "( SELECT app_builder.in_app('bazaar'::text) AS in_app)",
+     "( SELECT app_builder.in_app('bazaar'::text) AS in_app)"
+    ],
+    [
+     "ratings_ins_1",
+     "a",
+     true,
+     [
+      "authenticated"
+     ],
+     null,
+     "((rater = ( SELECT app_builder.uid() AS uid)) AND bazaar.chk_chats_3(chat))"
+    ],
+    [
+     "ratings_sel_1",
+     "r",
+     true,
+     [
+      "authenticated"
+     ],
+     "bazaar.chk_chats_2(chat)",
+     null
+    ]
+   ],
+   "triggers": [
+    [
+     "trg_bi",
+     "O",
+     "CREATE TRIGGER trg_bi BEFORE INSERT ON public.bazaar__ratings FOR EACH ROW EXECUTE FUNCTION bazaar.trg_ratings_bi()",
+     "bazaar.trg_ratings_bi"
+    ]
+   ],
+   "view_def": null,
+   "force_rls": false,
+   "partition": false,
+   "acl_default": false,
+   "constraints": [
+    [
+     "bazaar__ratings_chat_fkey",
+     "f",
+     "FOREIGN KEY (chat) REFERENCES public.bazaar__chats(id) ON DELETE CASCADE",
+     true
+    ],
+    [
+     "bazaar__ratings_chk1",
+     "c",
+     "CHECK (((score >= 1) AND (score <= 5)))",
+     true
+    ],
+    [
+     "bazaar__ratings_chk2",
+     "c",
+     "CHECK ((rater <> ratee))",
+     true
+    ],
+    [
+     "bazaar__ratings_pkey",
+     "p",
+     "PRIMARY KEY (id)",
+     true
+    ],
+    [
+     "bazaar__ratings_ratee_fkey",
+     "f",
+     "FOREIGN KEY (ratee) REFERENCES auth.users(id) ON DELETE CASCADE",
+     true
+    ],
+    [
+     "bazaar__ratings_rater_fkey",
+     "f",
+     "FOREIGN KEY (rater) REFERENCES auth.users(id) ON DELETE CASCADE",
+     true
+    ],
+    [
+     "bazaar__ratings_uq1",
+     "u",
+     "UNIQUE (chat, rater)",
+     true
+    ]
+   ],
+   "persistence": "p"
+  },
+  "public.bazaar__listings": {
+   "acl": [
+    [
+     "app_bazaar_owner",
+     "DELETE",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "INSERT",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "MAINTAIN",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "REFERENCES",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "SELECT",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "TRIGGER",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "TRUNCATE",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "UPDATE",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "authenticated",
+     "DELETE",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "authenticated",
+     "INSERT",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "authenticated",
+     "SELECT",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "authenticated",
+     "UPDATE",
+     false,
+     "app_bazaar_owner"
+    ]
+   ],
+   "rls": true,
+   "kind": "r",
+   "owner": "app_bazaar_owner",
+   "rules": [],
+   "columns": [
+    [
+     "id",
+     "uuid",
+     true,
+     "gen_random_uuid()",
+     "",
+     "",
+     []
+    ],
+    [
+     "created_at",
+     "timestamp with time zone",
+     true,
+     "now()",
+     "",
+     "",
+     []
+    ],
+    [
+     "seller",
+     "uuid",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "title",
+     "text",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "price",
+     "bigint",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "status",
+     "text",
+     true,
+     "'판매중'::text",
+     "",
+     "",
+     []
+    ]
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX bazaar__listings_pkey ON public.bazaar__listings USING btree (id)"
+   ],
+   "options": null,
+   "inherits": [],
+   "policies": [
+    [
+     "app_builder_frozen_d",
+     "d",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_writable('bazaar'::text) AS app_writable)",
+     null
+    ],
+    [
+     "app_builder_frozen_i",
+     "a",
+     false,
+     [
+      "public"
+     ],
+     null,
+     "( SELECT app_builder.app_writable('bazaar'::text) AS app_writable)"
+    ],
+    [
+     "app_builder_frozen_u",
+     "w",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_writable('bazaar'::text) AS app_writable)",
+     "( SELECT app_builder.app_writable('bazaar'::text) AS app_writable)"
+    ],
+    [
+     "app_builder_open",
+     "r",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_open('bazaar'::text) AS app_open)",
+     null
+    ],
+    [
+     "app_builder_wall",
+     "*",
+     false,
+     [
+      "authenticated"
+     ],
+     "( SELECT app_builder.in_app('bazaar'::text) AS in_app)",
+     "( SELECT app_builder.in_app('bazaar'::text) AS in_app)"
+    ],
+    [
+     "listings_del_1",
+     "d",
+     true,
+     [
+      "authenticated"
+     ],
+     "(seller = ( SELECT app_builder.uid() AS uid))",
+     null
+    ],
+    [
+     "listings_del_2",
+     "d",
+     true,
+     [
+      "authenticated"
+     ],
+     "( SELECT app_builder.has_role('bazaar'::text, 'mod'::text) AS has_role)",
+     null
+    ],
+    [
+     "listings_ins_1",
+     "a",
+     true,
+     [
+      "authenticated"
+     ],
+     null,
+     "(seller = ( SELECT app_builder.uid() AS uid))"
+    ],
+    [
+     "listings_sel_1",
+     "r",
+     true,
+     [
+      "authenticated"
+     ],
+     "((status = ANY (ARRAY['판매중'::text, '예약중'::text, '거래완료'::text])) AND (NOT bazaar.blk_blocks_1(( SELECT app_builder.uid() AS uid), seller)))",
+     null
+    ],
+    [
+     "listings_sel_2",
+     "r",
+     true,
+     [
+      "authenticated"
+     ],
+     "(seller = ( SELECT app_builder.uid() AS uid))",
+     null
+    ],
+    [
+     "listings_sel_3",
+     "r",
+     true,
+     [
+      "authenticated"
+     ],
+     "( SELECT app_builder.has_role('bazaar'::text, 'mod'::text) AS has_role)",
+     null
+    ],
+    [
+     "listings_upd_1",
+     "w",
+     true,
+     [
+      "authenticated"
+     ],
+     "(seller = ( SELECT app_builder.uid() AS uid))",
+     "(seller = ( SELECT app_builder.uid() AS uid))"
+    ]
+   ],
+   "triggers": [
+    [
+     "trg_bi",
+     "O",
+     "CREATE TRIGGER trg_bi BEFORE INSERT ON public.bazaar__listings FOR EACH ROW EXECUTE FUNCTION bazaar.trg_listings_bi()",
+     "bazaar.trg_listings_bi"
+    ],
+    [
+     "trg_bu",
+     "O",
+     "CREATE TRIGGER trg_bu BEFORE UPDATE ON public.bazaar__listings FOR EACH ROW EXECUTE FUNCTION bazaar.trg_listings_bu()",
+     "bazaar.trg_listings_bu"
+    ],
+    [
+     "trg_lim",
+     "O",
+     "CREATE TRIGGER trg_lim BEFORE INSERT ON public.bazaar__listings FOR EACH ROW EXECUTE FUNCTION bazaar.trg_listings_lim()",
+     "bazaar.trg_listings_lim"
+    ]
+   ],
+   "view_def": null,
+   "force_rls": false,
+   "partition": false,
+   "acl_default": false,
+   "constraints": [
+    [
+     "bazaar__listings_chk1",
+     "c",
+     "CHECK ((price >= 0))",
+     true
+    ],
+    [
+     "bazaar__listings_pkey",
+     "p",
+     "PRIMARY KEY (id)",
+     true
+    ],
+    [
+     "bazaar__listings_seller_fkey",
+     "f",
+     "FOREIGN KEY (seller) REFERENCES auth.users(id) ON DELETE CASCADE",
+     true
+    ],
+    [
+     "bazaar__listings_status_check",
+     "c",
+     "CHECK ((status = ANY (ARRAY['판매중'::text, '예약중'::text, '거래완료'::text, '숨김'::text])))",
+     true
+    ],
+    [
+     "bazaar__listings_title_check",
+     "c",
+     "CHECK ((char_length(title) <= 100))",
+     true
+    ]
+   ],
+   "persistence": "p"
+  },
+  "public.bazaar__messages": {
+   "acl": [
+    [
+     "app_bazaar_owner",
+     "DELETE",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "INSERT",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "MAINTAIN",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "REFERENCES",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "SELECT",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "TRIGGER",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "TRUNCATE",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "UPDATE",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "authenticated",
+     "INSERT",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "authenticated",
+     "SELECT",
+     false,
+     "app_bazaar_owner"
+    ]
+   ],
+   "rls": true,
+   "kind": "r",
+   "owner": "app_bazaar_owner",
+   "rules": [],
+   "columns": [
+    [
+     "id",
+     "uuid",
+     true,
+     "gen_random_uuid()",
+     "",
+     "",
+     []
+    ],
+    [
+     "created_at",
+     "timestamp with time zone",
+     true,
+     "now()",
+     "",
+     "",
+     []
+    ],
+    [
+     "chat",
+     "uuid",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "sender",
+     "uuid",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "body",
+     "text",
+     true,
+     null,
+     "",
+     "",
+     []
+    ]
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX bazaar__messages_pkey ON public.bazaar__messages USING btree (id)"
+   ],
+   "options": null,
+   "inherits": [],
+   "policies": [
+    [
+     "app_builder_frozen_d",
+     "d",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_writable('bazaar'::text) AS app_writable)",
+     null
+    ],
+    [
+     "app_builder_frozen_i",
+     "a",
+     false,
+     [
+      "public"
+     ],
+     null,
+     "( SELECT app_builder.app_writable('bazaar'::text) AS app_writable)"
+    ],
+    [
+     "app_builder_frozen_u",
+     "w",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_writable('bazaar'::text) AS app_writable)",
+     "( SELECT app_builder.app_writable('bazaar'::text) AS app_writable)"
+    ],
+    [
+     "app_builder_open",
+     "r",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_open('bazaar'::text) AS app_open)",
+     null
+    ],
+    [
+     "app_builder_wall",
+     "*",
+     false,
+     [
+      "authenticated"
+     ],
+     "( SELECT app_builder.in_app('bazaar'::text) AS in_app)",
+     "( SELECT app_builder.in_app('bazaar'::text) AS in_app)"
+    ],
+    [
+     "messages_ins_1",
+     "a",
+     true,
+     [
+      "authenticated"
+     ],
+     null,
+     "((sender = ( SELECT app_builder.uid() AS uid)) AND bazaar.chk_chats_2(chat))"
+    ],
+    [
+     "messages_sel_1",
+     "r",
+     true,
+     [
+      "authenticated"
+     ],
+     "bazaar.chk_chats_2(chat)",
+     null
+    ]
+   ],
+   "triggers": [
+    [
+     "trg_bi",
+     "O",
+     "CREATE TRIGGER trg_bi BEFORE INSERT ON public.bazaar__messages FOR EACH ROW EXECUTE FUNCTION bazaar.trg_messages_bi()",
+     "bazaar.trg_messages_bi"
+    ]
+   ],
+   "view_def": null,
+   "force_rls": false,
+   "partition": false,
+   "acl_default": false,
+   "constraints": [
+    [
+     "bazaar__messages_body_check",
+     "c",
+     "CHECK ((char_length(body) <= 500))",
+     true
+    ],
+    [
+     "bazaar__messages_chat_fkey",
+     "f",
+     "FOREIGN KEY (chat) REFERENCES public.bazaar__chats(id) ON DELETE CASCADE",
+     true
+    ],
+    [
+     "bazaar__messages_pkey",
+     "p",
+     "PRIMARY KEY (id)",
+     true
+    ],
+    [
+     "bazaar__messages_sender_fkey",
+     "f",
+     "FOREIGN KEY (sender) REFERENCES auth.users(id) ON DELETE CASCADE",
+     true
+    ]
+   ],
+   "persistence": "p"
+  },
+  "public.bazaar__manner_score": {
+   "acl": [
+    [
+     "app_bazaar_owner",
+     "DELETE",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "INSERT",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "MAINTAIN",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "REFERENCES",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "SELECT",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "TRIGGER",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "TRUNCATE",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "app_bazaar_owner",
+     "UPDATE",
+     false,
+     "app_bazaar_owner"
+    ],
+    [
+     "authenticated",
+     "SELECT",
+     false,
+     "app_bazaar_owner"
+    ]
+   ],
+   "rls": false,
+   "kind": "v",
+   "owner": "app_bazaar_owner",
+   "rules": [],
+   "columns": [
+    [
+     "grp",
+     "uuid",
+     false,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "val",
+     "numeric",
+     false,
+     null,
+     "",
+     "",
+     []
+    ]
+   ],
+   "indexes": [],
+   "options": [
+    "security_invoker=true"
+   ],
+   "inherits": [],
+   "policies": [],
+   "triggers": [],
+   "view_def": " SELECT ratee AS grp,\n    avg(score) AS val\n   FROM public.bazaar__ratings x\n  WHERE true AND true\n  GROUP BY ratee;",
+   "force_rls": false,
+   "partition": false,
+   "acl_default": false,
+   "constraints": [],
+   "persistence": "p"
+  }
+ }
+}

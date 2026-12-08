@@ -18,7 +18,7 @@
 const { compileFor } = require('./test-env');
 const { validateSpec } = require('./validate');
 const { NotCompiledYet } = require('./which');
-const { setup, runMatrix, prepareOther } = require('./matrix-run');
+const { setup, setupDedicated, teardownDedicated, runMatrix, prepareOther } = require('./matrix-run');
 const { buildPlan } = require('./matrix');
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -78,6 +78,82 @@ function specMutants(spec) {
     if (a.can.length > 1) a.can.forEach((c, ci) => add(`verb_minus[${tag}:${c}]`, `line ${tag}: verb ${c} removed`, (s) => { s.access[i].can.splice(ci, 1); }));
     ['read', 'create', 'update', 'delete'].filter((c) => !a.can.includes(c)).forEach((c) => add(`verb_plus[${tag}:${c}]`, `line ${tag}: verb ${c} added`, (s) => { s.access[i].can.push(c); }));
   });
+
+  // ---- M2 families: transitions, limits, derived values, actions' who, constraints, server-set columns, foreign keys ----------------------------
+  const widen = (who, roleNames) => roleNames.filter((r) => !who.some((w) => w.role === r)).map((r) => [...who, { role: r }]);
+  (spec.transitions || []).forEach((tr, i) => {
+    const tag = `${tr.table}.${tr.column}#${i}`;
+    const col = spec.tables.find((t) => t.name === tr.table).columns.find((c) => c.name === tr.column);
+    add(`trans_drop[${tag}]`, `transition ${tag} (${tr.from} -> ${tr.to}) removed`, (s) => { s.transitions.splice(i, 1); });
+    if (tr.from !== '*') add(`trans_from_any[${tag}]`, `transition ${tag}: from -> "*"`, (s) => { s.transitions[i].from = '*'; });
+    col.values.filter((v) => v !== tr.to && v !== tr.from).forEach((v) => add(`trans_to[${tag}:${v}]`, `transition ${tag}: to -> ${v}`, (s) => { s.transitions[i].to = v; }));
+    if (!(tr.who.length === 1 && tr.who[0] === 'member')) add(`trans_who_member[${tag}]`, `transition ${tag}: who -> member`, (s) => { s.transitions[i].who = ['member']; });
+    widen(tr.who.filter((w) => w !== 'member'), roles).forEach((w, k) => add(`trans_who_plus[${tag}:${k}]`, `transition ${tag}: one more role may do it`, (s) => { s.transitions[i].who = w; }));
+    if (tr.who.length > 1) tr.who.forEach((w, wi) => add(`trans_who_minus[${tag}:${wi}]`, `transition ${tag}: who entry ${wi} removed`, (s) => { s.transitions[i].who.splice(wi, 1); }));
+  });
+  const PER = ['hour', 'day', 'week', 'month'];
+  (spec.limits || []).forEach((l, i) => {
+    const tag = `${l.table}#${i}`;
+    add(`limit_drop[${tag}]`, `limit ${tag} removed`, (s) => { s.limits.splice(i, 1); });
+    add(`limit_max_plus[${tag}]`, `limit ${tag}: max + 1`, (s) => { s.limits[i].max = l.max + 1; });
+    if (l.max > 1) add(`limit_max_minus[${tag}]`, `limit ${tag}: max - 1`, (s) => { s.limits[i].max = l.max - 1; });
+    PER.filter((p) => p !== l.per).forEach((p) => add(`limit_per[${tag}:${p}]`, `limit ${tag}: per ${l.per} -> ${p}`, (s) => { s.limits[i].per = p; }));
+    if (l.who !== 'member') add(`limit_who_member[${tag}]`, `limit ${tag}: who -> member`, (s) => { s.limits[i].who = 'member'; });
+    roles.filter((r) => !(l.who && l.who.role === r)).forEach((r) => add(`limit_who_role[${tag}:${r}]`, `limit ${tag}: who -> ${r}`, (s) => { s.limits[i].who = { role: r }; }));
+  });
+  (spec.derived || []).forEach((d, i) => {
+    const tag = d.name;
+    add(`derived_drop[${tag}]`, `derived ${tag} removed`, (s) => { s.derived.splice(i, 1); });
+    if (d.kind === 'time_refill') {
+      add(`refill_max_minus[${tag}]`, `derived ${tag}: max - 1`, (s) => { s.derived[i].max = d.max - 1; });
+      add(`refill_max_plus[${tag}]`, `derived ${tag}: max + 1`, (s) => { s.derived[i].max = d.max + 1; });
+      add(`refill_every[${tag}]`, `derived ${tag}: every 15 minutes`, (s) => { s.derived[i].every = '15 minutes'; });
+      add(`refill_every_slow[${tag}]`, `derived ${tag}: every 60 minutes`, (s) => { s.derived[i].every = '60 minutes'; });
+      add(`refill_every_unit[${tag}]`, `derived ${tag}: every 30 hours`, (s) => { s.derived[i].every = '30 hours'; });
+      return;
+    }
+    ['count', 'sum', 'avg', 'min', 'max'].filter((k) => k !== d.kind).forEach((k) => add(`derived_kind[${tag}:${k}]`, `derived ${tag}: ${d.kind} -> ${k}`, (s) => { s.derived[i].kind = k; }));
+    if (d.where) add(`derived_where_drop[${tag}]`, `derived ${tag}: where removed`, (s) => { delete s.derived[i].where; });
+    if (d.visibleTo.length !== 1 || d.visibleTo[0] !== 'member') add(`derived_visible_member[${tag}]`, `derived ${tag}: visibleTo -> member`, (s) => { s.derived[i].visibleTo = ['member']; });
+    widen(d.visibleTo.filter((w) => w !== 'member'), roles).forEach((w, k) => add(`derived_visible_plus[${tag}:${k}]`, `derived ${tag}: one more role sees it`, (s) => { s.derived[i].visibleTo = w; }));
+    const [tn] = d.of.split('.');
+    const dt = spec.tables.find((t) => t.name === tn);
+    const g = /^(?:day\(([a-z0-9_]+)\)|([a-z0-9_]+))$/.exec(d.groupBy);
+    if (g[1]) add(`derived_group_col[${tag}]`, `derived ${tag}: groupBy day(...) -> the column itself`, (s) => { s.derived[i].groupBy = g[1]; });
+    dt.columns.filter((c) => ['user', 'enum', 'bool'].includes(c.type) && c.name !== g[2]).slice(0, 2).forEach((c) => add(`derived_group[${tag}:${c.name}]`, `derived ${tag}: groupBy ${c.name}`, (s) => { s.derived[i].groupBy = c.name; }));
+  });
+  (spec.actions || []).forEach((a, i) => {
+    const tag = a.name;
+    if (!(a.who.length === 1 && a.who[0] === 'member')) add(`action_who_member[${tag}]`, `action ${tag}: who -> member`, (s) => { s.actions[i].who = ['member']; });
+    if (!a.who.includes('member')) widen(a.who, roles).forEach((w, k) => add(`action_who_plus[${tag}:${k}]`, `action ${tag}: one more role may call it`, (s) => { s.actions[i].who = w; }));
+    if (a.who.length > 1) a.who.forEach((w, wi) => add(`action_who_minus[${tag}:${wi}]`, `action ${tag}: who entry ${wi} removed`, (s) => { s.actions[i].who.splice(wi, 1); }));
+  });
+  spec.tables.forEach((t, ti) => {
+    (t.checks || []).forEach((c, ci) => {
+      add(`check_drop[${t.name}#${ci}]`, `table ${t.name}: check ${ci} (${c.kind}) removed`, (s) => { s.tables[ti].checks.splice(ci, 1); });
+      if (c.kind === 'range') {
+        if (c.max !== undefined) add(`check_widen_max[${t.name}#${ci}]`, `table ${t.name}: range max + 1`, (s) => { s.tables[ti].checks[ci].max = c.max + 1; });
+        if (c.min !== undefined) add(`check_widen_min[${t.name}#${ci}]`, `table ${t.name}: range min - 1`, (s) => { s.tables[ti].checks[ci].min = c.min - 1; });
+      }
+    });
+    (t.unique || []).forEach((u, ui) => add(`unique_drop[${t.name}#${ui}]`, `table ${t.name}: unique ${u.join('+')} removed`, (s) => { s.tables[ti].unique.splice(ui, 1); }));
+    t.columns.forEach((c, ci) => {
+      if (c.required) add(`required_off[${t.name}.${c.name}]`, `column ${t.name}.${c.name}: not required`, (s) => { delete s.tables[ti].columns[ci].required; });
+      if (c.serverSet && ['action_only', 'copy'].includes(c.serverSet.kind)) add(`serverset_off[${t.name}.${c.name}]`, `column ${t.name}.${c.name}: no longer server-set (${c.serverSet.kind})`, (s) => { delete s.tables[ti].columns[ci].serverSet; });
+      if (c.serverSet && c.serverSet.kind === 'action_only' && c.default !== undefined) {
+        add(`default_changed[${t.name}.${c.name}]`, `column ${t.name}.${c.name}: default changed`, (s) => { s.tables[ti].columns[ci].default = typeof c.default === 'boolean' ? !c.default : c.default + 1; });
+      }
+      if (c.serverSet && c.serverSet.kind === 'copy') {
+        const f = c.serverSet.from;
+        const src = spec.tables.find((x) => x.name === f.table);
+        src.columns.filter((x) => x.type === c.type && x.name !== f.column && (c.type !== 'enum' || JSON.stringify(x.values) === JSON.stringify(c.values))).forEach((x) => add(`copy_source[${t.name}.${c.name}:${x.name}]`, `column ${t.name}.${c.name}: copies ${f.table}.${x.name}`, (s) => { s.tables[ti].columns[ci].serverSet.from.column = x.name; }));
+      }
+      if (c.type === 'enum' && (spec.transitions || []).some((x) => x.table === t.name && x.column === c.name)) {
+        c.values.filter((v) => v !== c.default).forEach((v) => add(`start_state[${t.name}.${c.name}:${v}]`, `column ${t.name}.${c.name}: starting state -> ${v}`, (s) => { s.tables[ti].columns[ci].default = v; }));
+      }
+      if (c.type === 'ref') ['cascade', 'restrict', 'set_null'].filter((x) => x !== c.ref.onDelete && !(x === 'set_null' && c.required)).forEach((x) => add(`ondelete[${t.name}.${c.name}:${x}]`, `column ${t.name}.${c.name}: on delete ${c.ref.onDelete} -> ${x}`, (s) => { s.tables[ti].columns[ci].ref.onDelete = x; }));
+    });
+  });
   return out;
 }
 
@@ -93,6 +169,38 @@ function sqlMutants(reference) {
   reference.parts.triggers.forEach((t, idx) => {
     out.push({ id: `drop_trigger[${t.table}.${t.name}]`, desc: `trigger ${t.table}.${t.name}: dropped`, mutate: (c) => replaceOnce(c.sql, c.parts.triggers[idx].sql, '') });
   });
+  // helper functions (chk parent rule, mem group membership, blk block list, cpy copied column, cnt rows per person): the body replaced or weakened
+  const swapBody = (idx, to) => (c) => { const h = c.parts.helpers[idx]; return replaceOnce(c.sql, h.sql, h.sql.replace(h.body, typeof to === 'function' ? to(h) : to)); };
+  reference.parts.helpers.forEach((h, idx) => {
+    const id = `${h.kind}.${h.name}`;
+    const add = (tag, desc, to) => out.push({ id: `helper_${tag}[${id}]`, desc: `helper ${id}: ${desc}`, mutate: swapBody(idx, to) });
+    if (h.ret === 'pg_catalog.bool') { add('true', 'body -> true', 'select true;'); add('false', 'body -> false', 'select false;'); }
+    if (h.kind === 'blk') {
+      add('one_way', 'only blocker -> blocked counts', (x) => x.body.replace(/ or \(x\."[a-z_]+" = b and x\."[a-z_]+" = a\)/, ''));
+    }
+    if (h.kind === 'mem') add('anyone', 'any member of the group counts (not just the caller)', (x) => x.body.replace(/ and m\."[a-z_]+" = app_builder\.uid\(\)/, ''));
+    if (h.kind === 'cnt') {
+      add('zero', 'counts nothing (the limit never fires)', 'select 0::pg_catalog.int4;');
+      add('everyone', 'counts every person\'s rows', (x) => x.body.replace(/ x\."owner" = p_user and/, ''));
+      add('all_time', 'counts rows of any age (no window)', (x) => x.body.replace(/ and x\."at" >= p_since/, ''));
+      if (reference.parts.helpers.filter((x) => x.kind === 'cnt').length > 1) add('other_table', 'counts the creations of every table of the app (not just this one)', (x) => x.body.replace(/ x\."tbl" = '[a-z0-9_]+' and/, ''));
+    }
+    if (h.kind === 'cpy') add('null', 'copies nothing', `select null::${h.ret};`);
+  });
+  // the guard of an action: each part removed in turn
+  reference.parts.actions.forEach((a, idx) => {
+    const id = a.name;
+    const swapGuard = (edit) => (c) => { const x = c.parts.actions[idx]; return replaceOnce(c.sql, x.sql, x.sql.replace(x.guard, edit(x.guard))); };
+    const inAppRe = /app_builder\.in_app\('[a-z0-9_]+'\) and /;
+    const writableRe = /app_builder\.app_writable\('[a-z0-9_]+'\) and /;
+    out.push({ id: `guard_no_writable[${id}]`, desc: `action ${id}: the write-frozen check removed`, mutate: swapGuard((g) => g.replace(writableRe, '')) });
+    out.push({ id: `guard_no_in_app[${id}]`, desc: `action ${id}: the wall check removed`, mutate: swapGuard((g) => g.replace(inAppRe, '')) });
+    out.push({ id: `guard_open[${id}]`, desc: `action ${id}: the who check replaced by true`, mutate: swapGuard((g) => g.replace(/ and \(.*\)\), 'not_allowed'\);$/, " and (true)), 'not_allowed');")) });
+  });
+  // derived views evaluated with the view owner's rights instead of the caller's
+  reference.parts.views.forEach((v, idx) => {
+    out.push({ id: `view_definer[${v.name}]`, desc: `view ${v.name}: security_invoker off (rows of everyone)`, mutate: (c) => replaceOnce(c.sql, c.parts.views[idx].sql, c.parts.views[idx].sql.replace('with (security_invoker = true) ', '')) });
+  });
   return out;
 }
 
@@ -100,10 +208,11 @@ function sqlMutants(reference) {
 // specs with the same fingerprint behave identically as far as the matrix can
 // tell, so a mutant with the original's fingerprint is not a wrong version of
 // the app (it is the same access policy written differently).
-function fingerprint(spec) {
+function fingerprint(spec, opts = {}) {
   let n = 0;
-  const plan = buildPlan(spec, (id) => `uid-${id}`, () => `id-${++n}`);
-  return JSON.stringify(plan.cells.map((c) => [c.actor, c.table, c.op, c.variant || '', c.column || '', c.noop ? 1 : 0, c.expected, c.expectedCount]));
+  const plan = buildPlan(spec, (id) => `uid-${id}`, () => `id-${++n}`, opts);
+  return JSON.stringify(plan.cells.map((c) => [c.actor, c.table, c.op, c.variant || '', c.column || '', c.noop ? 1 : 0, c.expected, c.expectedCount,
+    c.max, c.per, c.applies, c.allowedOpen, c.expectedRows, c.expectColumn && c.expectColumn.equals, c.expectColumn && c.expectColumn.notContains]));
 }
 
 // Runs every mutant of `makeSpec` against the matrix. makeSpec(app) -> spec.
@@ -120,25 +229,39 @@ function fingerprint(spec) {
 //                 open_wall  app_builder_open on a table nobody reads anonymously: the wall policy and the missing SELECT grant
 //                            for anon already refuse everything it refuses; verified against the catalogue
 //   invalid      the mutated spec no longer validates, or the database refused to apply it
-async function runMutants(env, makeSpec, { tag, otherSpec, log = () => {}, limit } = {}) {
+// target 'dedicated': the same mutants against the dedicated compile of the spec, in a dedicated database (env from env.openDatabase): there is no
+// wall, no roster and no other app, so only the policies, triggers, helpers, views and action guards are mutated.
+// "the owner column is the caller" on a table whose owner column is a uid column (the platform writes it); an UPDATE USING half is never covered by the SELECT rule: a statement with no WHERE reads nothing, and blind_update cells test that
+function ownerPinned(spec, part, kind) {
+  const t = spec.tables.find((x) => x.name === part.table);
+  const c = t && t.owner && t.columns.find((x) => x.name === t.owner);
+  if (!c || !c.serverSet || c.serverSet.kind !== 'uid') return false;
+  const half = kind === 'using_true' ? part.using : part.check;
+  return half === `"${t.owner}" = (select app_builder.uid())`;
+}
+async function runMutants(env, makeSpec, { tag, otherSpec, log = () => {}, limit, target = 'shared', slice } = {}) {
   const started = Date.now();
-  const ref = compileFor(makeSpec(`${tag}ref`));
+  const dedicated = target === 'dedicated';
+  const cf = (spec) => compileFor(spec, { target });
+  const fp = (spec) => fingerprint(spec, { dedicated });
+  const ref = cf(makeSpec(`${tag}ref`));
   const list = [
     ...sqlMutants(ref).map((m) => ({ ...m, kind: 'sql' })),
     ...specMutants(makeSpec(`${tag}ref`)).map((m) => ({ ...m, kind: 'spec' })),
-  ].slice(0, limit || undefined);
-  await prepareOther(env, otherSpec);
+  ].slice(0, limit || undefined).filter((_, k) => !slice || k % slice[1] === slice[0]);      // slice [i, n]: every n-th mutant (a long run is split over several calls)
+  const otherCode = dedicated ? null : await prepareOther(env, otherSpec);
   const res = { total: 0, killed: 0, survivors: [], invalid: [], equivalent: [], listed: list.length, byKind: {}, pairsKilled: 0 };
-  const baseFp = fingerprint(makeSpec(`${tag}ref`));
+  const baseFp = fp(makeSpec(`${tag}ref`));
   let n = 0;
   let sqlIdx = -1;
   const runOne = async (original, sql, app, inspect) => {
     try {
-      const ctx = await setup(env, original, otherSpec, { sql, otherReady: true });
+      const ctx = dedicated ? await setupDedicated(env, original, { sql }) : await setup(env, original, otherSpec, { sql, otherReady: true, otherCode });
       const r = await runMatrix(env, ctx, { stopOnMismatch: true });
       return { killed: r.mismatches.length > 0, by: r.mismatches[0] && r.mismatches[0].cell, inspected: !r.mismatches.length && inspect ? await inspect() : undefined };
     } finally {
-      await env.admin.query(`select app_builder.teardown_app($1, true)`, [app]).catch(() => {});
+      if (dedicated) await teardownDedicated(env, app).catch(() => {});
+      else await env.admin.query(`select app_builder.teardown_app($1, true)`, [app]).catch(() => {});
     }
   };
   for (const m of list) {
@@ -147,15 +270,16 @@ async function runMutants(env, makeSpec, { tag, otherSpec, log = () => {}, limit
     const original = makeSpec(app);
     let sql;
     let base;
+    let sameOracle = false;
     try {
-      base = compileFor(original);
+      base = cf(original);
       if (m.kind === 'sql') sql = m.mutate(base);
       else {
-        const mutated = clone(m.spec); mutated.app = app;
+        const mutated = JSON.parse(JSON.stringify(m.spec).split(`${tag}ref`).join(app)); mutated.app = app;       // the action bodies name the app's tables
         const v = validateSpec(mutated);
         if (!v.ok) { res.invalid.push(`${m.id} (spec invalid: ${v.errors[0].code})`); continue; }
-        if (fingerprint(mutated) === baseFp) { res.equivalent.push({ id: m.id, desc: m.desc, why: 'same_oracle' }); continue; }
-        sql = compileFor(mutated).sql;
+        if (fp(mutated) === baseFp) sameOracle = true;                  // M4: still run it: the oracle cannot see everything the database can
+        sql = cf(mutated).sql;
       }
     } catch (e) {
       if (e instanceof NotCompiledYet || e.code === 'not_compiled_yet' || e.code === 'invalid_spec') { res.invalid.push(`${m.id} (${e.code})`); continue; }
@@ -170,10 +294,27 @@ async function runMutants(env, makeSpec, { tag, otherSpec, log = () => {}, limit
         const line = reduced.access[part.line];
         line.can = line.can.filter((c) => c !== part.verb);
         if (line.can.length === 0) reduced.access.splice(part.line, 1);
-        if (fingerprint(reduced) === baseFp) { res.equivalent.push({ id: m.id, desc: m.desc, why: 'same_oracle' }); continue; }
+        if (fp(reduced) === baseFp) sameOracle = true;
       }
     }
     if (sql === base.sql) { res.equivalent.push({ id: m.id, desc: m.desc, why: 'identical' }); continue; }
+    // a derived view that runs with the view owner's rights is the same view when every actor that may see it can read every row anyway
+    if (m.kind === 'sql' && /^view_definer/.test(m.id)) {
+      const name = /^view_definer\[(.+)\]$/.exec(m.id)[1];
+      const plan = buildPlan(original, (id) => `uid-${id}`, (() => { let k = 0; return () => `id-${++k}`; })(), { dedicated });
+      const d = original.derived.find((x) => x.name === name);
+      const same = plan.actors.every((a) => JSON.stringify(plan.oracle.derivedRows(d, a)) === JSON.stringify(plan.oracle.derivedRows(d, a, { ignoreRls: true })));
+      if (same) { res.equivalent.push({ id: m.id, desc: m.desc, why: 'definer_same' }); continue; }
+    }
+    // the wall check of an action whose callers are all role holders: has_role already contains in_app (verified against the catalogue below)
+    if (m.kind === 'sql' && /^guard_no_in_app/.test(m.id)) {
+      const aname = /^guard_no_in_app\[(.+)\]$/.exec(m.id)[1];
+      const act = original.actions.find((x) => x.name === aname);
+      if (act.who.every((w) => w !== 'member')) {
+        const def = (await env.admin.query(`select pg_get_functiondef('app_builder.has_role(text, text)'::regprocedure) d`)).rows[0].d;
+        if (/app_builder\.in_app\(p\)/.test(def)) { res.equivalent.push({ id: m.id, desc: m.desc, why: 'guard_redundant' }); continue; }
+      }
+    }
     const k = res.byKind[m.kind] || (res.byKind[m.kind] = { total: 0, killed: 0 });
     let out;
     const part0 = m.kind === 'sql' ? (() => { const sm = /^(using_true|check_true|drop_policy)\[(.+?)\.(.+)\]$/.exec(m.id); return sm && base.parts.policies.find((p) => p.table === sm[2] && p.name === sm[3]); })() : null;
@@ -183,6 +324,12 @@ async function runMutants(env, makeSpec, { tag, otherSpec, log = () => {}, limit
     const inspect = pc
       ? () => env.admin.query(`select pg_get_functiondef(p.oid) d, (select count(*)::int from pg_constraint c where c.conrelid = $3::regclass and c.contype = 'f') fk
                                  from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = $1 and p.proname = $2`, [app, pc[2], `public.${app}__${part0.table}`]).then((r) => r.rows[0])
+      : part0 && /^app_builder_frozen_[iud]$/.test(part0.name)
+      ? () => env.admin.query(`select count(*)::int n from pg_policy where polrelid = $1::regclass and polpermissive and polcmd in ($2, '*')`, [`public.${app}__${part0.table}`, { i: 'a', u: 'w', d: 'd' }[part0.name.slice(-1)]]).then((r) => r.rows[0])
+      : dedicated && /^guard_no_(in_app|writable)\[(.+)\]$/.test(m.id)
+      ? () => env.admin.query(`select coalesce(bool_or(has_function_privilege('anon', p.oid, 'execute')), false) a from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = $1`, [`${app}__${/^guard_no_(?:in_app|writable)\[(.+)\]$/.exec(m.id)[1]}`]).then((r) => r.rows[0])
+      : /^drop_trigger\[(.+?)\.trg_bi\]$/.test(m.id)
+      ? () => env.admin.query(`select count(*)::int n from pg_policy where polrelid = $1::regclass and polpermissive and polcmd in ('a', '*')`, [`public.${app}__${/^drop_trigger\[(.+?)\.trg_bi\]$/.exec(m.id)[1]}`]).then((r) => r.rows[0])
       : part0 && part0.name === 'app_builder_open'
       ? () => env.admin.query(`select has_table_privilege('anon', $1::regclass, 'select') s, exists (select 1 from pg_policy where polrelid = $1::regclass and polname = 'app_builder_wall') w`, [`public.${app}__${part0.table}`]).then((r) => r.rows[0])
       : null;
@@ -190,15 +337,30 @@ async function runMutants(env, makeSpec, { tag, otherSpec, log = () => {}, limit
       res.invalid.push(`${m.id} (database refused it: ${String(e.message).slice(0, 60)})`);
       continue;
     }
-    if (out.killed) { res.total++; k.total++; res.killed++; k.killed++; log(`killed ${m.id} by ${out.by}`); continue; }
+    if (out.killed) { res.total++; k.total++; res.killed++; k.killed++; (res.killedIds || (res.killedIds = [])).push(m.id); log(`killed ${m.id} by ${out.by}`); continue; }
 
     // survived: is it provably the same app?
     let why = null;
     if (m.kind === 'sql') {
       const sm = /^(using_true|check_true|drop_policy)\[(.+?)\.(.+)\]$/.exec(m.id);
       const part = sm && base.parts.policies.find((p) => p.table === sm[2] && p.name === sm[3]);
-      if (part && part.name === 'app_builder_open') {
+      if (part && /^app_builder_frozen_[iud]$/.test(part.name) && out.inspected && out.inspected.n === 0) {
+        // no permissive policy lets anybody do this verb: the write-frozen policy has nothing left to restrict (verified against the catalogue)
+        why = 'restrictive_moot';
+      } else if (part && part.name === 'app_builder_open') {
         if (out.inspected && !out.inspected.s && out.inspected.w) why = 'open_wall';
+      } else if (part && !part.wall && (sm[1] === 'using_true' || sm[1] === 'check_true') && ownerPinned(original, part, sm[1])) {
+        // the weakened half is exactly "the row's owner column is the caller", and the platform pins that column too (a uid column is
+        // written by the trigger). Not scored as equivalent unless proved:
+        // with the OTHER layer removed as well the matrix must notice (so the attack the half guards against is really exercised).
+        {
+          const trg = base.parts.triggers.find((x) => x.table === part.table && x.name === (part.verb === 'create' ? 'trg_bi' : 'trg_bu'));
+          if (trg && (part.verb === 'create' || (part.verb === 'update' && sm[1] === 'check_true'))) {
+            const pairSql = replaceOnce(replaceOnce(base.sql, part.sql, sm[1] === 'using_true' ? part.render('true', part.check) : part.render(part.using, 'true')), trg.sql, '');
+            const pr = await runOne(makeSpec(app), pairSql, app).catch(() => ({ killed: false }));
+            if (pr.killed) { why = 'layered'; res.pairsKilled++; }
+          }
+        }
       } else if (part && out.inspected && /AND true\)/.test(out.inspected.d || '') && out.inspected.fk > 0) {
         // the rule is "the parent row exists and `all`": the foreign key already guarantees the parent, so true is the same rule
         why = 'parent_all';
@@ -208,9 +370,31 @@ async function runMutants(env, makeSpec, { tag, otherSpec, log = () => {}, limit
         if (pr.killed) { why = 'redundant_half'; res.pairsKilled++; }
       }
     }
+    // a parent rule whose inner rule is `all` (the helper only says "the parent row exists"): the foreign key already guarantees that
+    if (!why && m.kind === 'sql' && /^helper_true\[chk\./.test(m.id)) {
+      const h = base.parts.helpers.find((x) => `${x.kind}.${x.name}` === /^helper_true\[(.+)\]$/.exec(m.id)[1]);
+      const rel = h && /from public\."?[a-z0-9_]+__([a-z0-9_]+)"? x/i.exec(h.body);
+      if (h && /and true\)/i.test(h.body) && rel && original.tables.some((t) => t.columns.some((c) => c.type === 'ref' && c.ref.table === rel[1]))) why = 'parent_all';
+    }
+    // dedicated: a signed-in caller always passes in_app and app_writable (the project has no wall and no freeze), and anon has no EXECUTE on the action
+    if (!why && dedicated && /^guard_no_(in_app|writable)\[/.test(m.id) && out.inspected && out.inspected.a === false) why = 'dedicated_constant';
+    // a column that is no longer server-set, on a table no client may create rows in or update: no client can write the column, so the
+    // platform has nothing to overwrite (checked against the spec's access lines)
+    if (!why && m.kind === 'spec') {
+      const sm = /^serverset_off\[(.+?)\.(.+)\]$/.exec(m.id);
+      if (sm && !original.access.some((a) => a.what === sm[1] && a.who !== 'nobody' && a.can.some((v) => v === 'create' || v === 'update'))) why = 'unwritable';
+    }
+    // the before-insert trigger of a table nobody may insert into (no permissive insert policy, verified in the catalogue): it only acts on
+    // client inserts (the owner role's inserts, which the owner_defaults cells check, are not changed by it)
+    if (!why && m.kind === 'sql') {
+      const tm = /^drop_trigger\[(.+?)\.trg_bi\]$/.exec(m.id);
+      if (tm && out.inspected && out.inspected.n === 0) why = 'trigger_moot';
+    }
+    if (!why && sameOracle) why = 'same_oracle';                  // the oracle sees no difference AND the database run showed none: unobservable by this matrix (not proved: see the report's list)
     if (why) res.equivalent.push({ id: m.id, desc: m.desc, why });
     else { res.total++; k.total++; res.survivors.push(m.desc); }
   }
+  if (!dedicated) await env.admin.query(`select app_builder.teardown_app($1, true)`, [otherSpec.app]).catch(() => {});
   res.seconds = (Date.now() - started) / 1000;
   return res;
 }

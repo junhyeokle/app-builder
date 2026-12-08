@@ -17,9 +17,9 @@
 const { EXPOSED_SCHEMAS } = require('../../apps-db/harness/harness');
 
 const ROSTER_RPCS = ['app_builder_decide', 'app_builder_enrol', 'app_builder_grant_role', 'app_builder_leave', 'app_builder_remove_member',
-  'app_builder_reset_limits', 'app_builder_revoke_role', 'app_builder_suspend', 'app_builder_unsuspend'];
+  'app_builder_forgive', 'app_builder_members', 'app_builder_reset_limits', 'app_builder_rotate_code', 'app_builder_join_attempts', 'app_builder_revoke_role', 'app_builder_suspend', 'app_builder_unsuspend'];
 const PLATFORM_PUBLIC_HELPERS = ['app_builder.app', 'app_builder.app_open', 'app_builder.app_writable', 'app_builder.claims', 'app_builder.enqueue',
-  'app_builder.has_role', 'app_builder.in_app', 'app_builder.owns_name', 'app_builder.require', 'app_builder.uid'];
+  'app_builder.has_role', 'app_builder.in_app', 'app_builder.owns_name', 'app_builder.require', 'app_builder.lock_actor', 'app_builder.uid'];
 
 // ignoreSchemas: harness-only schemas (the probe passes supautils_sim, a stand-in of the old draft's tests that is not part of the design)
 async function sqlPathTripwire(client, { exposedSchemas = EXPOSED_SCHEMAS, ignoreSchemas = [] } = {}) {

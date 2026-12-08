@@ -1,0 +1,709 @@
+{
+ "misc": {
+  "role": [
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false
+  ],
+  "types": [],
+  "schema": {
+   "acl": [
+    [
+     "anon",
+     "USAGE"
+    ],
+    [
+     "app_lockbox_owner",
+     "CREATE"
+    ],
+    [
+     "app_lockbox_owner",
+     "USAGE"
+    ],
+    [
+     "authenticated",
+     "USAGE"
+    ]
+   ],
+   "owner": "app_lockbox_owner"
+  },
+  "role_temp": false,
+  "default_acl": [],
+  "memberships": [
+   [
+    "app_lockbox_owner",
+    "postgres"
+   ],
+   [
+    "app_lockbox_owner",
+    "postgres"
+   ]
+  ]
+ },
+ "functions": {
+  "lockbox.trg_notes_bi()": {
+   "acl": [
+    [
+     "app_lockbox_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_lockbox_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "9b512ce443e50d93210c98c20b58cd85"
+  },
+  "lockbox.trg_notes_bu()": {
+   "acl": [
+    [
+     "app_lockbox_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_lockbox_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "a18e9e2df8839665b1b228376b87aa30"
+  },
+  "lockbox.trg_secrets_bi()": {
+   "acl": [
+    [
+     "app_lockbox_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_lockbox_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "8201dc82d4f3464763153769ccf22307"
+  },
+  "lockbox.trg_secrets_bu()": {
+   "acl": [
+    [
+     "app_lockbox_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_lockbox_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "3ec4a3d38a0a53eee98614e6d6e1b1a8"
+  },
+  "lockbox.cpy_secrets_1(uuid)": {
+   "acl": [
+    [
+     "app_lockbox_owner",
+     "EXECUTE",
+     false
+    ],
+    [
+     "authenticated",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "sql",
+   "owner": "app_lockbox_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "text",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "s",
+   "acl_default": false,
+   "definition_md5": "96e4ad4649fded0007ad75c665912164"
+  }
+ },
+ "relations": {
+  "public.lockbox__notes": {
+   "acl": [
+    [
+     "app_lockbox_owner",
+     "DELETE",
+     false,
+     "app_lockbox_owner"
+    ],
+    [
+     "app_lockbox_owner",
+     "INSERT",
+     false,
+     "app_lockbox_owner"
+    ],
+    [
+     "app_lockbox_owner",
+     "MAINTAIN",
+     false,
+     "app_lockbox_owner"
+    ],
+    [
+     "app_lockbox_owner",
+     "REFERENCES",
+     false,
+     "app_lockbox_owner"
+    ],
+    [
+     "app_lockbox_owner",
+     "SELECT",
+     false,
+     "app_lockbox_owner"
+    ],
+    [
+     "app_lockbox_owner",
+     "TRIGGER",
+     false,
+     "app_lockbox_owner"
+    ],
+    [
+     "app_lockbox_owner",
+     "TRUNCATE",
+     false,
+     "app_lockbox_owner"
+    ],
+    [
+     "app_lockbox_owner",
+     "UPDATE",
+     false,
+     "app_lockbox_owner"
+    ],
+    [
+     "authenticated",
+     "DELETE",
+     false,
+     "app_lockbox_owner"
+    ],
+    [
+     "authenticated",
+     "INSERT",
+     false,
+     "app_lockbox_owner"
+    ],
+    [
+     "authenticated",
+     "SELECT",
+     false,
+     "app_lockbox_owner"
+    ],
+    [
+     "authenticated",
+     "UPDATE",
+     false,
+     "app_lockbox_owner"
+    ]
+   ],
+   "rls": true,
+   "kind": "r",
+   "owner": "app_lockbox_owner",
+   "rules": [],
+   "columns": [
+    [
+     "id",
+     "uuid",
+     true,
+     "gen_random_uuid()",
+     "",
+     "",
+     []
+    ],
+    [
+     "created_at",
+     "timestamp with time zone",
+     true,
+     "now()",
+     "",
+     "",
+     []
+    ],
+    [
+     "who",
+     "uuid",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "secret_id",
+     "uuid",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "pin",
+     "text",
+     false,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "memo",
+     "text",
+     false,
+     null,
+     "",
+     "",
+     []
+    ]
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX lockbox__notes_pkey ON public.lockbox__notes USING btree (id)"
+   ],
+   "options": null,
+   "inherits": [],
+   "policies": [
+    [
+     "app_builder_frozen_d",
+     "d",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_writable('lockbox'::text) AS app_writable)",
+     null
+    ],
+    [
+     "app_builder_frozen_i",
+     "a",
+     false,
+     [
+      "public"
+     ],
+     null,
+     "( SELECT app_builder.app_writable('lockbox'::text) AS app_writable)"
+    ],
+    [
+     "app_builder_frozen_u",
+     "w",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_writable('lockbox'::text) AS app_writable)",
+     "( SELECT app_builder.app_writable('lockbox'::text) AS app_writable)"
+    ],
+    [
+     "app_builder_open",
+     "r",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_open('lockbox'::text) AS app_open)",
+     null
+    ],
+    [
+     "app_builder_wall",
+     "*",
+     false,
+     [
+      "authenticated"
+     ],
+     "( SELECT app_builder.in_app('lockbox'::text) AS in_app)",
+     "( SELECT app_builder.in_app('lockbox'::text) AS in_app)"
+    ],
+    [
+     "notes_del_1",
+     "d",
+     true,
+     [
+      "authenticated"
+     ],
+     "(who = ( SELECT app_builder.uid() AS uid))",
+     null
+    ],
+    [
+     "notes_ins_1",
+     "a",
+     true,
+     [
+      "authenticated"
+     ],
+     null,
+     "(who = ( SELECT app_builder.uid() AS uid))"
+    ],
+    [
+     "notes_sel_1",
+     "r",
+     true,
+     [
+      "authenticated"
+     ],
+     "(who = ( SELECT app_builder.uid() AS uid))",
+     null
+    ],
+    [
+     "notes_upd_1",
+     "w",
+     true,
+     [
+      "authenticated"
+     ],
+     "(who = ( SELECT app_builder.uid() AS uid))",
+     "(who = ( SELECT app_builder.uid() AS uid))"
+    ]
+   ],
+   "triggers": [
+    [
+     "trg_bi",
+     "O",
+     "CREATE TRIGGER trg_bi BEFORE INSERT ON public.lockbox__notes FOR EACH ROW EXECUTE FUNCTION lockbox.trg_notes_bi()",
+     "lockbox.trg_notes_bi"
+    ],
+    [
+     "trg_bu",
+     "O",
+     "CREATE TRIGGER trg_bu BEFORE UPDATE ON public.lockbox__notes FOR EACH ROW EXECUTE FUNCTION lockbox.trg_notes_bu()",
+     "lockbox.trg_notes_bu"
+    ]
+   ],
+   "view_def": null,
+   "force_rls": false,
+   "partition": false,
+   "acl_default": false,
+   "constraints": [
+    [
+     "lockbox__notes_memo_check",
+     "c",
+     "CHECK ((char_length(memo) <= 100))",
+     true
+    ],
+    [
+     "lockbox__notes_pin_check",
+     "c",
+     "CHECK ((char_length(pin) <= 50))",
+     true
+    ],
+    [
+     "lockbox__notes_pkey",
+     "p",
+     "PRIMARY KEY (id)",
+     true
+    ],
+    [
+     "lockbox__notes_secret_id_fkey",
+     "f",
+     "FOREIGN KEY (secret_id) REFERENCES public.lockbox__secrets(id) ON DELETE CASCADE",
+     true
+    ],
+    [
+     "lockbox__notes_who_fkey",
+     "f",
+     "FOREIGN KEY (who) REFERENCES auth.users(id) ON DELETE CASCADE",
+     true
+    ]
+   ],
+   "persistence": "p"
+  },
+  "public.lockbox__secrets": {
+   "acl": [
+    [
+     "app_lockbox_owner",
+     "DELETE",
+     false,
+     "app_lockbox_owner"
+    ],
+    [
+     "app_lockbox_owner",
+     "INSERT",
+     false,
+     "app_lockbox_owner"
+    ],
+    [
+     "app_lockbox_owner",
+     "MAINTAIN",
+     false,
+     "app_lockbox_owner"
+    ],
+    [
+     "app_lockbox_owner",
+     "REFERENCES",
+     false,
+     "app_lockbox_owner"
+    ],
+    [
+     "app_lockbox_owner",
+     "SELECT",
+     false,
+     "app_lockbox_owner"
+    ],
+    [
+     "app_lockbox_owner",
+     "TRIGGER",
+     false,
+     "app_lockbox_owner"
+    ],
+    [
+     "app_lockbox_owner",
+     "TRUNCATE",
+     false,
+     "app_lockbox_owner"
+    ],
+    [
+     "app_lockbox_owner",
+     "UPDATE",
+     false,
+     "app_lockbox_owner"
+    ],
+    [
+     "authenticated",
+     "DELETE",
+     false,
+     "app_lockbox_owner"
+    ],
+    [
+     "authenticated",
+     "INSERT",
+     false,
+     "app_lockbox_owner"
+    ],
+    [
+     "authenticated",
+     "SELECT",
+     false,
+     "app_lockbox_owner"
+    ],
+    [
+     "authenticated",
+     "UPDATE",
+     false,
+     "app_lockbox_owner"
+    ]
+   ],
+   "rls": true,
+   "kind": "r",
+   "owner": "app_lockbox_owner",
+   "rules": [],
+   "columns": [
+    [
+     "id",
+     "uuid",
+     true,
+     "gen_random_uuid()",
+     "",
+     "",
+     []
+    ],
+    [
+     "created_at",
+     "timestamp with time zone",
+     true,
+     "now()",
+     "",
+     "",
+     []
+    ],
+    [
+     "who",
+     "uuid",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "pin",
+     "text",
+     false,
+     null,
+     "",
+     "",
+     []
+    ]
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX lockbox__secrets_pkey ON public.lockbox__secrets USING btree (id)"
+   ],
+   "options": null,
+   "inherits": [],
+   "policies": [
+    [
+     "app_builder_frozen_d",
+     "d",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_writable('lockbox'::text) AS app_writable)",
+     null
+    ],
+    [
+     "app_builder_frozen_i",
+     "a",
+     false,
+     [
+      "public"
+     ],
+     null,
+     "( SELECT app_builder.app_writable('lockbox'::text) AS app_writable)"
+    ],
+    [
+     "app_builder_frozen_u",
+     "w",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_writable('lockbox'::text) AS app_writable)",
+     "( SELECT app_builder.app_writable('lockbox'::text) AS app_writable)"
+    ],
+    [
+     "app_builder_open",
+     "r",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_open('lockbox'::text) AS app_open)",
+     null
+    ],
+    [
+     "app_builder_wall",
+     "*",
+     false,
+     [
+      "authenticated"
+     ],
+     "( SELECT app_builder.in_app('lockbox'::text) AS in_app)",
+     "( SELECT app_builder.in_app('lockbox'::text) AS in_app)"
+    ],
+    [
+     "secrets_del_1",
+     "d",
+     true,
+     [
+      "authenticated"
+     ],
+     "(who = ( SELECT app_builder.uid() AS uid))",
+     null
+    ],
+    [
+     "secrets_ins_1",
+     "a",
+     true,
+     [
+      "authenticated"
+     ],
+     null,
+     "(who = ( SELECT app_builder.uid() AS uid))"
+    ],
+    [
+     "secrets_sel_1",
+     "r",
+     true,
+     [
+      "authenticated"
+     ],
+     "(who = ( SELECT app_builder.uid() AS uid))",
+     null
+    ],
+    [
+     "secrets_upd_1",
+     "w",
+     true,
+     [
+      "authenticated"
+     ],
+     "(who = ( SELECT app_builder.uid() AS uid))",
+     "(who = ( SELECT app_builder.uid() AS uid))"
+    ]
+   ],
+   "triggers": [
+    [
+     "trg_bi",
+     "O",
+     "CREATE TRIGGER trg_bi BEFORE INSERT ON public.lockbox__secrets FOR EACH ROW EXECUTE FUNCTION lockbox.trg_secrets_bi()",
+     "lockbox.trg_secrets_bi"
+    ],
+    [
+     "trg_bu",
+     "O",
+     "CREATE TRIGGER trg_bu BEFORE UPDATE ON public.lockbox__secrets FOR EACH ROW EXECUTE FUNCTION lockbox.trg_secrets_bu()",
+     "lockbox.trg_secrets_bu"
+    ]
+   ],
+   "view_def": null,
+   "force_rls": false,
+   "partition": false,
+   "acl_default": false,
+   "constraints": [
+    [
+     "lockbox__secrets_pin_check",
+     "c",
+     "CHECK ((char_length(pin) <= 50))",
+     true
+    ],
+    [
+     "lockbox__secrets_pkey",
+     "p",
+     "PRIMARY KEY (id)",
+     true
+    ],
+    [
+     "lockbox__secrets_who_fkey",
+     "f",
+     "FOREIGN KEY (who) REFERENCES auth.users(id) ON DELETE CASCADE",
+     true
+    ]
+   ],
+   "persistence": "p"
+  }
+ }
+}

@@ -30,7 +30,8 @@ const { makeProbe } = require('../lib/data-spec/probe-util');
 const { check, info, section, finish } = makeProbe();
 const started = Date.now();
 
-const CODE = 'CLUB-JOIN-7731';
+let CODE = null;                                  // issued by the platform (N3): there is no way to choose a code
+const issueCode = async (admin, p, expires = null, max = null) => (await admin.query(`select app_builder.issue_invite_code($1, $2, $3) c`, [p, expires, max])).rows[0].c;
 const err = async (fn) => { try { await fn(); return null; } catch (e) { return e; } };
 const bodyRejects = (body, expectCode, args = []) => {
   const r = validateActionBody({ app: 'club', tables: ['posts', 'comments'], args, body });
@@ -79,9 +80,9 @@ const bodyRejects = (body, expectCode, args = []) => {
     check(fns.every((f) => (f.proconfig || []).includes('search_path=pg_catalog, pg_temp')), 'every platform function sets search_path = pg_catalog, pg_temp');
     check(fns.filter((f) => ['uid', 'app', 'claims', 'in_app', 'has_role', 'app_open', 'app_writable'].includes(f.proname)).every((f) => f.sqlstd), 'identity and wall functions are SQL-standard bodies (parse tree, not text)');
     const callable = fns.filter((f) => f.auth_x && f.nspname === 'public').map((f) => f.proname).sort();
-    check(JSON.stringify(callable) === JSON.stringify(['app_builder_decide', 'app_builder_enrol', 'app_builder_grant_role', 'app_builder_leave', 'app_builder_remove_member', 'app_builder_reset_limits', 'app_builder_revoke_role', 'app_builder_suspend', 'app_builder_unsuspend']), 'only the roster RPCs are callable by authenticated in public', callable.join(','));
+    check(JSON.stringify(callable) === JSON.stringify(['app_builder_decide', 'app_builder_enrol', 'app_builder_forgive', 'app_builder_grant_role', 'app_builder_join_attempts', 'app_builder_leave', 'app_builder_members', 'app_builder_remove_member', 'app_builder_reset_limits', 'app_builder_revoke_role', 'app_builder_rotate_code', 'app_builder_suspend', 'app_builder_unsuspend']), 'only the roster RPCs are callable by authenticated in public', callable.join(','));
     check(fns.filter((f) => f.nspname === 'public').every((f) => !f.anon_x && !f.svc_x), 'anon and service_role cannot execute any platform RPC');
-    check(fns.filter((f) => f.nspname === 'app_builder' && ['provision_app', 'teardown_app', 'configure_app', 'create_invite_code', 'verify_app', 'set_expected', 'admin_grant_role', 'throttle_take', 'budget_ok', 'code_valid', 'grant_role_checked'].includes(f.proname)).every((f) => !f.auth_x && !f.anon_x && !f.svc_x), 'provisioning, teardown, verify, codes, throttles are executable by the admin connection only');
+    check(fns.filter((f) => f.nspname === 'app_builder' && ['provision_app', 'teardown_app', 'configure_app', 'issue_invite_code', 'verify_app', 'set_expected', 'admin_grant_role', 'throttle_take', 'budget_ok', 'code_valid', 'grant_role_checked'].includes(f.proname)).every((f) => !f.auth_x && !f.anon_x && !f.svc_x), 'provisioning, teardown, verify, codes, throttles are executable by the admin connection only');
 
     // ======================================================================
     section('2. apps for the cases');
@@ -91,12 +92,12 @@ const bodyRejects = (body, expectCode, args = []) => {
     await env.runAdmin(compileFor(clubBoard('club')).sql);
     await env.provision('other');
     await env.runAdmin(compileFor(clubBoard('other')).sql);
-    for (const p of ['club', 'other']) await admin.query(`select app_builder.create_invite_code($1, $2)`, [p, p === 'club' ? CODE : 'OTHER-5520']);
+    CODE = await issueCode(admin, 'club'); const OTHER_CODE = await issueCode(admin, 'other');
     check((await env.enrol(users.pres, 'club', CODE)).ok === true, 'a user joins with the invite code');
     await env.enrol(users.a, 'club', CODE);
     await env.enrol(users.b, 'club', CODE);
     await env.enrol(users.dual, 'club', CODE);
-    await env.enrol(users.dual, 'other', 'OTHER-5520');
+    await env.enrol(users.dual, 'other', OTHER_CODE);
     check((await admin.query(`select app_builder.admin_grant_role('club', $1, 'president') r`, [users.pres])).rows[0].r === null, 'the platform (code) grants the president role');
     for (const p of ['club', 'other']) {
       const v = (await admin.query(`select app_builder.verify_app($1) v`, [p])).rows[0].v;
@@ -137,14 +138,14 @@ const bodyRejects = (body, expectCode, args = []) => {
     }
     // codes: expiry and max uses
     {
-      await admin.query(`select app_builder.create_invite_code('club', 'EXPIRED-CODE', now() - interval '1 minute', null)`);
-      await admin.query(`select app_builder.create_invite_code('club', 'ONE-USE-CODE', null, 1)`);
+      const EXPIRED = await issueCode(admin, 'club', new Date(Date.now() - 60000));
+      const ONE_USE = await issueCode(admin, 'club', null, 1);
       const u1 = await env.addUser('c1'); const u2 = await env.addUser('c2'); const u3 = await env.addUser('c3');
-      check((await env.enrol(u1, 'club', 'EXPIRED-CODE')).error === 'rejected', 'an expired code is rejected');
-      check((await env.enrol(u2, 'club', 'ONE-USE-CODE')).ok === true, 'a one-use code works once');
-      check((await env.enrol(u3, 'club', 'ONE-USE-CODE')).error === 'rejected', 'a one-use code does not work twice');
-      check((await admin.query(`select count(*)::int c from app_builder.invite_codes where code_hash = app_builder.code_hash('club', 'ONE-USE-CODE')`)).rows[0].c === 1
-        && (await admin.query(`select (code_hash::text like '%ONE-USE%')::int x from app_builder.invite_codes limit 1`)).rows[0].x === 0, 'codes are stored hashed');
+      check((await env.enrol(u1, 'club', EXPIRED)).error === 'rejected', 'an expired code is rejected');
+      check((await env.enrol(u2, 'club', ONE_USE)).ok === true, 'a one-use code works once');
+      check((await env.enrol(u3, 'club', ONE_USE)).error === 'rejected', 'a one-use code does not work twice');
+      check((await admin.query(`select count(*)::int c from app_builder.invite_codes where code_hash = app_builder.code_hash('club', $1)`, [ONE_USE])).rows[0].c === 1
+        && (await admin.query(`select (code_hash::text like '%' || $1 || '%')::int x from app_builder.invite_codes limit 1`, [ONE_USE])).rows[0].x === 0, 'codes are stored hashed');
     }
     // role grants and suspension by roles
     {
@@ -188,8 +189,8 @@ const bodyRejects = (body, expectCode, args = []) => {
       // firstMember: an invite_code app whose first joiner becomes lead
       const f1 = await env.addUser('f1'); const f2 = await env.addUser('f2'); const fc = await env.addUser('fcreator');
       await env.provision('first', 'first', fc); await env.runAdmin(compileFor(mini('first', { join: { method: 'invite_code' }, roles: [{ name: 'lead', label: '대표', grantedBy: { firstMember: true }, max: 1 }] })).sql);
-      await admin.query(`select app_builder.create_invite_code('first', 'FIRST-CODE-1')`);
-      await env.enrol(f1, 'first', 'FIRST-CODE-1'); await env.enrol(f2, 'first', 'FIRST-CODE-1');
+      const FIRSTC = await issueCode(admin, 'first');
+      await env.enrol(f1, 'first', FIRSTC); await env.enrol(f2, 'first', FIRSTC);
       check((await admin.query(`select user_id from public.app_builder_app_roles where app_prefix = 'first' and role = 'lead'`)).rows.map((r) => r.user_id).join() === fc, 'grantedBy firstMember: the role is bound to the creator at provisioning, not to join order (S3)');
       // email domain
       await env.provision('mail'); await env.runAdmin(compileFor(mini('mail', { join: { method: 'email_domain', domains: ['school.ac.kr'] } })).sql);
@@ -198,7 +199,7 @@ const bodyRejects = (body, expectCode, args = []) => {
       const e3u = await env.addUser('s3', { email: 'lee@school.ac.kr', confirmed: false });
       check((await env.enrol(e1u, 'mail')).ok === true, 'join method email_domain: a confirmed address of the domain joins');
       check((await env.enrol(e2u, 'mail')).error === 'rejected', 'email_domain: another domain is rejected');
-      check((await env.enrol(e3u, 'mail')).error === 'rejected', 'email_domain: an unconfirmed address is rejected');
+      check((await env.enrol(e3u, 'mail')).error === 'unconfirmed', 'email_domain: an unconfirmed address is refused (N5: before the domain is even looked at)');
     }
     // user cap 20 (F-1)
     {
@@ -457,8 +458,9 @@ const bodyRejects = (body, expectCode, args = []) => {
     // ======================================================================
     section('X9  enrolment brute force with free accounts');
     {
-      await env.provision('brute'); await env.runAdmin(compileFor(mini('brute')).sql);
-      await admin.query(`select app_builder.create_invite_code('brute', 'BRUTE-SECRET-1')`);
+      const bc = await env.addUser('brute-creator');
+      await env.provision('brute', 'brute', bc); await env.runAdmin(compileFor(mini('brute')).sql);
+      const BRUTE = await issueCode(admin, 'brute');
       let rejected = 0; let limitedUser = 0; let limitedApp = 0; let ok = 0;
       const accounts = [];
       for (let i = 0; i < 30; i++) accounts.push(await env.addUser(`brute${i}`));
@@ -468,14 +470,54 @@ const bodyRejects = (body, expectCode, args = []) => {
           if (r.error === 'rejected') rejected++; else if (r.error === 'rate_limited') limitedUser++; else if (r.error === 'app_rate_limited') limitedApp++; else if (r.ok) ok++;
         }
       }
-      check(rejected === 50 && ok === 0, 'with 30 free accounts, at most 50 guesses per app per hour reach the code check', `rejected=${rejected} user-limited=${limitedUser} app-limited=${limitedApp}`);
+      // L2 (round 3): one account adds at most 3 wrong answers an hour to the app budget, so 50 counted failures need 17 accounts: at most 17 x 5 guesses reach the check
+      check(rejected <= 17 * 5 && rejected >= 50 && ok === 0, 'with 30 free accounts, at most 85 guesses per app reach the code check (50 counted failures, at most 3 per account)', `rejected=${rejected} user-limited=${limitedUser} app-limited=${limitedApp}`);
       check(limitedApp > 0 && limitedUser > 0, 'both limits fire (per user and per app)');
       const late = await env.addUser('brute-late');
-      check((await env.enrol(late, 'brute', 'BRUTE-SECRET-1')).ok === true, 'S7: while the app is over its failure budget a VALID code still joins (strangers cannot lock honest joiners out)');
+      const rightDuring = await env.enrol(late, 'brute', BRUTE);
+      const wrongDuring = await env.enrol(late, 'brute', 'WRONG-GUESS-XYZ');
+      check(rightDuring.error === 'app_rate_limited' && JSON.stringify(rightDuring) === JSON.stringify(wrongDuring), 'N3: while the app is blocked a RIGHT and a WRONG code get the identical answer (the proof is not looked at, no guessing oracle after the budget)', JSON.stringify([rightDuring, wrongDuring]));
+      const blocked = (await admin.query(`select block_until, block_level, extract(epoch from block_until - now())::int s from public.app_builder_apps where app_prefix = 'brute'`)).rows[0];
+      check(blocked.block_level === 1 && blocked.s > 13 * 60 && blocked.s <= 15 * 60, 'N3: the first block lasts 15 minutes', JSON.stringify(blocked));
+      // exponential back-off: the block ends, 50 more failures from fresh accounts, the next block is twice as long
+      await admin.query(`update public.app_builder_apps set block_until = now() - interval '1 second', fail_window_started_at = now() where app_prefix = 'brute'`);
+      for (let i = 0; i < 20; i++) { const u = await env.addUser(`bruteb${i}`); for (let k = 0; k < 5; k++) await env.enrol(u, 'brute', `AGAIN-${i}-${k}`); }
+      const blocked2 = (await admin.query(`select block_level, extract(epoch from block_until - now())::int s from public.app_builder_apps where app_prefix = 'brute'`)).rows[0];
+      check(blocked2.block_level === 2 && blocked2.s > 28 * 60 && blocked2.s <= 30 * 60, 'N3: the second block is twice as long (exponential back-off, capped at 2 hours)', JSON.stringify(blocked2));
+      // the creator sees the attempts (counts only) and rotates the code: the block is gone at once, old codes are dead
+      const stranger = await env.rpc(late, 'app_builder_join_attempts', { p_prefix: 'brute' }, 'brute');
+      check(stranger.ok === false, 'N3: only the creator can read the attempts', JSON.stringify(stranger));
+      const att = await env.rpc(bc, 'app_builder_join_attempts', { p_prefix: 'brute' }, 'brute');
+      check(att.ok === true && att.blocked_until && att.last_hour && att.last_hour.wrong >= 50 && !JSON.stringify(att).includes('GUESS') && !/[0-9a-f]{8}-[0-9a-f]{4}-/.test(JSON.stringify(att.recent)), 'N3: the creator sees block time, level and attempt counts, never user ids or codes', JSON.stringify(att).slice(0, 200));
+      const rotCross = await env.rpc(bc, 'app_builder_rotate_code', { p_prefix: 'brute' }, 'cafe');
+      const rotNot = await env.rpc(late, 'app_builder_rotate_code', { p_prefix: 'brute' }, 'brute');
+      check(rotCross.ok === false && rotNot.ok === false, "N3: rotation needs the creator and the app's own token");
+      const rot = await env.rpc(bc, 'app_builder_rotate_code', { p_prefix: 'brute' }, 'brute');
+      check(rot.ok === true && /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/.test(rot.code), 'N3: the creator rotates the code and receives a new platform-generated one', JSON.stringify(rot));
+      check((await env.enrol(late, 'brute', rot.code.toLowerCase().replace(/-/g, ''))).ok === true, 'N3: after rotation a legitimate joiner gets in at once (block cleared; case and dashes do not matter)');
       const late2 = await env.addUser('brute-late2');
-      check((await env.enrol(late2, 'brute', 'WRONG-GUESS-XYZ')).error === 'app_rate_limited', 'S7: over budget, a wrong guess is refused with app_rate_limited (guessing stays bounded)');
-      await admin.query(`update public.app_builder_apps set fail_window_started_at = now() - interval '2 hours' where app_prefix = 'brute'`);
-      check((await env.enrol(late2, 'brute', 'WRONG-GUESS-XYZ')).error === 'rejected', 'the budget resets after the hour window');
+      check((await env.enrol(late2, 'brute', BRUTE)).error === 'rejected', 'N3: the old code no longer works');
+      check((await admin.query(`select block_level, block_until from public.app_builder_apps where app_prefix = 'brute'`)).rows[0].block_until === null, 'N3: rotation cleared the block');
+      // per-account back-off across apps: reaching the limit doubles the account's next window
+      const acct = accounts[0];
+      await admin.query(`update app_builder.enrol_attempts set window_started_at = now() - interval '11 minutes' where user_id = $1`, [acct]);
+      check((await env.enrol(acct, 'brute', 'WHATEVER-AGAIN')).error === 'rejected', 'N3: after the window ends the account may try again');
+      const lvl = (await admin.query(`select level, failures from app_builder.enrol_attempts where user_id = $1`, [acct])).rows[0];
+      check(lvl.level === 1, 'N3: an account that hit the limit comes back with level 1 (window 20 minutes)', JSON.stringify(lvl));
+      await admin.query(`update app_builder.enrol_attempts set window_started_at = now() - interval '11 minutes', failures = 5 where user_id = $1`, [acct]);
+      check((await env.enrol(acct, 'brute', 'WHATEVER-AGAIN')).error === 'rate_limited', 'N3: ... and 11 minutes are no longer enough');
+      // the same account is limited in every app (one counter per account)
+      check((await env.enrol(acct, 'club', 'WHATEVER')).error === 'rate_limited', 'N3: the limit is per account across apps');
+      // codes: generated by the platform only
+      check((await admin.query(`select count(*)::int c from pg_proc where proname = 'create_invite_code'`)).rows[0].c === 0, 'N3: there is no function that stores a code somebody chose');
+      const gen = [];
+      for (let i = 0; i < 300; i++) gen.push(await issueCode(admin, 'brute'));
+      check(new Set(gen).size === 300 && gen.every((c) => /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/.test(c)), 'N3: 300 issued codes are unique, 12 characters (about 59 bits) from an alphabet without look-alikes (no 0 O 1 I L)');
+      const freq = {}; gen.join('').replace(/-/g, '').split('').forEach((ch) => { freq[ch] = (freq[ch] || 0) + 1; });
+      check(Object.keys(freq).length === 31 && Math.max(...Object.values(freq)) < 3600 / 31 * 1.6, 'N3: all 31 symbols occur and none dominates', `${Object.keys(freq).length} symbols`);
+      const rev = await issueCode(admin, 'brute');
+      await admin.query(`select app_builder.issue_invite_code('brute', null, null, true)`);
+      check((await env.enrol(await env.addUser('late3'), 'brute', rev)).error === 'rejected', 'N3: issuing with revoke_others expires every earlier code');
     }
 
     // ======================================================================
@@ -813,9 +855,135 @@ const bodyRejects = (body, expectCode, args = []) => {
     }
 
     // ======================================================================
+    section('M2-A  one naming grammar (SQL and JavaScript)');
+    {
+      const fs = require('fs');
+      const path = require('path');
+      const { IDENT, IDENT_SOURCE, ownsName, prefixOfObject } = require('../lib/data-spec/names');
+      const dir = path.join(__dirname, '..', 'lib', 'data-spec');
+      const copies = fs.readdirSync(dir).filter((f) => f.endsWith('.js') && f !== 'names.js').filter((f) => fs.readFileSync(path.join(dir, f), 'utf8').includes('[a-z][a-z0-9]*(_[a-z0-9]+)*'));
+      check(copies.length === 0, 'the grammar regex is defined once in names.js (validate.js and action-validator.js import it)', copies.join(','));
+      const sqlText = fs.readFileSync(path.join(__dirname, '..', 'apps-db', 'migrations', '2026-12-07_app_data_v2.sql'), 'utf8');
+      const spellings = [...sqlText.matchAll(/'(\^\[a-z\]\[a-z0-9\][^']*)'/g)].map((m) => m[1]);
+      check(spellings.length >= 5 && spellings.every((x) => x === `^${IDENT_SOURCE.slice(1)}` || x === IDENT_SOURCE), `every spelling of the grammar in the SQL migration equals names.js IDENT (${spellings.length} spellings)`, [...new Set(spellings)].join(' | '));
+      const quoteSafe = fs.readFileSync(path.join(dir, 'sqlq.js'), 'utf8');
+      check(/SAFE_IDENT/.test(quoteSafe), 'sqlq.js keeps its own, wider quoting guard (not the naming grammar)');
+      // property test: app_builder.owns_name(p, name) === ownsName(p, name) over a generated corpus
+      const alphabet = ['a', 'b', 'x', '1', '_'];
+      const words = [''];
+      for (let len = 1; len <= 5; len++) {
+        const base = words.filter((w) => w.length === len - 1);
+        for (const w of base) for (const c of alphabet) words.push(w + c);
+      }
+      const names = [];
+      for (const pfx of ['a', 'ab', 'a_b', 'club', '1a', 'a_', '_a', 'a__b', 'x1', 'b_x_1']) {
+        for (const rest of words.filter((w) => w.length <= 4)) { names.push([pfx, `${pfx}__${rest}`]); names.push([pfx, `${pfx}_${rest}`]); names.push([pfx, `${pfx}___${rest}`]); }
+      }
+      for (const w of words) for (const v of ['a', 'a_b', 'ab']) names.push([v, w]);
+      for (const x of ['a__b__c', 'a_b__c', 'a__b_', 'a____b', '__a', 'a__', 'a__1', 'a__b1', 'club___x', 'club__x_', 'club__x__y', 'Club__x', 'club__X']) for (const v of ['a', 'a_b', 'club', 'Club']) names.push([v, x]);
+      const uniq = [...new Map(names.map((n) => [`${n[0]}|${n[1]}`, n])).values()];
+      let disagreements = [];
+      for (let i = 0; i < uniq.length; i += 4000) {
+        const chunk = uniq.slice(i, i + 4000);
+        const r = await admin.query(`select p, n, app_builder.owns_name(p, n) o from unnest($1::text[], $2::text[]) as t(p, n)`, [chunk.map((x) => x[0]), chunk.map((x) => x[1])]);
+        disagreements = disagreements.concat(r.rows.filter((x) => x.o !== ownsName(x.p, x.n)).map((x) => `${x.p} / ${x.n}: sql ${x.o}`));
+      }
+      check(uniq.length > 3000 && disagreements.length === 0, `owns_name (SQL) agrees with ownsName (JS) on ${uniq.length} generated (prefix, name) pairs`, disagreements.slice(0, 5).join('; '));
+      const nulls = (await admin.query(`select app_builder.owns_name(null, 'a__b') a, app_builder.owns_name('a', null) b`)).rows[0];
+      check(nulls.a === false && nulls.b === false || (nulls.a === null && nulls.b === null), 'owns_name with a null argument is not true', JSON.stringify(nulls));
+      check(ownsName('club', 'club___x') === false && (await admin.query(`select app_builder.owns_name('club', 'club___x') o`)).rows[0].o === false, 'the old drift case club___x is refused by both');
+      check(prefixOfObject('a__b') === 'a' && IDENT.test('a_b') && !IDENT.test('a__b'), 'sanity: prefixOfObject / IDENT');
+    }
+
+    // ======================================================================
+    section('M2-B  N4: removal is a ban, leaving is not');
+    {
+      const creator = await env.addUser('bn-creator');
+      for (const [app, join] of [['banany', { method: 'anyone' }], ['bancode', { method: 'invite_code' }], ['banappr', { method: 'approval', approverRole: 'boss' }]]) {
+        await env.provision(app, app, creator);
+        await env.runAdmin(compileFor(mini(app, { join, roles: join.method === 'approval' ? [{ name: 'boss', label: '관리자', grantedBy: { firstMember: true } }] : [] })).sql);
+      }
+      const codeOf = {};
+      codeOf.bancode = await issueCode(admin, 'bancode');
+      const rpc = (u, name, args, app) => env.rpc(u, name, args, app);
+      for (const app of ['banany', 'bancode']) {
+        const m = await env.addUser(`bn-m-${app}`);
+        check((await env.enrol(m, app, codeOf[app])).ok === true, `N4(${app}): a member joins`);
+        // leaving is not a ban
+        check((await rpc(m, 'app_builder_leave', { p_prefix: app }, app)).ok === true && (await env.enrol(m, app, codeOf[app])).ok === true, `N4(${app}): a member who LEAVES can join again`);
+        const rm = await rpc(creator, 'app_builder_remove_member', { p_prefix: app, p_user_id: m }, app);
+        check(rm.ok === true && rm.banned === true, `N4(${app}): the creator removes the member (a ban)`, JSON.stringify(rm));
+        const again = await env.enrol(m, app, codeOf[app]);
+        check(again.ok === false && again.error === 'banned', `N4(${app}): the removed account cannot re-enrol (the old "{ok:true}" bug)`, JSON.stringify(again));
+        check((await env.enrol(m, app, 'WRONG-CODE-XXXX')).error === 'banned', `N4(${app}): a wrong proof gets the same answer, the ban is checked before the proof`);
+        const bad = await rpc(m, 'app_builder_forgive', { p_prefix: app, p_user_id: m }, app);
+        check(bad.ok === false, `N4(${app}): the banned account cannot forgive itself`, JSON.stringify(bad));
+        const other = await env.addUser(`bn-o-${app}`); await env.enrol(other, app, codeOf[app]);
+        check((await rpc(other, 'app_builder_forgive', { p_prefix: app, p_user_id: m }, app)).ok === false, `N4(${app}): another member cannot forgive`);
+        const fg = await rpc(creator, 'app_builder_forgive', { p_prefix: app, p_user_id: m }, app);
+        check(fg.ok === true && (await env.enrol(m, app, codeOf[app])).ok === true, `N4(${app}): the creator forgives and the account can enrol again`, JSON.stringify(fg));
+        const lst = await rpc(creator, 'app_builder_members', { p_prefix: app }, app);
+        check(lst.ok === true && lst.members.some((x) => x.user_id === m) && Array.isArray(lst.banned), `N4(${app}): the creator lists members and bans`, JSON.stringify(lst).slice(0, 120));
+        check((await rpc(other, 'app_builder_members', { p_prefix: app }, app)).ok === false, `N4(${app}): a member cannot list the roster`);
+      }
+      // approval apps: a banned account does not even queue
+      const ap = await env.addUser('bn-ap');
+      check((await env.enrol(ap, 'banappr')).error === 'pending_approval', 'N4(approval): a request is queued');
+      await admin.query(`delete from app_builder.join_requests where app_prefix = 'banappr'`);
+      await admin.query(`insert into public.app_builder_app_users (app_prefix, user_id, status, seat) values ('banappr', $1, 'active', 'member')`, [ap]);
+      check((await rpc(creator, 'app_builder_remove_member', { p_prefix: 'banappr', p_user_id: ap }, 'banappr')).ok === true, 'N4(approval): removed');
+      check((await env.enrol(ap, 'banappr')).error === 'banned' && (await admin.query(`select count(*)::int c from app_builder.join_requests where app_prefix = 'banappr' and user_id = $1`, [ap])).rows[0].c === 0, 'N4(approval): a banned account does not even queue a request');
+      check((await rpc(creator, 'app_builder_remove_member', { p_prefix: 'banappr', p_user_id: creator }, 'banappr')).error === 'creator_cannot_leave', 'N4: the creator seat cannot be banned');
+      check((await rpc(creator, 'app_builder_remove_member', { p_prefix: 'banany', p_user_id: (await env.addUser('bn-x')) }, 'bancode')).ok === false, 'N4: removal needs this app\'s own token');
+      // a ban in one app does not touch another app
+      const m2 = await env.addUser('bn-two'); await env.enrol(m2, 'banany'); await env.enrol(m2, 'bancode', codeOf.bancode);
+      await rpc(creator, 'app_builder_remove_member', { p_prefix: 'banany', p_user_id: m2 }, 'banany');
+      check((await env.enrol(m2, 'bancode', codeOf.bancode)).ok === true && (await env.enrol(m2, 'banany')).error === 'banned', 'N4: a ban belongs to one app');
+      // teardown removes the ban rows
+      await admin.query(`select app_builder.teardown_app('banany', true)`);
+      check((await admin.query(`select count(*)::int c from app_builder.bans where app_prefix = 'banany'`)).rows[0].c === 0, 'N4: teardown leaves no ban rows behind');
+    }
+
+    // ======================================================================
+    section('M2-C  N5: throwaway accounts cannot fill the cap unseen');
+    {
+      const creator = await env.addUser('fl-creator');
+      await env.provision('flood', 'flood', creator);
+      await env.runAdmin(compileFor(mini('flood', { join: { method: 'anyone' } })).sql);
+      await admin.query(`select app_builder.admin_set_limits('flood', null, null, 10)`);      // the default
+      check((await admin.query(`select join_rate from public.app_builder_apps where app_prefix = 'flood'`)).rows[0].join_rate === 10, 'N5: the default is 10 new members per hour');
+      const unconfirmed = await env.addUser('fl-unc', { confirmed: false });
+      check((await env.enrol(unconfirmed, 'flood')).error === 'unconfirmed', 'N5: an account without a confirmed address cannot take a seat');
+      const flood = [];
+      for (let i = 0; i < 24; i++) flood.push(await env.addUser(`fl${i}`));
+      const results = [];
+      for (const u of flood) results.push((await env.enrol(u, 'flood')).error || 'ok');
+      check(results.filter((r) => r === 'ok').length === 10 && results.slice(10).every((r) => r === 'join_rate_limited'), 'N5: 24 throwaway accounts in a row get 10 seats, then the hourly limit stops them', results.join(','));
+      const legit = await env.addUser('fl-legit');
+      check((await env.enrol(legit, 'flood')).error === 'join_rate_limited', 'N5: while the flood lasts an honest newcomer waits too (the creator can clear it)');
+      const att = await env.rpc(creator, 'app_builder_join_attempts', { p_prefix: 'flood' }, 'flood');
+      check(att.ok && att.last_hour.ok === 10 && att.last_hour.rate >= 14, 'N5: the creator SEES the flood in the attempt counts', JSON.stringify(att.last_hour));
+      // the creator evicts (a ban) and clears the window; the cap then stops the rest, and evictions make room
+      const roster = await env.rpc(creator, 'app_builder_members', { p_prefix: 'flood' }, 'flood');
+      const throwaways = roster.members.filter((m) => m.seat === 'member').map((m) => m.user_id);
+      check(throwaways.length === 10, 'N5: the creator lists the 10 members', String(throwaways.length));
+      await env.rpc(creator, 'app_builder_reset_limits', { p_prefix: 'flood' }, 'flood');
+      const more = [];
+      for (let i = 0; i < 10; i++) { const u = await env.addUser(`fm${i}`); more.push((await env.enrol(u, 'flood')).error || 'ok'); }
+      check(more.every((r) => r === 'ok'), 'N5: after the creator clears the window, 10 more may join (now 20 = the cap)', more.join(','));
+      await env.rpc(creator, 'app_builder_reset_limits', { p_prefix: 'flood' }, 'flood');
+      check((await env.enrol(legit, 'flood')).error === 'app_full', 'N5: the cap is full: the honest newcomer is refused (the residual the creator must act on)');
+      const evicted = [];
+      for (const t of throwaways.slice(0, 5)) evicted.push((await env.rpc(creator, 'app_builder_remove_member', { p_prefix: 'flood', p_user_id: t }, 'flood')).ok);
+      check(evicted.every(Boolean) && (await env.enrol(legit, 'flood')).ok === true, 'N5: the creator evicts 5 throwaways and the honest newcomer gets in', evicted.join(','));
+      check((await env.enrol(throwaways[0], 'flood')).error === 'banned', 'N5: an evicted throwaway cannot come back (N4)');
+      info('N5 residual: an attacker with many CONFIRMED addresses still costs the creator a few clicks per 10 accounts, and the cap is a trial-scale limit. Real fixes: approval or invite-code joining, or the dedicated project (no cap).');
+    }
+
+    // ======================================================================
     section('invariants over every compiled app');
     {
-      const apps = ['club', 'other', 'anyo', 'appr', 'first', 'mail', 'cap', 'brute', 'trapa', 'trapb', 'clubxboard', 'clubzboard', 'cafe', 'dcafe', 'capfull', 'nocreator', 'queue', 'qa1', 'victim8'];
+      const apps = ['bancode', 'banappr', 'flood', 'club', 'other', 'anyo', 'appr', 'first', 'mail', 'cap', 'brute', 'trapa', 'trapb', 'clubxboard', 'clubzboard', 'cafe', 'dcafe', 'capfull', 'nocreator', 'queue', 'qa1', 'victim8'];
       for (const a of apps) {
         const v = (await admin.query(`select app_builder.verify_app($1) v`, [a])).rows[0].v;
         check(v.length === 0, `verify_app(${a}) is clean`, JSON.stringify(v).slice(0, 160));

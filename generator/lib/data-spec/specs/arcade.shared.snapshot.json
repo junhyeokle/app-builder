@@ -1,0 +1,1144 @@
+{
+ "misc": {
+  "role": [
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false
+  ],
+  "types": [],
+  "schema": {
+   "acl": [
+    [
+     "anon",
+     "USAGE"
+    ],
+    [
+     "app_arcade_owner",
+     "CREATE"
+    ],
+    [
+     "app_arcade_owner",
+     "USAGE"
+    ],
+    [
+     "authenticated",
+     "USAGE"
+    ]
+   ],
+   "owner": "app_arcade_owner"
+  },
+  "role_temp": false,
+  "default_acl": [],
+  "memberships": [
+   [
+    "app_arcade_owner",
+    "postgres"
+   ],
+   [
+    "app_arcade_owner",
+    "postgres"
+   ]
+  ]
+ },
+ "functions": {
+  "arcade.trg_scores_bi()": {
+   "acl": [
+    [
+     "app_arcade_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_arcade_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "634a64aaf2bc63251922f5cc0628e3ee"
+  },
+  "arcade.trg_wallet_bi()": {
+   "acl": [
+    [
+     "app_arcade_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_arcade_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "c1fefbc34056da32f2db3367f249c035"
+  },
+  "arcade.trg_wallet_bu()": {
+   "acl": [
+    [
+     "app_arcade_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_arcade_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "da59a52c5cfca51839fad1d6cd6fc093"
+  },
+  "arcade.trg_scores_lim()": {
+   "acl": [
+    [
+     "app_arcade_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_arcade_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": true,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "5b38c0e67877135d5e18b0a4dd1d6c34"
+  },
+  "public.arcade__claim_bonus()": {
+   "acl": [
+    [
+     "app_arcade_owner",
+     "EXECUTE",
+     false
+    ],
+    [
+     "authenticated",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "sql",
+   "owner": "app_arcade_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": true,
+   "returns": "void",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "69a0105874c934f5dc52b9e51181257b"
+  },
+  "public.arcade__spend_heart()": {
+   "acl": [
+    [
+     "app_arcade_owner",
+     "EXECUTE",
+     false
+    ],
+    [
+     "authenticated",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "sql",
+   "owner": "app_arcade_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": true,
+   "returns": "void",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "91c3f246dd74fa237ed27b689e465790"
+  },
+  "public.arcade__start_game(text)": {
+   "acl": [
+    [
+     "app_arcade_owner",
+     "EXECUTE",
+     false
+    ],
+    [
+     "authenticated",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "sql",
+   "owner": "app_arcade_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": true,
+   "returns": "void",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "70716f9e97b1e49edf8d667f1c3b4d84"
+  },
+  "public.arcade__spend_coins(integer)": {
+   "acl": [
+    [
+     "app_arcade_owner",
+     "EXECUTE",
+     false
+    ],
+    [
+     "authenticated",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "sql",
+   "owner": "app_arcade_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": true,
+   "returns": "void",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "f70d5019b9e3dd8e5f3aabdd2e2bce63"
+  },
+  "arcade.cnt_scores_1(uuid, timestamp with time zone)": {
+   "acl": [
+    [
+     "app_arcade_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "sql",
+   "owner": "app_arcade_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": true,
+   "returns": "integer",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "s",
+   "acl_default": false,
+   "definition_md5": "1cc76a2e7333f5ad3073e3eaee6c1fea"
+  },
+  "arcade.rec_scores_1(uuid, timestamp with time zone)": {
+   "acl": [
+    [
+     "app_arcade_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "sql",
+   "owner": "app_arcade_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": true,
+   "returns": "void",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "a9953e74f9489c620c6371b088538b7d"
+  }
+ },
+ "relations": {
+  "arcade.limit_log": {
+   "acl": [
+    [
+     "app_arcade_owner",
+     "DELETE",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "app_arcade_owner",
+     "INSERT",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "app_arcade_owner",
+     "MAINTAIN",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "app_arcade_owner",
+     "REFERENCES",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "app_arcade_owner",
+     "SELECT",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "app_arcade_owner",
+     "TRIGGER",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "app_arcade_owner",
+     "TRUNCATE",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "app_arcade_owner",
+     "UPDATE",
+     false,
+     "app_arcade_owner"
+    ]
+   ],
+   "rls": false,
+   "kind": "r",
+   "owner": "app_arcade_owner",
+   "rules": [],
+   "columns": [
+    [
+     "tbl",
+     "text",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "owner",
+     "uuid",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "at",
+     "timestamp with time zone",
+     true,
+     null,
+     "",
+     "",
+     []
+    ]
+   ],
+   "indexes": [
+    "CREATE INDEX limit_log_idx ON arcade.limit_log USING btree (tbl, owner, at)"
+   ],
+   "options": null,
+   "inherits": [],
+   "policies": [],
+   "triggers": [],
+   "view_def": null,
+   "force_rls": false,
+   "partition": false,
+   "acl_default": false,
+   "constraints": [],
+   "persistence": "p"
+  },
+  "public.arcade__scores": {
+   "acl": [
+    [
+     "app_arcade_owner",
+     "DELETE",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "app_arcade_owner",
+     "INSERT",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "app_arcade_owner",
+     "MAINTAIN",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "app_arcade_owner",
+     "REFERENCES",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "app_arcade_owner",
+     "SELECT",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "app_arcade_owner",
+     "TRIGGER",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "app_arcade_owner",
+     "TRUNCATE",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "app_arcade_owner",
+     "UPDATE",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "authenticated",
+     "DELETE",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "authenticated",
+     "INSERT",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "authenticated",
+     "SELECT",
+     false,
+     "app_arcade_owner"
+    ]
+   ],
+   "rls": true,
+   "kind": "r",
+   "owner": "app_arcade_owner",
+   "rules": [],
+   "columns": [
+    [
+     "id",
+     "uuid",
+     true,
+     "gen_random_uuid()",
+     "",
+     "",
+     []
+    ],
+    [
+     "created_at",
+     "timestamp with time zone",
+     true,
+     "now()",
+     "",
+     "",
+     []
+    ],
+    [
+     "player",
+     "uuid",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "points",
+     "integer",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "level",
+     "integer",
+     true,
+     null,
+     "",
+     "",
+     []
+    ]
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX arcade__scores_pkey ON public.arcade__scores USING btree (id)"
+   ],
+   "options": null,
+   "inherits": [],
+   "policies": [
+    [
+     "app_builder_frozen_d",
+     "d",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_writable('arcade'::text) AS app_writable)",
+     null
+    ],
+    [
+     "app_builder_frozen_i",
+     "a",
+     false,
+     [
+      "public"
+     ],
+     null,
+     "( SELECT app_builder.app_writable('arcade'::text) AS app_writable)"
+    ],
+    [
+     "app_builder_frozen_u",
+     "w",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_writable('arcade'::text) AS app_writable)",
+     "( SELECT app_builder.app_writable('arcade'::text) AS app_writable)"
+    ],
+    [
+     "app_builder_open",
+     "r",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_open('arcade'::text) AS app_open)",
+     null
+    ],
+    [
+     "app_builder_wall",
+     "*",
+     false,
+     [
+      "authenticated"
+     ],
+     "( SELECT app_builder.in_app('arcade'::text) AS in_app)",
+     "( SELECT app_builder.in_app('arcade'::text) AS in_app)"
+    ],
+    [
+     "scores_del_1",
+     "d",
+     true,
+     [
+      "authenticated"
+     ],
+     "(player = ( SELECT app_builder.uid() AS uid))",
+     null
+    ],
+    [
+     "scores_ins_1",
+     "a",
+     true,
+     [
+      "authenticated"
+     ],
+     null,
+     "(player = ( SELECT app_builder.uid() AS uid))"
+    ],
+    [
+     "scores_sel_1",
+     "r",
+     true,
+     [
+      "authenticated"
+     ],
+     "true",
+     null
+    ]
+   ],
+   "triggers": [
+    [
+     "trg_bi",
+     "O",
+     "CREATE TRIGGER trg_bi BEFORE INSERT ON public.arcade__scores FOR EACH ROW EXECUTE FUNCTION arcade.trg_scores_bi()",
+     "arcade.trg_scores_bi"
+    ],
+    [
+     "trg_lim",
+     "O",
+     "CREATE TRIGGER trg_lim BEFORE INSERT ON public.arcade__scores FOR EACH ROW EXECUTE FUNCTION arcade.trg_scores_lim()",
+     "arcade.trg_scores_lim"
+    ]
+   ],
+   "view_def": null,
+   "force_rls": false,
+   "partition": false,
+   "acl_default": false,
+   "constraints": [
+    [
+     "arcade__scores_chk1",
+     "c",
+     "CHECK (((points >= 0) AND (points <= 1000000)))",
+     true
+    ],
+    [
+     "arcade__scores_chk2",
+     "c",
+     "CHECK (((level >= 1) AND (level <= 99)))",
+     true
+    ],
+    [
+     "arcade__scores_pkey",
+     "p",
+     "PRIMARY KEY (id)",
+     true
+    ],
+    [
+     "arcade__scores_player_fkey",
+     "f",
+     "FOREIGN KEY (player) REFERENCES auth.users(id) ON DELETE CASCADE",
+     true
+    ]
+   ],
+   "persistence": "p"
+  },
+  "public.arcade__wallet": {
+   "acl": [
+    [
+     "app_arcade_owner",
+     "DELETE",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "app_arcade_owner",
+     "INSERT",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "app_arcade_owner",
+     "MAINTAIN",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "app_arcade_owner",
+     "REFERENCES",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "app_arcade_owner",
+     "SELECT",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "app_arcade_owner",
+     "TRIGGER",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "app_arcade_owner",
+     "TRUNCATE",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "app_arcade_owner",
+     "UPDATE",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "authenticated",
+     "INSERT",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "authenticated",
+     "SELECT",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "authenticated",
+     "UPDATE",
+     false,
+     "app_arcade_owner"
+    ]
+   ],
+   "rls": true,
+   "kind": "r",
+   "owner": "app_arcade_owner",
+   "rules": [],
+   "columns": [
+    [
+     "id",
+     "uuid",
+     true,
+     "gen_random_uuid()",
+     "",
+     "",
+     []
+    ],
+    [
+     "created_at",
+     "timestamp with time zone",
+     true,
+     "now()",
+     "",
+     "",
+     []
+    ],
+    [
+     "player",
+     "uuid",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "nickname",
+     "text",
+     false,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "coins",
+     "integer",
+     false,
+     "0",
+     "",
+     "",
+     []
+    ],
+    [
+     "hearts_stored",
+     "integer",
+     false,
+     "5",
+     "",
+     "",
+     []
+    ],
+    [
+     "hearts_at",
+     "timestamp with time zone",
+     false,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "bonus_at",
+     "timestamp with time zone",
+     false,
+     null,
+     "",
+     "",
+     []
+    ]
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX arcade__wallet_pkey ON public.arcade__wallet USING btree (id)",
+    "CREATE UNIQUE INDEX arcade__wallet_uq1 ON public.arcade__wallet USING btree (player)"
+   ],
+   "options": null,
+   "inherits": [],
+   "policies": [
+    [
+     "app_builder_frozen_d",
+     "d",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_writable('arcade'::text) AS app_writable)",
+     null
+    ],
+    [
+     "app_builder_frozen_i",
+     "a",
+     false,
+     [
+      "public"
+     ],
+     null,
+     "( SELECT app_builder.app_writable('arcade'::text) AS app_writable)"
+    ],
+    [
+     "app_builder_frozen_u",
+     "w",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_writable('arcade'::text) AS app_writable)",
+     "( SELECT app_builder.app_writable('arcade'::text) AS app_writable)"
+    ],
+    [
+     "app_builder_open",
+     "r",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_open('arcade'::text) AS app_open)",
+     null
+    ],
+    [
+     "app_builder_wall",
+     "*",
+     false,
+     [
+      "authenticated"
+     ],
+     "( SELECT app_builder.in_app('arcade'::text) AS in_app)",
+     "( SELECT app_builder.in_app('arcade'::text) AS in_app)"
+    ],
+    [
+     "wallet_ins_1",
+     "a",
+     true,
+     [
+      "authenticated"
+     ],
+     null,
+     "(player = ( SELECT app_builder.uid() AS uid))"
+    ],
+    [
+     "wallet_sel_1",
+     "r",
+     true,
+     [
+      "authenticated"
+     ],
+     "(player = ( SELECT app_builder.uid() AS uid))",
+     null
+    ],
+    [
+     "wallet_upd_1",
+     "w",
+     true,
+     [
+      "authenticated"
+     ],
+     "(player = ( SELECT app_builder.uid() AS uid))",
+     "(player = ( SELECT app_builder.uid() AS uid))"
+    ]
+   ],
+   "triggers": [
+    [
+     "trg_bi",
+     "O",
+     "CREATE TRIGGER trg_bi BEFORE INSERT ON public.arcade__wallet FOR EACH ROW EXECUTE FUNCTION arcade.trg_wallet_bi()",
+     "arcade.trg_wallet_bi"
+    ],
+    [
+     "trg_bu",
+     "O",
+     "CREATE TRIGGER trg_bu BEFORE UPDATE ON public.arcade__wallet FOR EACH ROW EXECUTE FUNCTION arcade.trg_wallet_bu()",
+     "arcade.trg_wallet_bu"
+    ]
+   ],
+   "view_def": null,
+   "force_rls": false,
+   "partition": false,
+   "acl_default": false,
+   "constraints": [
+    [
+     "arcade__wallet_chk1",
+     "c",
+     "CHECK ((coins >= 0))",
+     true
+    ],
+    [
+     "arcade__wallet_chk2",
+     "c",
+     "CHECK (((hearts_stored >= 0) AND (hearts_stored <= 5)))",
+     true
+    ],
+    [
+     "arcade__wallet_nickname_check",
+     "c",
+     "CHECK ((char_length(nickname) <= 20))",
+     true
+    ],
+    [
+     "arcade__wallet_pkey",
+     "p",
+     "PRIMARY KEY (id)",
+     true
+    ],
+    [
+     "arcade__wallet_player_fkey",
+     "f",
+     "FOREIGN KEY (player) REFERENCES auth.users(id) ON DELETE CASCADE",
+     true
+    ],
+    [
+     "arcade__wallet_uq1",
+     "u",
+     "UNIQUE (player)",
+     true
+    ]
+   ],
+   "persistence": "p"
+  },
+  "public.arcade__best_score": {
+   "acl": [
+    [
+     "app_arcade_owner",
+     "DELETE",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "app_arcade_owner",
+     "INSERT",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "app_arcade_owner",
+     "MAINTAIN",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "app_arcade_owner",
+     "REFERENCES",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "app_arcade_owner",
+     "SELECT",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "app_arcade_owner",
+     "TRIGGER",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "app_arcade_owner",
+     "TRUNCATE",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "app_arcade_owner",
+     "UPDATE",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "authenticated",
+     "SELECT",
+     false,
+     "app_arcade_owner"
+    ]
+   ],
+   "rls": false,
+   "kind": "v",
+   "owner": "app_arcade_owner",
+   "rules": [],
+   "columns": [
+    [
+     "grp",
+     "uuid",
+     false,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "val",
+     "numeric",
+     false,
+     null,
+     "",
+     "",
+     []
+    ]
+   ],
+   "indexes": [],
+   "options": [
+    "security_invoker=true"
+   ],
+   "inherits": [],
+   "policies": [],
+   "triggers": [],
+   "view_def": " SELECT player AS grp,\n    max(points)::numeric AS val\n   FROM public.arcade__scores x\n  WHERE true AND true\n  GROUP BY player;",
+   "force_rls": false,
+   "partition": false,
+   "acl_default": false,
+   "constraints": [],
+   "persistence": "p"
+  },
+  "public.arcade__hearts_now": {
+   "acl": [
+    [
+     "app_arcade_owner",
+     "DELETE",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "app_arcade_owner",
+     "INSERT",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "app_arcade_owner",
+     "MAINTAIN",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "app_arcade_owner",
+     "REFERENCES",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "app_arcade_owner",
+     "SELECT",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "app_arcade_owner",
+     "TRIGGER",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "app_arcade_owner",
+     "TRUNCATE",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "app_arcade_owner",
+     "UPDATE",
+     false,
+     "app_arcade_owner"
+    ],
+    [
+     "authenticated",
+     "SELECT",
+     false,
+     "app_arcade_owner"
+    ]
+   ],
+   "rls": false,
+   "kind": "v",
+   "owner": "app_arcade_owner",
+   "rules": [],
+   "columns": [
+    [
+     "id",
+     "uuid",
+     false,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "grp",
+     "uuid",
+     false,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "val",
+     "integer",
+     false,
+     null,
+     "",
+     "",
+     []
+    ]
+   ],
+   "indexes": [],
+   "options": [
+    "security_invoker=true"
+   ],
+   "inherits": [],
+   "policies": [],
+   "triggers": [],
+   "view_def": " SELECT id,\n    player AS grp,\n    COALESCE(LEAST(5, hearts_stored + GREATEST(0, floor(date_part('epoch'::text, now() - hearts_at) / 1800::double precision)::integer)), hearts_stored) AS val\n   FROM public.arcade__wallet x\n  WHERE true;",
+   "force_rls": false,
+   "partition": false,
+   "acl_default": false,
+   "constraints": [],
+   "persistence": "p"
+  }
+ }
+}

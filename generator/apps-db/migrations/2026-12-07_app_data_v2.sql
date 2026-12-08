@@ -41,7 +41,7 @@
 --     .claims() .uid() .app()       identity from the JWT claims
 --     .in_app(p) .has_role(p, r) .app_open(p) .app_writable(p) .require(c, code)
 --     .enqueue(p, rule, payload)
---     .provision_app .teardown_app .configure_app .create_invite_code
+--     .provision_app .teardown_app .configure_app .issue_invite_code
 --     .admin_grant_role .admin_revoke_role .admin_set_status .set_expected
 --     .verify_app(p)                catalogue check, by name, owner-agnostic
 --   public.app_builder_enrol / _leave / _grant_role / _revoke_role /
@@ -134,7 +134,17 @@ create table if not exists public.app_builder_apps (
   fail_budget pg_catalog.int4 not null default 50 check (fail_budget > 0),
   -- X9: failed enrolments across ALL callers in the current hour window.
   fail_window_started_at pg_catalog.timestamptz,
-  fail_count pg_catalog.int4 not null default 0 check (fail_count >= 0)
+  fail_count pg_catalog.int4 not null default 0 check (fail_count >= 0),
+  -- N3: when the budget is spent the app refuses proof-based enrolments for a
+  -- while, BEFORE the proof is looked at (so a wrong and a right code look the
+  -- same). The block doubles each time it is reached again (level) and decays;
+  -- the creator clears it by rotating the code.
+  block_until pg_catalog.timestamptz,
+  block_level pg_catalog.int4 not null default 0 check (block_level >= 0),
+  -- N5: new members per hour for an app anybody may join. Throwaway accounts
+  -- cannot fill the cap faster than this, and the creator sees it happen
+  -- (join attempts) and evicts. The platform may raise it per app.
+  join_rate pg_catalog.int4 not null default 10 check (join_rate > 0)
 );
 
 create table if not exists public.app_builder_app_users (
@@ -204,7 +214,30 @@ create table if not exists app_builder.app_credentials (
 create table if not exists app_builder.enrol_attempts (
   user_id pg_catalog.uuid primary key references auth.users (id) on delete cascade,
   window_started_at pg_catalog.timestamptz not null,
-  failures pg_catalog.int4 not null default 0 check (failures >= 0)
+  failures pg_catalog.int4 not null default 0 check (failures >= 0),
+  -- N3: per-account back-off across ALL apps: the window doubles (10 min x 2^level, at most 24 h)
+  -- each time an account runs into the limit, and shrinks again after a quiet window.
+  level pg_catalog.int4 not null default 0 check (level >= 0)
+);
+
+-- N3: what the creator can see of join attempts (no user ids, no codes).
+create table if not exists app_builder.join_attempts (
+  id pg_catalog.int8 generated always as identity primary key,
+  app_prefix pg_catalog.text not null references public.app_builder_apps (app_prefix) on delete cascade,
+  at pg_catalog.timestamptz not null default pg_catalog.now(),
+  result pg_catalog.text not null check (result in ('ok', 'wrong', 'blocked', 'full', 'rate')),
+  user_id pg_catalog.uuid
+);
+create index if not exists join_attempts_app_idx on app_builder.join_attempts (app_prefix, at);
+
+-- N4: removing a member is a BAN: the account cannot enrol again until the
+-- creator forgives it (app_builder_forgive). Leaving is not a ban.
+create table if not exists app_builder.bans (
+  app_prefix pg_catalog.text not null references public.app_builder_apps (app_prefix) on delete cascade,
+  user_id pg_catalog.uuid not null references auth.users (id) on delete cascade,
+  banned_at pg_catalog.timestamptz not null default pg_catalog.now(),
+  banned_by pg_catalog.uuid,
+  primary key (app_prefix, user_id)
 );
 
 -- Automation queue (A-7). The relay executes it (M4); here it only exists so
@@ -231,6 +264,8 @@ create table if not exists app_builder.expected (
   app_prefix pg_catalog.text primary key references public.app_builder_apps (app_prefix) on delete cascade,
   objects pg_catalog.jsonb not null,
   oids pg_catalog.jsonb,
+  -- N2: the full content of every object of the app right after the compiled script ran (app_builder.snapshot).
+  snapshot pg_catalog.jsonb,
   recorded_at pg_catalog.timestamptz not null default pg_catalog.now()
 );
 
@@ -245,13 +280,15 @@ alter table app_builder.outbox enable row level security;
 alter table app_builder.rules enable row level security;
 alter table app_builder.expected enable row level security;
 alter table app_builder.app_credentials enable row level security;
+alter table app_builder.join_attempts enable row level security;
+alter table app_builder.bans enable row level security;
 -- All privileges revoked, service_role included: anything service_role can
 -- reach is reachable by a code path that escalates to it (review X1).
 revoke all on public.app_builder_apps, public.app_builder_app_users, public.app_builder_app_roles
   from public, anon, authenticated, service_role;
 revoke all on app_builder.role_defs, app_builder.invite_codes, app_builder.join_requests,
               app_builder.enrol_attempts, app_builder.outbox, app_builder.rules, app_builder.expected,
-              app_builder.app_credentials
+              app_builder.app_credentials, app_builder.join_attempts, app_builder.bans
   from public, anon, authenticated, service_role;
 
 -- ---------------------------------------------------------------------------
@@ -279,8 +316,11 @@ return nullif(app_builder.claims() operator(pg_catalog.->>) 'app', '');
 -- '_' is a wildcard in LIKE.
 create or replace function app_builder.owns_name(p pg_catalog.text, p_name pg_catalog.text) returns pg_catalog.bool
 language sql immutable set search_path = pg_catalog, pg_temp
-return p is not null and p_name is not null and pg_catalog.strpos(p_name, '__') operator(pg_catalog.>) 0
-       and pg_catalog.split_part(p_name, '__', 1) operator(pg_catalog.=) p;
+return p is not null and p_name is not null
+       and p operator(pg_catalog.~) '^[a-z][a-z0-9]*(_[a-z0-9]+)*$'
+       and pg_catalog.strpos(p_name, '__') operator(pg_catalog.>) 0
+       and pg_catalog.split_part(p_name, '__', 1) operator(pg_catalog.=) p
+       and pg_catalog.substr(p_name, pg_catalog.length(p) operator(pg_catalog.+) 3) operator(pg_catalog.~) '^[a-z][a-z0-9]*(_[a-z0-9]+)*$';
 
 -- True for anonymous sign-ins (S3): the token claim, or the account itself.
 create or replace function app_builder.is_anonymous(p_uid pg_catalog.uuid) returns pg_catalog.bool
@@ -328,6 +368,18 @@ begin atomic
                     and a.closed_at is null and a.write_frozen_at is null);
 end;
 
+-- M2: serialises one caller's action calls (kind 'actor') or every call of the app (kind 'app') until the transaction ends; the guard the compiler
+-- puts in front of every action takes it, so a body that reads and then writes cannot be raced by parallel calls.
+create or replace function app_builder.lock_actor(p pg_catalog.text, kind pg_catalog.text) returns pg_catalog.bool
+language plpgsql volatile set search_path = pg_catalog, pg_temp
+as $fn$
+begin
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p operator(pg_catalog.||) '|action|' operator(pg_catalog.||)
+    case when kind operator(pg_catalog.=) 'app' then '' else coalesce(app_builder.uid()::pg_catalog.text, '') end, 0));
+  return true;
+end;
+$fn$;
+
 -- "Stop if false" for compiled bodies that have no IF (A-6).
 create or replace function app_builder.require(cond pg_catalog.bool, code pg_catalog.text) returns void
 language plpgsql stable set search_path = pg_catalog, pg_temp
@@ -371,16 +423,20 @@ declare
   v_now pg_catalog.timestamptz := pg_catalog.clock_timestamp();
   v_started pg_catalog.timestamptz;
   v_failures pg_catalog.int4;
+  v_level pg_catalog.int4;
 begin
   insert into app_builder.enrol_attempts (user_id, window_started_at, failures)
   values (p_uid, v_now, 0) on conflict (user_id) do nothing;
-  select a.window_started_at, a.failures into v_started, v_failures
+  select a.window_started_at, a.failures, a.level into v_started, v_failures, v_level
     from app_builder.enrol_attempts a where a.user_id operator(pg_catalog.=) p_uid for update skip locked;
   if not found then
     return false;
   end if;
-  if v_started <= v_now - pg_catalog.make_interval(mins => 10) then
-    update app_builder.enrol_attempts set window_started_at = v_now, failures = 0 where user_id operator(pg_catalog.=) p_uid;
+  -- N3: 5 failures per window; the window is 10 min x 2^level (at most 24 h). Reaching the limit raises the
+  -- level for the next window, a quiet window lowers it, so a throwaway account gets slower every time.
+  if v_started <= v_now - pg_catalog.make_interval(mins => least(10 operator(pg_catalog.*) (2 ^ v_level)::pg_catalog.int4, 1440)) then
+    v_level := case when v_failures >= 5 then least(v_level + 1, 8) else greatest(v_level - 1, 0) end;
+    update app_builder.enrol_attempts set window_started_at = v_now, failures = 0, level = v_level where user_id operator(pg_catalog.=) p_uid;
     v_failures := 0;
   end if;
   return v_failures < 5;
@@ -394,8 +450,12 @@ begin atomic
   update app_builder.enrol_attempts set failures = failures + 1 where user_id operator(pg_catalog.=) p_uid;
 end;
 
--- true while the app is under its failure budget; opens a new hour window
--- when the old one ended.
+-- N3: false while the app is blocked (its failure budget was spent). Checked
+-- BEFORE the proof is evaluated: during a block a right and a wrong code get
+-- the same answer, so spare accounts learn nothing after the budget. A block
+-- lasts 15 min x 2^level (at most 2 h), the level grows each time the budget is
+-- spent again within a day and shrinks after a quiet hour. The creator clears
+-- it at once by rotating the code (app_builder_rotate_code).
 create or replace function app_builder.budget_ok(p pg_catalog.text)
 returns pg_catalog.bool
 language plpgsql volatile security definer set search_path = pg_catalog, pg_temp set lock_timeout = '2s'
@@ -403,37 +463,73 @@ as $fn$
 declare
   v_now pg_catalog.timestamptz := pg_catalog.clock_timestamp();
   v_started pg_catalog.timestamptz;
-  v_count pg_catalog.int4;
-  v_budget pg_catalog.int4;
+  v_block pg_catalog.timestamptz;
 begin
-  select a.fail_window_started_at, a.fail_count into v_started, v_count
+  select a.fail_window_started_at, a.block_until into v_started, v_block
     from public.app_builder_apps a where a.app_prefix operator(pg_catalog.=) p for no key update;
   if not found then
     return false;
   end if;
-  v_budget := (select a.fail_budget from public.app_builder_apps a where a.app_prefix operator(pg_catalog.=) p);
-  if v_started is null or v_started <= v_now - pg_catalog.make_interval(hours => 1) then
-    update public.app_builder_apps set fail_window_started_at = v_now, fail_count = 0 where app_prefix operator(pg_catalog.=) p;
-    return true;
+  if v_block is not null and v_block > v_now then
+    insert into app_builder.join_attempts (app_prefix, result) values (p, 'blocked');
+    return false;
   end if;
-  return v_count < v_budget;
+  if v_started is null or v_started <= v_now - pg_catalog.make_interval(hours => 1) then
+    update public.app_builder_apps
+       set fail_window_started_at = v_now, fail_count = 0,
+           block_level = case when v_started is not null then greatest(block_level - 1, 0) else block_level end
+     where app_prefix operator(pg_catalog.=) p;
+  end if;
+  return true;
 end;
 $fn$;
 
-create or replace function app_builder.budget_fail(p pg_catalog.text)
+-- L2: one account adds at most 3 wrong answers an hour to the app's budget (the rest are logged, not counted), so a handful of spare accounts
+-- cannot spend the budget and lock honest joiners out: the budget needs failures from at least budget / 3 different accounts.
+create or replace function app_builder.budget_fail(p pg_catalog.text, p_uid pg_catalog.uuid default null)
 returns void
-language sql volatile security definer set search_path = pg_catalog, pg_temp
-begin atomic
-  update public.app_builder_apps set fail_count = fail_count + 1 where app_prefix operator(pg_catalog.=) p;
+language plpgsql volatile security definer set search_path = pg_catalog, pg_temp
+as $fn$
+declare
+  v_count pg_catalog.int4;
+  v_budget pg_catalog.int4;
+  v_level pg_catalog.int4;
+  v_mine pg_catalog.int4 := 0;
+begin
+  if p_uid is not null then
+    select pg_catalog.count(*)::pg_catalog.int4 into v_mine from app_builder.join_attempts j
+     where j.app_prefix operator(pg_catalog.=) p and j.user_id operator(pg_catalog.=) p_uid and j.result operator(pg_catalog.=) 'wrong'
+       and j.at operator(pg_catalog.>) (pg_catalog.now() operator(pg_catalog.-) pg_catalog.make_interval(hours => 1));
+  end if;
+  update public.app_builder_apps set fail_count = fail_count + case when v_mine < 3 then 1 else 0 end where app_prefix operator(pg_catalog.=) p
+  returning fail_count, fail_budget, block_level into v_count, v_budget, v_level;
+  insert into app_builder.join_attempts (app_prefix, result, user_id) values (p, 'wrong', p_uid);
+  delete from app_builder.join_attempts j where j.app_prefix operator(pg_catalog.=) p and j.at operator(pg_catalog.<) (pg_catalog.now() operator(pg_catalog.-) pg_catalog.make_interval(days => 7));
+  if v_count >= v_budget then
+    update public.app_builder_apps
+       set block_until = pg_catalog.clock_timestamp() operator(pg_catalog.+) pg_catalog.make_interval(mins => least(15 operator(pg_catalog.*) (2 ^ v_level)::pg_catalog.int4, 120)),
+           block_level = least(v_level + 1, 8), fail_count = 0, fail_window_started_at = pg_catalog.clock_timestamp()
+     where app_prefix operator(pg_catalog.=) p;
+  end if;
 end;
+$fn$;
 
 -- ---------------------------------------------------------------------------
 -- Invite codes (the platform's code part, A-2). Only a salted hash is stored.
 -- ---------------------------------------------------------------------------
+-- Codes are written by the PLATFORM only (N3): 12 characters from an alphabet
+-- without look-alikes (31 symbols, about 59 bits). A creator cannot choose a
+-- weak code; there is no function that stores a code someone else made up.
+-- Comparison ignores case, dashes and spaces.
+create or replace function app_builder.normalise_code(p_code pg_catalog.text)
+returns pg_catalog.text
+language sql immutable set search_path = pg_catalog, pg_temp
+return pg_catalog.upper(pg_catalog.regexp_replace(coalesce(p_code, ''), '[-[:space:]]', '', 'g'));
+
 create or replace function app_builder.code_hash(p pg_catalog.text, p_code pg_catalog.text)
 returns pg_catalog.bytea
 language sql immutable set search_path = pg_catalog, pg_temp
-return pg_catalog.sha256(pg_catalog.convert_to(p operator(pg_catalog.||) ':' operator(pg_catalog.||) p_code, 'UTF8'));
+return pg_catalog.sha256(pg_catalog.convert_to(p operator(pg_catalog.||) ':' operator(pg_catalog.||) app_builder.normalise_code(p_code), 'UTF8'));
 
 create or replace function app_builder.code_valid(p pg_catalog.text, p_code pg_catalog.text)
 returns pg_catalog.bool
@@ -448,19 +544,33 @@ begin atomic
                     and (c.max_uses is null or c.uses < c.max_uses));
 end;
 
-create or replace function app_builder.create_invite_code(p pg_catalog.text, p_code pg_catalog.text,
-                                                           p_expires_at pg_catalog.timestamptz default null,
-                                                           p_max_uses pg_catalog.int4 default null)
-returns void
+-- Issues a new code and returns it ONCE (only the hash is kept). p_revoke_others
+-- also expires every earlier code (rotation) and clears the app's block.
+create or replace function app_builder.issue_invite_code(p pg_catalog.text, p_expires_at pg_catalog.timestamptz default null,
+                                                          p_max_uses pg_catalog.int4 default null, p_revoke_others pg_catalog.bool default false)
+returns pg_catalog.text
 language plpgsql volatile set search_path = pg_catalog, pg_temp
 as $fn$
+declare
+  c_alphabet constant pg_catalog.text := 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  v_hex pg_catalog.text := pg_catalog.replace(pg_catalog.gen_random_uuid()::pg_catalog.text operator(pg_catalog.||) pg_catalog.gen_random_uuid()::pg_catalog.text, '-', '');
+  v_code pg_catalog.text := '';
+  v_i pg_catalog.int4;
 begin
-  if p_code is null or pg_catalog.char_length(p_code) not between 6 and 128 then
-    raise exception 'create_invite_code: the code must be 6 to 128 characters';
+  if not exists (select 1 from public.app_builder_apps a where a.app_prefix operator(pg_catalog.=) p) then
+    raise exception 'issue_invite_code: unknown app';
+  end if;
+  -- bytes 0-5 of each uuid (hex digits 1-12 and 33-44) are fully random; byte 6 and 8 carry the version bits and are not used
+  for v_i in 0 .. 11 loop
+    v_code := v_code operator(pg_catalog.||) pg_catalog.substr(c_alphabet, 1 operator(pg_catalog.+) (pg_catalog.get_byte(pg_catalog.decode(pg_catalog.substr(v_hex, case when v_i < 6 then 1 operator(pg_catalog.+) 2 * v_i else 33 operator(pg_catalog.+) 2 * (v_i - 6) end, 2), 'hex'), 0) operator(pg_catalog.%) 31), 1);
+  end loop;
+  if p_revoke_others then
+    update app_builder.invite_codes set expires_at = least(coalesce(expires_at, pg_catalog.now()), pg_catalog.now()) where app_prefix operator(pg_catalog.=) p;
+    update public.app_builder_apps set block_until = null, block_level = 0, fail_count = 0, fail_window_started_at = null where app_prefix operator(pg_catalog.=) p;
   end if;
   insert into app_builder.invite_codes (app_prefix, code_hash, expires_at, max_uses)
-  values (p, app_builder.code_hash(p, p_code), p_expires_at, p_max_uses)
-  on conflict (app_prefix, code_hash) do update set expires_at = excluded.expires_at, max_uses = excluded.max_uses;
+  values (p, app_builder.code_hash(p, v_code), p_expires_at, p_max_uses);
+  return pg_catalog.substr(v_code, 1, 4) operator(pg_catalog.||) '-' operator(pg_catalog.||) pg_catalog.substr(v_code, 5, 4) operator(pg_catalog.||) '-' operator(pg_catalog.||) pg_catalog.substr(v_code, 9, 4);
 end;
 $fn$;
 
@@ -531,6 +641,10 @@ begin
   if app_builder.is_anonymous(v_uid) then
     return pg_catalog.jsonb_build_object('ok', false, 'error', 'anonymous');
   end if;
+  -- N5: an account that never confirmed an address costs nothing either.
+  if not exists (select 1 from auth.users x where x.id operator(pg_catalog.=) v_uid and x.email_confirmed_at is not null) then
+    return pg_catalog.jsonb_build_object('ok', false, 'error', 'unconfirmed');
+  end if;
   if not app_builder.throttle_take(v_uid) then
     return pg_catalog.jsonb_build_object('ok', false, 'error', 'rate_limited');
   end if;
@@ -549,6 +663,10 @@ begin
   end if;
   if v_app.write_frozen_at is not null then
     return pg_catalog.jsonb_build_object('ok', false, 'error', 'app_frozen');
+  end if;
+  -- N4: a removed account stays out, whatever the join method (before the proof is looked at).
+  if exists (select 1 from app_builder.bans b where b.app_prefix operator(pg_catalog.=) p_prefix and b.user_id operator(pg_catalog.=) v_uid) then
+    return pg_catalog.jsonb_build_object('ok', false, 'error', 'banned');
   end if;
   select u.status into v_status from public.app_builder_app_users u
    where u.app_prefix operator(pg_catalog.=) p_prefix and u.user_id operator(pg_catalog.=) v_uid;
@@ -577,9 +695,16 @@ begin
   if v_app.join_method operator(pg_catalog.=) 'anyone' then
     v_ok := true;
   elsif v_app.join_method operator(pg_catalog.=) 'invite_code' then
+    -- N3: while the app is blocked the proof is not even looked at
+    if not app_builder.budget_ok(p_prefix) then
+      return pg_catalog.jsonb_build_object('ok', false, 'error', 'app_rate_limited');
+    end if;
     v_ok := app_builder.code_valid(p_prefix, case pg_catalog.jsonb_typeof(v_proof operator(pg_catalog.->) 'code')
                                               when 'string' then v_proof operator(pg_catalog.->>) 'code' else null end);
   elsif v_app.join_method operator(pg_catalog.=) 'email_domain' then
+    if not app_builder.budget_ok(p_prefix) then
+      return pg_catalog.jsonb_build_object('ok', false, 'error', 'app_rate_limited');
+    end if;
     select pg_catalog.lower(x.email) into v_email from auth.users x
      where x.id operator(pg_catalog.=) v_uid and x.email_confirmed_at is not null;
     v_domain := pg_catalog.split_part(coalesce(v_email, ''), '@', 2);
@@ -588,21 +713,26 @@ begin
   end if;
 
   if not v_ok then
-    -- S7: only WRONG proofs spend the app's failure budget, and a valid proof
-    -- never consults it, so strangers cannot lock honest joiners out. The
-    -- per-account throttle still counts every wrong guess either way.
+    -- N3: every wrong proof counts against the account (back-off across all apps) and against the app
+    -- (a block, checked before the proof, once the budget is spent).
     perform app_builder.throttle_fail(v_uid);
-    if not app_builder.budget_ok(p_prefix) then
-      return pg_catalog.jsonb_build_object('ok', false, 'error', 'app_rate_limited');
-    end if;
-    perform app_builder.budget_fail(p_prefix);
+    perform app_builder.budget_fail(p_prefix, v_uid);
     return pg_catalog.jsonb_build_object('ok', false, 'error', 'rejected');
   end if;
   -- S3: the cap counts members only (the creator's seat is reserved).
   if (select pg_catalog.count(*) from public.app_builder_app_users u
        where u.app_prefix operator(pg_catalog.=) p_prefix and u.seat operator(pg_catalog.=) 'member') >= v_app.user_cap then
+    insert into app_builder.join_attempts (app_prefix, result) values (p_prefix, 'full');
     return pg_catalog.jsonb_build_object('ok', false, 'error', 'app_full');
   end if;
+  -- N5: new members per hour (the app row is locked above, so the count cannot race).
+  if (select pg_catalog.count(*) from app_builder.join_attempts j
+       where j.app_prefix operator(pg_catalog.=) p_prefix and j.result operator(pg_catalog.=) 'ok'
+         and j.at operator(pg_catalog.>) (pg_catalog.now() operator(pg_catalog.-) pg_catalog.make_interval(hours => 1))) >= v_app.join_rate then
+    insert into app_builder.join_attempts (app_prefix, result) values (p_prefix, 'rate');
+    return pg_catalog.jsonb_build_object('ok', false, 'error', 'join_rate_limited');
+  end if;
+  insert into app_builder.join_attempts (app_prefix, result) values (p_prefix, 'ok');
 
   insert into public.app_builder_app_users (app_prefix, user_id, status, seat, enrolled_by)
   values (p_prefix, v_uid, 'active', 'member', null) on conflict (app_prefix, user_id) do nothing;
@@ -766,6 +896,7 @@ begin
   if v_app.join_method operator(pg_catalog.<>) 'approval'
      or p_user_id is null
      or not app_builder.has_role(p_prefix, v_app.join_config operator(pg_catalog.->>) 'approverRole')
+     or exists (select 1 from app_builder.bans b where b.app_prefix operator(pg_catalog.=) p_prefix and b.user_id operator(pg_catalog.=) p_user_id)
      or not exists (select 1 from app_builder.join_requests r where r.app_prefix operator(pg_catalog.=) p_prefix and r.user_id operator(pg_catalog.=) p_user_id) then
     perform app_builder.throttle_fail(v_uid);
     return pg_catalog.jsonb_build_object('ok', false, 'error', 'rejected');
@@ -830,9 +961,60 @@ begin
     perform app_builder.throttle_fail(v_uid);
     return pg_catalog.jsonb_build_object('ok', false, 'error', 'rejected');
   end if;
+  if exists (select 1 from public.app_builder_app_users u where u.app_prefix operator(pg_catalog.=) p_prefix and u.user_id operator(pg_catalog.=) p_user_id and u.seat operator(pg_catalog.=) 'creator') then
+    return pg_catalog.jsonb_build_object('ok', false, 'error', 'creator_cannot_leave');
+  end if;
+  -- N4: removal is a ban (the row, the roles, and the way back in).
+  insert into app_builder.bans (app_prefix, user_id, banned_by) values (p_prefix, p_user_id, v_uid) on conflict (app_prefix, user_id) do nothing;
   delete from public.app_builder_app_users u
    where u.app_prefix operator(pg_catalog.=) p_prefix and u.user_id operator(pg_catalog.=) p_user_id and u.seat operator(pg_catalog.=) 'member';
+  return pg_catalog.jsonb_build_object('ok', true, 'banned', true);
+end;
+$fn$;
+
+-- N4: the creator lets a removed account try again.
+create or replace function public.app_builder_forgive(p_prefix pg_catalog.text, p_user_id pg_catalog.uuid)
+returns pg_catalog.jsonb
+language plpgsql volatile security definer set search_path = pg_catalog, pg_temp set lock_timeout = '2s'
+as $fn$
+declare
+  v_uid pg_catalog.uuid := app_builder.uid();
+  v_refusal pg_catalog.jsonb := app_builder.actor_check(v_uid, p_prefix);
+begin
+  if v_refusal is not null then
+    return v_refusal;
+  end if;
+  if p_user_id is null
+     or not exists (select 1 from public.app_builder_apps a where a.app_prefix operator(pg_catalog.=) p_prefix and a.creator_id operator(pg_catalog.=) v_uid) then
+    perform app_builder.throttle_fail(v_uid);
+    return pg_catalog.jsonb_build_object('ok', false, 'error', 'rejected');
+  end if;
+  delete from app_builder.bans b where b.app_prefix operator(pg_catalog.=) p_prefix and b.user_id operator(pg_catalog.=) p_user_id;
   return pg_catalog.jsonb_build_object('ok', true);
+end;
+$fn$;
+
+-- N5: the creator sees who holds the seats (ids, times, status; no emails) and can evict.
+create or replace function public.app_builder_members(p_prefix pg_catalog.text)
+returns pg_catalog.jsonb
+language plpgsql volatile security definer set search_path = pg_catalog, pg_temp set lock_timeout = '2s'
+as $fn$
+declare
+  v_uid pg_catalog.uuid := app_builder.uid();
+  v_refusal pg_catalog.jsonb := app_builder.actor_check(v_uid, p_prefix);
+begin
+  if v_refusal is not null then
+    return v_refusal;
+  end if;
+  if not exists (select 1 from public.app_builder_apps a where a.app_prefix operator(pg_catalog.=) p_prefix and a.creator_id operator(pg_catalog.=) v_uid) then
+    perform app_builder.throttle_fail(v_uid);
+    return pg_catalog.jsonb_build_object('ok', false, 'error', 'rejected');
+  end if;
+  return pg_catalog.jsonb_build_object('ok', true,
+    'members', (select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('user_id', u.user_id, 'status', u.status, 'seat', u.seat, 'enrolled_at', u.enrolled_at) order by u.enrolled_at), '[]'::pg_catalog.jsonb)
+                  from public.app_builder_app_users u where u.app_prefix operator(pg_catalog.=) p_prefix),
+    'banned', (select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('user_id', b.user_id, 'banned_at', b.banned_at) order by b.banned_at), '[]'::pg_catalog.jsonb)
+                 from app_builder.bans b where b.app_prefix operator(pg_catalog.=) p_prefix));
 end;
 $fn$;
 
@@ -852,9 +1034,60 @@ begin
     perform app_builder.throttle_fail(v_uid);
     return pg_catalog.jsonb_build_object('ok', false, 'error', 'rejected');
   end if;
-  update public.app_builder_apps set fail_count = 0, fail_window_started_at = null where app_prefix operator(pg_catalog.=) p_prefix;
+  update public.app_builder_apps set fail_count = 0, fail_window_started_at = null, block_until = null, block_level = 0 where app_prefix operator(pg_catalog.=) p_prefix;
   delete from app_builder.join_requests r where r.app_prefix operator(pg_catalog.=) p_prefix;
+  -- N5: the creator who evicted a flood clears the new-member window too
+  delete from app_builder.join_attempts j where j.app_prefix operator(pg_catalog.=) p_prefix and j.result in ('ok', 'rate', 'full');
   return pg_catalog.jsonb_build_object('ok', true);
+end;
+$fn$;
+
+-- N3: the creator rotates the invite code: every earlier code stops working,
+-- the app's block and failure count are cleared, and the NEW code is returned
+-- once. Legitimate joiners get the new code from the creator.
+create or replace function public.app_builder_rotate_code(p_prefix pg_catalog.text)
+returns pg_catalog.jsonb
+language plpgsql volatile security definer set search_path = pg_catalog, pg_temp set lock_timeout = '2s'
+as $fn$
+declare
+  v_uid pg_catalog.uuid := app_builder.uid();
+  v_refusal pg_catalog.jsonb := app_builder.actor_check(v_uid, p_prefix);
+begin
+  if v_refusal is not null then
+    return v_refusal;
+  end if;
+  if not exists (select 1 from public.app_builder_apps a where a.app_prefix operator(pg_catalog.=) p_prefix and a.creator_id operator(pg_catalog.=) v_uid and a.join_method operator(pg_catalog.=) 'invite_code') then
+    perform app_builder.throttle_fail(v_uid);
+    return pg_catalog.jsonb_build_object('ok', false, 'error', 'rejected');
+  end if;
+  return pg_catalog.jsonb_build_object('ok', true, 'code', app_builder.issue_invite_code(p_prefix, null, null, true));
+end;
+$fn$;
+
+-- N3: what the creator sees of join attempts: counts and times, never user ids or codes.
+create or replace function public.app_builder_join_attempts(p_prefix pg_catalog.text)
+returns pg_catalog.jsonb
+language plpgsql volatile security definer set search_path = pg_catalog, pg_temp set lock_timeout = '2s'
+as $fn$
+declare
+  v_uid pg_catalog.uuid := app_builder.uid();
+  v_refusal pg_catalog.jsonb := app_builder.actor_check(v_uid, p_prefix);
+  v_app public.app_builder_apps%rowtype;
+begin
+  if v_refusal is not null then
+    return v_refusal;
+  end if;
+  select * into v_app from public.app_builder_apps a where a.app_prefix operator(pg_catalog.=) p_prefix and a.creator_id operator(pg_catalog.=) v_uid;
+  if not found then
+    perform app_builder.throttle_fail(v_uid);
+    return pg_catalog.jsonb_build_object('ok', false, 'error', 'rejected');
+  end if;
+  return pg_catalog.jsonb_build_object('ok', true,
+    'blocked_until', v_app.block_until, 'block_level', v_app.block_level, 'failures_in_window', v_app.fail_count, 'fail_budget', v_app.fail_budget,
+    'last_hour', (select pg_catalog.jsonb_object_agg(r.result, r.n) from (select j.result, pg_catalog.count(*)::pg_catalog.int4 n from app_builder.join_attempts j
+                   where j.app_prefix operator(pg_catalog.=) p_prefix and j.at operator(pg_catalog.>) (pg_catalog.now() operator(pg_catalog.-) pg_catalog.make_interval(hours => 1)) group by j.result) r),
+    'recent', (select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('at', r.at, 'result', r.result) order by r.at desc), '[]'::pg_catalog.jsonb)
+                 from (select j.at, j.result from app_builder.join_attempts j where j.app_prefix operator(pg_catalog.=) p_prefix order by j.at desc limit 20) r));
 end;
 $fn$;
 
@@ -1115,7 +1348,7 @@ as $fn$
 begin
   perform app_builder.assert_project(p, p_project_id);
   insert into app_builder.expected (app_prefix, objects) values (p, p_objects)
-  on conflict (app_prefix) do update set objects = excluded.objects, oids = null, recorded_at = pg_catalog.now();
+  on conflict (app_prefix) do update set objects = excluded.objects, oids = null, snapshot = null, recorded_at = pg_catalog.now();
 end;
 $fn$;
 
@@ -1141,7 +1374,7 @@ begin
   end if;
   for x in select pg_catalog.jsonb_array_elements_text(v_exp operator(pg_catalog.->) 'relations') loop
     select c.oid into v_oid from pg_catalog.pg_class c
-     where c.relnamespace operator(pg_catalog.=) 'public'::pg_catalog.regnamespace and c.relname operator(pg_catalog.=) x;
+     where c.relnamespace in ('public'::pg_catalog.regnamespace, pg_catalog.to_regnamespace(p)) and c.relname operator(pg_catalog.=) x;
     if v_oid is null then raise exception 'record_oids: relation % does not exist', x; end if;
     v_rel := v_rel operator(pg_catalog.||) pg_catalog.jsonb_build_object(x, v_oid::pg_catalog.int8);
   end loop;
@@ -1168,12 +1401,12 @@ end;
 $fn$;
 
 -- S7: the platform raises the cap or the failure budget for one app.
-create or replace function app_builder.admin_set_limits(p pg_catalog.text, p_user_cap pg_catalog.int4, p_fail_budget pg_catalog.int4)
+create or replace function app_builder.admin_set_limits(p pg_catalog.text, p_user_cap pg_catalog.int4, p_fail_budget pg_catalog.int4, p_join_rate pg_catalog.int4 default null)
 returns void
 language sql volatile set search_path = pg_catalog, pg_temp
 begin atomic
   update public.app_builder_apps
-     set user_cap = coalesce(p_user_cap, user_cap), fail_budget = coalesce(p_fail_budget, fail_budget)
+     set user_cap = coalesce(p_user_cap, user_cap), fail_budget = coalesce(p_fail_budget, fail_budget), join_rate = coalesce(p_join_rate, join_rate)
    where app_prefix operator(pg_catalog.=) p;
 end;
 
@@ -1216,6 +1449,150 @@ return app_builder.check_app_credential(p, p_secret)
                 where u.app_prefix operator(pg_catalog.=) p and u.user_id operator(pg_catalog.=) p_uid and u.status operator(pg_catalog.=) 'active');
 
 -- ---------------------------------------------------------------------------
+-- N2: content, not names. snapshot(p) is the complete, normalised state of
+-- everything that belongs to app P: for every relation its owner, RLS and
+-- FORCE RLS, persistence, privileges (table and column level), columns with
+-- type / default / identity / generated, constraints and indexes as the
+-- database deparses them, every policy with command, roles, permissive flag
+-- and the USING / WITH CHECK expressions (pg_get_expr, so the stored parse
+-- tree and not the text that was typed), every trigger with its enabled
+-- state and definition, rewrite rules; for every function the full
+-- definition (md5 of pg_get_functiondef), owner, SECURITY DEFINER flag,
+-- volatility, strictness, search_path and other settings, language, and its
+-- EXECUTE privileges; the owner role's attributes and memberships, the
+-- schema's owner and privileges, the default privileges that apply to the
+-- owner role or to schema P, and everything else the owner role owns.
+-- The compiled script records the snapshot as its last act (record_snapshot);
+-- verify_app recomputes it and any difference, in either direction, fails.
+-- ---------------------------------------------------------------------------
+create or replace function app_builder.snapshot(p pg_catalog.text)
+returns pg_catalog.jsonb
+language plpgsql stable set search_path = pg_catalog, pg_temp
+as $fn$
+declare
+  v_role pg_catalog.name := ('app_' operator(pg_catalog.||) p operator(pg_catalog.||) '_owner')::pg_catalog.name;
+  v_roleoid pg_catalog.oid := (select r.oid from pg_catalog.pg_roles r where r.rolname operator(pg_catalog.=) v_role);
+  v_sch pg_catalog.oid := (select n.oid from pg_catalog.pg_namespace n where n.nspname operator(pg_catalog.=) p);
+  v_rels pg_catalog.jsonb;
+  v_fns pg_catalog.jsonb;
+  v_misc pg_catalog.jsonb;
+begin
+  select coalesce(pg_catalog.jsonb_object_agg(q.k, q.v), '{}'::pg_catalog.jsonb) into v_rels from (
+    select (c.relnamespace::pg_catalog.regnamespace::pg_catalog.text operator(pg_catalog.||) '.' operator(pg_catalog.||) c.relname::pg_catalog.text) k,
+      pg_catalog.jsonb_build_object(
+        'kind', c.relkind, 'owner', pg_catalog.pg_get_userbyid(c.relowner), 'rls', c.relrowsecurity, 'force_rls', c.relforcerowsecurity,
+        'persistence', c.relpersistence, 'options', c.reloptions, 'partition', c.relispartition, 'acl_default', c.relacl is null,
+        'view_def', case when c.relkind operator(pg_catalog.=) 'v' then pg_catalog.pg_get_viewdef(c.oid, true) end,
+        'acl', (select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_array(case a.grantee when 0 then 'public' else pg_catalog.pg_get_userbyid(a.grantee) end, a.privilege_type, a.is_grantable, pg_catalog.pg_get_userbyid(a.grantor)) order by case a.grantee when 0 then 'public' else pg_catalog.pg_get_userbyid(a.grantee) end, a.privilege_type), '[]'::pg_catalog.jsonb)
+                  from pg_catalog.aclexplode(c.relacl) a),
+        'columns', (select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_array(at.attname, pg_catalog.format_type(at.atttypid, at.atttypmod), at.attnotnull, pg_catalog.pg_get_expr(ad.adbin, ad.adrelid), at.attgenerated, at.attidentity,
+                       (select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_array(case a.grantee when 0 then 'public' else pg_catalog.pg_get_userbyid(a.grantee) end, a.privilege_type) order by case a.grantee when 0 then 'public' else pg_catalog.pg_get_userbyid(a.grantee) end, a.privilege_type), '[]'::pg_catalog.jsonb) from pg_catalog.aclexplode(at.attacl) a)) order by at.attnum), '[]'::pg_catalog.jsonb)
+                      from pg_catalog.pg_attribute at left join pg_catalog.pg_attrdef ad on ad.adrelid operator(pg_catalog.=) at.attrelid and ad.adnum operator(pg_catalog.=) at.attnum
+                     where at.attrelid operator(pg_catalog.=) c.oid and at.attnum operator(pg_catalog.>) 0 and not at.attisdropped),
+        'constraints', (select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_array(k2.conname, k2.contype, pg_catalog.pg_get_constraintdef(k2.oid), k2.convalidated) order by k2.conname), '[]'::pg_catalog.jsonb)
+                          from pg_catalog.pg_constraint k2 where k2.conrelid operator(pg_catalog.=) c.oid),
+        'indexes', (select coalesce(pg_catalog.jsonb_agg(pg_catalog.pg_get_indexdef(i.indexrelid) order by pg_catalog.pg_get_indexdef(i.indexrelid)), '[]'::pg_catalog.jsonb) from pg_catalog.pg_index i where i.indrelid operator(pg_catalog.=) c.oid),
+        'policies', (select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_array(pol.polname, pol.polcmd, pol.polpermissive,
+                       (select coalesce(pg_catalog.jsonb_agg(case r.r when 0 then 'public' else pg_catalog.pg_get_userbyid(r.r) end order by r.r), '[]'::pg_catalog.jsonb) from pg_catalog.unnest(pol.polroles) r(r)),
+                       pg_catalog.pg_get_expr(pol.polqual, pol.polrelid), pg_catalog.pg_get_expr(pol.polwithcheck, pol.polrelid)) order by pol.polname), '[]'::pg_catalog.jsonb)
+                       from pg_catalog.pg_policy pol where pol.polrelid operator(pg_catalog.=) c.oid),
+        'triggers', (select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_array(t.tgname, t.tgenabled, pg_catalog.pg_get_triggerdef(t.oid), t.tgfoid::pg_catalog.regproc::pg_catalog.text) order by t.tgname), '[]'::pg_catalog.jsonb)
+                       from pg_catalog.pg_trigger t where t.tgrelid operator(pg_catalog.=) c.oid and not t.tgisinternal),
+        'rules', (select coalesce(pg_catalog.jsonb_agg(rw.rulename order by rw.rulename), '[]'::pg_catalog.jsonb) from pg_catalog.pg_rewrite rw where rw.ev_class operator(pg_catalog.=) c.oid and rw.rulename operator(pg_catalog.<>) '_RETURN'),
+        'inherits', (select coalesce(pg_catalog.jsonb_agg(h.inhparent::pg_catalog.regclass::pg_catalog.text order by h.inhparent), '[]'::pg_catalog.jsonb) from pg_catalog.pg_inherits h where h.inhrelid operator(pg_catalog.=) c.oid)
+      ) v
+      from pg_catalog.pg_class c
+     where c.relkind not in ('i', 'I', 't')
+       and ((c.relnamespace operator(pg_catalog.=) 'public'::pg_catalog.regnamespace and app_builder.owns_name(p, c.relname::pg_catalog.text))
+            or c.relnamespace operator(pg_catalog.=) v_sch or c.relowner operator(pg_catalog.=) v_roleoid)
+       and not pg_catalog.starts_with(c.relnamespace::pg_catalog.regnamespace::pg_catalog.text, 'pg_toast')
+  ) q;
+
+  select coalesce(pg_catalog.jsonb_object_agg(q.k, q.v), '{}'::pg_catalog.jsonb) into v_fns from (
+    select (pr.pronamespace::pg_catalog.regnamespace::pg_catalog.text operator(pg_catalog.||) '.' operator(pg_catalog.||) pr.proname::pg_catalog.text operator(pg_catalog.||) '(' operator(pg_catalog.||) pg_catalog.oidvectortypes(pr.proargtypes) operator(pg_catalog.||) ')') k,
+      pg_catalog.jsonb_build_object(
+        'owner', pg_catalog.pg_get_userbyid(pr.proowner), 'definer', pr.prosecdef, 'volatility', pr.provolatile, 'strict', pr.proisstrict, 'leakproof', pr.proleakproof,
+        'parallel', pr.proparallel, 'kind', pr.prokind, 'config', pr.proconfig, 'lang', (select l.lanname from pg_catalog.pg_language l where l.oid operator(pg_catalog.=) pr.prolang),
+        'returns', pg_catalog.format_type(pr.prorettype, null), 'definition_md5', pg_catalog.md5(pg_catalog.pg_get_functiondef(pr.oid)),
+        'acl_default', pr.proacl is null,
+        'acl', (select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_array(case a.grantee when 0 then 'public' else pg_catalog.pg_get_userbyid(a.grantee) end, a.privilege_type, a.is_grantable) order by case a.grantee when 0 then 'public' else pg_catalog.pg_get_userbyid(a.grantee) end, a.privilege_type), '[]'::pg_catalog.jsonb)
+                  from pg_catalog.aclexplode(pr.proacl) a)
+      ) v
+      from pg_catalog.pg_proc pr
+     where pr.prokind in ('f', 'p')
+       and ((pr.pronamespace operator(pg_catalog.=) 'public'::pg_catalog.regnamespace and app_builder.owns_name(p, pr.proname::pg_catalog.text))
+            or pr.pronamespace operator(pg_catalog.=) v_sch or pr.proowner operator(pg_catalog.=) v_roleoid)
+  ) q;
+
+  v_misc := pg_catalog.jsonb_build_object(
+    'role', (select pg_catalog.to_jsonb(array[r.rolcanlogin, r.rolsuper, r.rolcreaterole, r.rolcreatedb, r.rolbypassrls, r.rolreplication, r.rolinherit]) from pg_catalog.pg_roles r where r.oid operator(pg_catalog.=) v_roleoid),
+    'role_temp', case when v_roleoid is null then null else pg_catalog.has_database_privilege(v_role, pg_catalog.current_database(), 'TEMP') end,
+    'memberships', (select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_array(pg_catalog.pg_get_userbyid(m.roleid), pg_catalog.pg_get_userbyid(m.member)) order by pg_catalog.pg_get_userbyid(m.roleid), pg_catalog.pg_get_userbyid(m.member)), '[]'::pg_catalog.jsonb)
+                      from pg_catalog.pg_auth_members m where m.roleid operator(pg_catalog.=) v_roleoid or m.member operator(pg_catalog.=) v_roleoid),
+    'schema', (select pg_catalog.jsonb_build_object('owner', pg_catalog.pg_get_userbyid(n.nspowner),
+                 'acl', (select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_array(case a.grantee when 0 then 'public' else pg_catalog.pg_get_userbyid(a.grantee) end, a.privilege_type) order by case a.grantee when 0 then 'public' else pg_catalog.pg_get_userbyid(a.grantee) end, a.privilege_type), '[]'::pg_catalog.jsonb) from pg_catalog.aclexplode(n.nspacl) a))
+                 from pg_catalog.pg_namespace n where n.oid operator(pg_catalog.=) v_sch),
+    'default_acl', (select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_array(pg_catalog.pg_get_userbyid(d.defaclrole), d.defaclnamespace::pg_catalog.regnamespace::pg_catalog.text, d.defaclobjtype,
+                       (select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_array(case a.grantee when 0 then 'public' else pg_catalog.pg_get_userbyid(a.grantee) end, a.privilege_type) order by case a.grantee when 0 then 'public' else pg_catalog.pg_get_userbyid(a.grantee) end, a.privilege_type), '[]'::pg_catalog.jsonb) from pg_catalog.aclexplode(d.defaclacl) a))
+                       order by d.defaclobjtype, d.defaclnamespace), '[]'::pg_catalog.jsonb)
+                     from pg_catalog.pg_default_acl d where d.defaclrole operator(pg_catalog.=) v_roleoid or d.defaclnamespace operator(pg_catalog.=) v_sch),
+    'types', (select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_array(t.typnamespace::pg_catalog.regnamespace::pg_catalog.text, t.typname, t.typtype, pg_catalog.pg_get_userbyid(t.typowner)) order by t.typname), '[]'::pg_catalog.jsonb)
+                from pg_catalog.pg_type t where t.typrelid operator(pg_catalog.=) 0 and t.typelem operator(pg_catalog.=) 0
+                 and (t.typnamespace operator(pg_catalog.=) v_sch or t.typowner operator(pg_catalog.=) v_roleoid or (t.typnamespace operator(pg_catalog.=) 'public'::pg_catalog.regnamespace and app_builder.owns_name(p, t.typname::pg_catalog.text)))));
+  return pg_catalog.jsonb_build_object('relations', v_rels, 'functions', v_fns, 'misc', v_misc);
+end;
+$fn$;
+
+create or replace function app_builder.record_snapshot(p pg_catalog.text, p_project_id pg_catalog.text)
+returns void
+language plpgsql volatile set search_path = pg_catalog, pg_temp
+as $fn$
+begin
+  perform app_builder.assert_project(p, p_project_id);
+  update app_builder.expected set snapshot = app_builder.snapshot(p) where app_prefix operator(pg_catalog.=) p;
+  if not found then
+    raise exception 'record_snapshot: no expected list';
+  end if;
+end;
+$fn$;
+
+-- What differs between two snapshots, as readable lines ("relations public.x: content differs (policies, acl)").
+create or replace function app_builder.snapshot_diff(p_want pg_catalog.jsonb, p_have pg_catalog.jsonb)
+returns pg_catalog.text[]
+language plpgsql immutable set search_path = pg_catalog, pg_temp
+as $fn$
+declare
+  v_out pg_catalog.text[] := array[]::pg_catalog.text[];
+  v_group pg_catalog.text;
+  r pg_catalog.record;
+  v_fields pg_catalog.text;
+begin
+  foreach v_group in array array['relations', 'functions'] loop
+    for r in select k, (p_want operator(pg_catalog.->) v_group operator(pg_catalog.->) k) w, (p_have operator(pg_catalog.->) v_group operator(pg_catalog.->) k) h
+               from (select pg_catalog.jsonb_object_keys(p_want operator(pg_catalog.->) v_group) k union select pg_catalog.jsonb_object_keys(p_have operator(pg_catalog.->) v_group)) x
+              order by k
+    loop
+      if r.w is null then
+        v_out := v_out operator(pg_catalog.||) (v_group operator(pg_catalog.||) ' ' operator(pg_catalog.||) r.k operator(pg_catalog.||) ': extra object');
+      elsif r.h is null then
+        v_out := v_out operator(pg_catalog.||) (v_group operator(pg_catalog.||) ' ' operator(pg_catalog.||) r.k operator(pg_catalog.||) ': missing');
+      elsif r.w is distinct from r.h then
+        select pg_catalog.string_agg(f.key, ', ' order by f.key) into v_fields
+          from pg_catalog.jsonb_each(r.w) f where (r.h operator(pg_catalog.->) f.key) is distinct from f.value;
+        v_out := v_out operator(pg_catalog.||) (v_group operator(pg_catalog.||) ' ' operator(pg_catalog.||) r.k operator(pg_catalog.||) ': content differs (' operator(pg_catalog.||) coalesce(v_fields, '?') operator(pg_catalog.||) ')');
+      end if;
+    end loop;
+  end loop;
+  select pg_catalog.string_agg(f.key, ', ' order by f.key) into v_fields
+    from pg_catalog.jsonb_each(p_want operator(pg_catalog.->) 'misc') f where ((p_have operator(pg_catalog.->) 'misc') operator(pg_catalog.->) f.key) is distinct from f.value;
+  if v_fields is not null then
+    v_out := v_out operator(pg_catalog.||) ('app level content differs (' operator(pg_catalog.||) v_fields operator(pg_catalog.||) ')');
+  end if;
+  return v_out;
+end;
+$fn$;
+
+-- ---------------------------------------------------------------------------
 -- verify_app(p): the structure check (design D-3). Run by the admin
 -- connection in a clean session, owner-agnostic: everything named P__* in
 -- public and everything in schema P is listed and compared to what the
@@ -1241,25 +1618,32 @@ begin
     return pg_catalog.to_jsonb(array['no expected list recorded']::pg_catalog.text[]);
   end if;
   if v_roleoid is null then
-    v_out := v_out operator(pg_catalog.||) 'owner role missing';
+    v_out := v_out operator(pg_catalog.||) 'owner role missing'::pg_catalog.text;
   else
     if exists (select 1 from pg_catalog.pg_roles x where x.oid operator(pg_catalog.=) v_roleoid
                 and (x.rolcanlogin or x.rolsuper or x.rolcreaterole or x.rolcreatedb or x.rolbypassrls or x.rolreplication)) then
-      v_out := v_out operator(pg_catalog.||) 'owner role has attributes it must not have';
+      v_out := v_out operator(pg_catalog.||) 'owner role has attributes it must not have'::pg_catalog.text;
     end if;
     if has_database_privilege(v_role, pg_catalog.current_database(), 'TEMP') then
-      v_out := v_out operator(pg_catalog.||) 'owner role has TEMP';
+      v_out := v_out operator(pg_catalog.||) 'owner role has TEMP'::pg_catalog.text;
     end if;
   end if;
   if v_sch is null then
-    v_out := v_out operator(pg_catalog.||) 'schema missing';
+    v_out := v_out operator(pg_catalog.||) 'schema missing'::pg_catalog.text;
   elsif (select n.nspowner from pg_catalog.pg_namespace n where n.oid operator(pg_catalog.=) v_sch) is distinct from v_roleoid then
-    v_out := v_out operator(pg_catalog.||) 'schema not owned by the owner role';
+    v_out := v_out operator(pg_catalog.||) 'schema not owned by the owner role'::pg_catalog.text;
+  end if;
+
+  -- N2: the full content, compared exactly with what the compiled script left
+  if (select e.snapshot from app_builder.expected e where e.app_prefix operator(pg_catalog.=) p) is null then
+    v_out := v_out operator(pg_catalog.||) 'content snapshot missing'::pg_catalog.text;
+  else
+    v_out := v_out operator(pg_catalog.||) app_builder.snapshot_diff((select e.snapshot from app_builder.expected e where e.app_prefix operator(pg_catalog.=) p), app_builder.snapshot(p));
   end if;
 
   -- the registry of exact objects (S1): each recorded OID still carries its name
   if (select e.oids from app_builder.expected e where e.app_prefix operator(pg_catalog.=) p) is null then
-    v_out := v_out operator(pg_catalog.||) 'object registry (oids) missing';
+    v_out := v_out operator(pg_catalog.||) 'object registry (oids) missing'::pg_catalog.text;
   else
     for v_n in select k from pg_catalog.jsonb_object_keys((select e.oids operator(pg_catalog.->) 'relations' from app_builder.expected e where e.app_prefix operator(pg_catalog.=) p)) k loop
       if not exists (select 1 from pg_catalog.pg_class c
@@ -1293,6 +1677,19 @@ begin
   loop
     if r.relowner is distinct from v_roleoid then
       v_out := v_out operator(pg_catalog.||) (r.relname operator(pg_catalog.||) ': not owned by the owner role');
+    end if;
+    if r.relkind operator(pg_catalog.=) 'v' then
+      -- derived values (M2): a view the compiler made, evaluated with the CALLER's rights, readable by signed-in members only
+      if not exists (select 1 from pg_catalog.pg_class c2 where c2.oid operator(pg_catalog.=) r.oid and 'security_invoker=true' operator(pg_catalog.=) any (coalesce(c2.reloptions, array[]::pg_catalog.text[]))) then
+        v_out := v_out operator(pg_catalog.||) (r.relname operator(pg_catalog.||) ': view is not security_invoker');
+      end if;
+      if exists (select 1 from pg_catalog.pg_class c2, pg_catalog.aclexplode(c2.relacl) a
+                  where c2.oid operator(pg_catalog.=) r.oid and a.grantee operator(pg_catalog.<>) v_roleoid
+                    and (a.privilege_type operator(pg_catalog.<>) 'SELECT' or a.grantee operator(pg_catalog.=) 0
+                         or pg_catalog.pg_get_userbyid(a.grantee) not in ('authenticated'))) then
+        v_out := v_out operator(pg_catalog.||) (r.relname operator(pg_catalog.||) ': view privileges outside select for authenticated');
+      end if;
+      continue;
     end if;
     if r.relkind operator(pg_catalog.<>) 'r' then
       v_out := v_out operator(pg_catalog.||) (r.relname operator(pg_catalog.||) ': not an ordinary table');
@@ -1374,12 +1771,12 @@ begin
   if exists (select 1 from pg_catalog.pg_type t
               where (t.typnamespace operator(pg_catalog.=) v_sch or (t.typnamespace operator(pg_catalog.=) 'public'::pg_catalog.regnamespace and app_builder.owns_name(p, t.typname::pg_catalog.text)))
                 and t.typrelid operator(pg_catalog.=) 0 and t.typelem operator(pg_catalog.=) 0) then
-    v_out := v_out operator(pg_catalog.||) 'unexpected type or domain';
+    v_out := v_out operator(pg_catalog.||) 'unexpected type or domain'::pg_catalog.text;
   end if;
   -- temp objects in THIS session (meaningful only in a clean admin session)
   if exists (select 1 from pg_catalog.pg_class c where c.relnamespace operator(pg_catalog.=) pg_catalog.pg_my_temp_schema())
      or exists (select 1 from pg_catalog.pg_type t where t.typnamespace operator(pg_catalog.=) pg_catalog.pg_my_temp_schema() and t.typrelid operator(pg_catalog.=) 0 and t.typelem operator(pg_catalog.=) 0) then
-    v_out := v_out operator(pg_catalog.||) 'the verifying session holds temp objects';
+    v_out := v_out operator(pg_catalog.||) 'the verifying session holds temp objects'::pg_catalog.text;
   end if;
   return pg_catalog.to_jsonb(v_out);
 end;
@@ -1442,6 +1839,24 @@ begin
 end;
 $fn$;
 
+-- The in-script half of the action check: the compiled script calls this right
+-- after CREATE FUNCTION of every action; a dependency outside the allow-list
+-- raises, and the whole script (one transaction) is rolled back. The other
+-- half (the stored definition through the JavaScript allow-list) runs in
+-- lib/data-spec/apply.js before the commit.
+create or replace function app_builder.assert_function(p pg_catalog.text, p_fn pg_catalog.regprocedure, p_funcs pg_catalog.text[])
+returns void
+language plpgsql stable set search_path = pg_catalog, pg_temp
+as $fn$
+declare
+  v_bad pg_catalog.text[] := app_builder.function_deps(p, p_fn, p_funcs);
+begin
+  if pg_catalog.cardinality(v_bad) operator(pg_catalog.>) 0 then
+    raise exception 'assert_function: % depends on %', p_fn::pg_catalog.text, pg_catalog.array_to_string(v_bad, ', ');
+  end if;
+end;
+$fn$;
+
 -- ---------------------------------------------------------------------------
 -- Privileges on the functions. PostgreSQL grants EXECUTE to PUBLIC by
 -- default and Supabase's default privileges add anon / authenticated /
@@ -1472,6 +1887,7 @@ grant execute on function app_builder.owns_name(pg_catalog.text, pg_catalog.text
 grant execute on function app_builder.app_open(pg_catalog.text) to public;
 grant execute on function app_builder.app_writable(pg_catalog.text) to public;
 grant execute on function app_builder.require(pg_catalog.bool, pg_catalog.text) to public;
+grant execute on function app_builder.lock_actor(pg_catalog.text, pg_catalog.text) to public;
 grant execute on function app_builder.enqueue(pg_catalog.text, pg_catalog.text, pg_catalog.jsonb) to public;
 -- The roster RPCs: signed-in callers only.
 grant execute on function public.app_builder_enrol(pg_catalog.text, pg_catalog.jsonb) to authenticated;
@@ -1482,9 +1898,13 @@ grant execute on function public.app_builder_suspend(pg_catalog.text, pg_catalog
 grant execute on function public.app_builder_unsuspend(pg_catalog.text, pg_catalog.uuid) to authenticated;
 grant execute on function public.app_builder_decide(pg_catalog.text, pg_catalog.uuid, pg_catalog.bool) to authenticated;
 grant execute on function public.app_builder_remove_member(pg_catalog.text, pg_catalog.uuid) to authenticated;
+grant execute on function public.app_builder_forgive(pg_catalog.text, pg_catalog.uuid) to authenticated;
+grant execute on function public.app_builder_members(pg_catalog.text) to authenticated;
 grant execute on function public.app_builder_reset_limits(pg_catalog.text) to authenticated;
+grant execute on function public.app_builder_rotate_code(pg_catalog.text) to authenticated;
+grant execute on function public.app_builder_join_attempts(pg_catalog.text) to authenticated;
 -- Everything else in app_builder (throttles, code checks, provisioning,
--- configure_app, create_invite_code, admin_*, set_expected, verify_app,
+-- configure_app, issue_invite_code, admin_*, set_expected, verify_app,
 -- teardown_app) stays revoked: only the admin connection (the owner) runs it.
 
 commit;

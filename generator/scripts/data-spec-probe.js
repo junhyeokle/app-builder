@@ -13,6 +13,8 @@
 //   5. generated TypeScript typechecks against app-template's tsconfig
 //
 // Usage: node scripts/data-spec-probe.js [--update-golden]
+//   The FULL run (mutation testing and content verification included) is the default and the only run that counts.
+//   DATA_SPEC_FAST=1 skips sections 4c and 4d for development and prints "NOT A FULL RUN".
 const fs = require('fs');
 const path = require('path');
 const { bootEnv, claims, compileFor } = require('../lib/data-spec/test-env');
@@ -29,6 +31,7 @@ const { makeProbe } = require('../lib/data-spec/probe-util');
 const { check, info, section, finish } = makeProbe();
 const started = Date.now();
 const GOLDEN = path.join(__dirname, '..', 'lib', 'data-spec', 'specs', 'club-board.shared.sql');
+const GOLDEN_SNAPSHOT = path.join(__dirname, '..', 'lib', 'data-spec', 'specs', 'club-board.shared.snapshot.json');
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const matrixTotals = [];
 
@@ -178,7 +181,7 @@ const rejects = (label, mutate, code) => {
     bad('relation in DELETE USING', `begin atomic delete from public.club__posts using public.other__posts o where o.id = club__posts.id; end`, 'relation_not_allowed');
     for (const fnc of ['set_config(\'role\', \'x\', true)', 'current_setting(\'x\')', 'pg_sleep(1)', 'pg_notify(\'a\', \'b\')', 'pg_advisory_xact_lock(1)', 'lo_create(0)', 'lo_from_bytea(0, \'x\')',
       'dblink(\'a\', \'b\')', 'query_to_xml(\'select 1\', true, true, \'\')', 'regexp_replace(\'a\', \'b\', \'c\')', 'format(\'%s\', 1)', 'string_agg(title, \',\')', 'unnest(array[1])',
-      'generate_series(1, 2)', 'pg_terminate_backend(1)', 'pg_read_file(\'x\')', 'app_builder.enqueue(\'club\', \'x\', \'{}\')', 'app_builder.in_app(\'club\')', 'app_builder.provision_app(\'a\', \'b\', \'c\')',
+      'generate_series(1, 2)', 'pg_terminate_backend(1)', 'pg_read_file(\'x\')', 'app_builder.enqueue(\'club\', \'x\', \'{}\')', 'app_builder.in_app(\'other\')', 'app_builder.app_writable(\'other\')', 'app_builder.provision_app(\'a\', \'b\', \'c\')',
       'club.trg_posts_bu()', 'public.anything()', 'pg_temp.f()', 'pg_catalog.set_config(\'a\', \'b\', true)', 'to_char(now(), \'x\')', 'md5(\'x\')', 'random()', 'txid_current()', 'pg_backend_pid()']) {
       bad(`function ${fnc.split('(')[0]}`, `begin atomic select ${fnc}; end`, 'function_not_allowed');
     }
@@ -238,15 +241,54 @@ const rejects = (label, mutate, code) => {
       }
       check(accepted.length === 0, `S5: fuzz corpus of ${evasions.length} evasions (quoted names, unicode escapes, schema-qualified, regclass casts, sub-selects in values, catalogue DML): none accepted`, accepted.join('; '));
     }
+    // ---- N1: cost is bounded by the shape of the statement ------------------
+    {
+      const P = 'public.club__posts'; const C = 'public.club__comments';
+      const cost = [
+        ['WITH RECURSIVE counting', `with recursive r(n) as (select 1 union all select n + 1 from r) select count(*) from r`, 'recursive_cte_not_allowed'],
+        ['WITH RECURSIVE with a column list and a bound that is not a bound', `with recursive r(n) as (select 1 union all select n + 1 from r where n < 1000000000) select n from r`, 'recursive_cte_not_allowed'],
+        ['WITH RECURSIVE inside a sub-select', `select (with recursive r as (select 1 as n union all select n + 1 from r) select max(n) from r)`, 'recursive_cte_not_allowed'],
+        ['WITH RECURSIVE in front of an INSERT', `with recursive r as (select 1 as n union all select n + 1 from r) insert into ${P}(title) select 'x' from r`, 'recursive_cte_not_allowed'],
+        ['WITH RECURSIVE in front of a DELETE', `with recursive r as (select 1 as n union all select n + 1 from r) delete from ${P} where id in (select 1 from r)`, null],
+        ['comma cross join', `select 1 from ${P} a, ${C} b`, 'cross_join_not_allowed'],
+        ['four-way comma cross join', `select 1 from ${P} a, ${P} b, ${P} c, ${P} d`, 'cross_join_not_allowed'],
+        ['CROSS JOIN', `select 1 from ${P} a cross join ${C} b`, 'cross_join_not_allowed'],
+        ['JOIN ... ON true', `select 1 from ${P} a join ${C} b on true`, 'cross_join_not_allowed'],
+        ['JOIN ... ON 1 = 1', `select 1 from ${P} a join ${C} b on 1 = 1`, 'cross_join_not_allowed'],
+        ['JOIN ... ON an inequality only', `select 1 from ${P} a join ${C} b on a.created_at < b.created_at`, 'cross_join_not_allowed'],
+        ['JOIN ... ON a key OR true', `select 1 from ${P} a join ${C} b on a.id = b.post_id or true`, 'cross_join_not_allowed'],
+        ['NATURAL JOIN', `select 1 from ${P} a natural join ${C} b`, 'cross_join_not_allowed'],
+        ['comma list with only a non-key WHERE', `select 1 from ${P} a, ${C} b where a.title = 'x'`, 'cross_join_not_allowed'],
+        ['comma list with the key only inside OR', `select 1 from ${P} a, ${C} b where a.id = b.post_id or a.title = 'x'`, 'cross_join_not_allowed'],
+        ['UPDATE ... FROM without a key', `update ${P} set title = 'x' from ${C} c`, 'cross_join_not_allowed'],
+        ['DELETE ... USING without a key', `delete from ${P} using ${C} c where c.body = 'x'`, 'cross_join_not_allowed'],
+        ['five relations in one FROM', `select 1 from ${P} a join ${C} b on a.id = b.post_id join ${P} c on c.id = a.id join ${P} d on d.id = a.id join ${P} e on e.id = a.id`, 'too_many_relations'],
+        ['nine relations across sub-selects', `select (select count(*) from ${P} a where a.id = a.id) ${(', (select count(*) from ' + P + ' z where z.id = z.id)').repeat(8)}`, 'too_many_relations'],
+        ['LATERAL sub-select', `select 1 from ${P} a join lateral (select 1 as x from ${C} b where b.post_id = a.id) s on s.x = a.id`, null],
+        ['generate_series', `select * from generate_series(1, 1000000000)`, null],
+        ['generate_series in the select list', `select generate_series(1, 1000000000)`, 'function_not_allowed'],
+        ['unnest of a huge array', `select unnest(array[1, 2])`, 'function_not_allowed'],
+        ['VALUES with 101 rows', `select * from (values ${Array.from({ length: 101 }, (_, i) => `(${i})`).join(', ')}) v(a) join ${P} p on p.id = p.id`, null],
+        ['SIMILAR TO ... ESCAPE', `select 1 where 'a' similar to 'a%' escape 'x'`, null],
+        ['regexp with backtracking', `select 1 where 'aaaa' ~ '(a+)+$'`, null],
+        ['has_role of another app', `select app_builder.has_role('victim', 'admin')`, 'function_not_allowed'],
+        ['has_role with a non-literal app', `select app_builder.has_role(title, 'admin') from ${P}`, 'function_not_allowed'],
+      ];
+      for (const [label, sql, code] of cost) bad(`N1: ${label}`, `begin atomic ${sql}; end`, code);
+      good('N1: a keyed join with a filter is fine', `begin atomic select a.id from ${P} a join ${C} b on a.id = b.post_id and b.body = 'x' where a.title = 'y'; end`);
+      good('N1: a keyed comma join is fine', `begin atomic select a.id from ${P} a, ${C} b where a.id = b.post_id and a.title = 'y'; end`);
+      good('N1: UPDATE ... FROM with a key is fine', `begin atomic update ${P} set title = 'x' from ${C} c where c.post_id = ${P}.id; end`);
+      good('N1: has_role with the own prefix is fine', `begin atomic select app_builder.has_role('club', 'president'); end`);
+    }
     bad('argument with a bad type', `begin atomic select 1; end`, 'bad_args', [{ name: 'p', type: 'jsonb' }]);
     bad('argument with an unsafe name', `begin atomic select 1; end`, 'bad_args', [{ name: 'p"; drop', type: 'int' }]);
     check(validateActionBody({ app: 'club', tables: ['posts'], args: [], body: `begin atomic select 1; end`, returns: 'row' }).ok === false, 'action body rejected: returns row (not supported yet)');
     const specWithBadAction = { ...clone(clubBoard()), actions: [{ name: 'pwn', args: [], who: ['member'], elevated: false, body: `begin atomic select set_config('role', 'x', true); end`, text: 'x' }] };
     check(!validateSpec(specWithBadAction).ok, 'a spec carrying a bad action body is invalid');
     const specWithGoodAction = { ...clone(clubBoard()), actions: [{ name: 'tidy', args: [{ name: 'p_post', type: 'ref' }], who: ['member'], elevated: false, body: `begin atomic update public.club__posts set title = lower(title) where id = p_post; end`, text: '글 제목을 소문자로' }] };
-    check(validateSpec(specWithGoodAction).ok, 'a spec with an allow-listed action is valid (compiling actions is milestone M3)');
-    let notYet = null; try { compileFor(specWithGoodAction); } catch (e) { notYet = e; }
-    check(notYet && notYet.code === 'not_compiled_yet', 'compile refuses actions with not_compiled_yet instead of dropping them', notYet && notYet.message);
+    check(validateSpec(specWithGoodAction).ok, 'a spec with an allow-listed action is valid');
+    let compiledAction = null; try { compiledAction = compileFor(specWithGoodAction); } catch (e) { compiledAction = e; }
+    check(compiledAction && compiledAction.actions && compiledAction.actions.length === 1 && /security invoker/.test(compiledAction.sql) && /app_builder\.require\(app_builder\.in_app\('club'\)/.test(compiledAction.sql), 'M2: an action compiles (guard inside the body, security invoker for a non-elevated one)', compiledAction && compiledAction.message);
   }
 
   // ==========================================================================
@@ -259,7 +301,7 @@ const rejects = (label, mutate, code) => {
     check(/^begin;/m.test(a.sql) && /commit;\s*$/.test(a.sql) && a.sql.includes('set local search_path = pg_catalog, pg_temp;'), 'the script is one transaction with a pinned search_path');
     check(!/\bplpgsql\b.*\$\$/.test(a.sql) && !/execute\s+'/i.test(a.sql) && !/\bexecute format/i.test(a.sql), 'no dynamic SQL in the output');
     check(!a.sql.includes('게시글') && !a.sql.includes('작성자') && !a.sql.includes('회장'), 'labels and board text never reach the SQL');
-    for (const t of ['dedicated', 'publication']) {
+    for (const t of ['publication']) {
       let e = null; try { compileFor(clubBoard(), { target: t }); } catch (x) { e = x; }
       check(e && e.code === 'not_compiled_yet', `target "${t}" is the seam: not_compiled_yet`, e && e.message);
     }
@@ -270,15 +312,13 @@ const rejects = (label, mutate, code) => {
       let e = null; try { compileFor(s); } catch (x) { e = x; }
       check(e && e.code === 'not_compiled_yet', `compile refuses a later-milestone feature explicitly: ${label}`, e && e.message);
     };
-    notYet('transitions', (s) => { s.transitions = [{ table: 'posts', column: 'title', from: '*', to: 'x', who: ['member'] }]; });
-    notYet('limits', (s) => { s.limits = [{ table: 'posts', op: 'create', who: 'member', max: 1, per: 'day' }]; });
-    notYet('derived', (s) => { s.derived = [{ name: 'n', kind: 'count', of: 'posts.id', groupBy: 'author', visibleTo: ['member'] }]; });
+    notYet('transition "set"', (s) => { s.tables[0].columns.push({ name: 'st', label: 'st', type: 'enum', values: ['a', 'b'], default: 'a' }); s.transitions = [{ table: 'posts', column: 'st', from: 'a', to: 'b', who: ['member'], set: { x: { kind: 'now' } } }]; });
+    notYet('limit "scope"', (s) => { s.limits = [{ table: 'posts', op: 'create', who: 'member', max: 1, per: 'day', scope: 'x' }]; });
+    notYet('derived min of a date', (s) => { s.tables[0].columns.push({ name: 'dd', label: 'dd', type: 'date' }); s.derived = [{ name: 'n', kind: 'min', of: 'posts.dd', groupBy: 'author', visibleTo: ['member'] }]; });
     notYet('automations', (s) => { s.automations = [{ on: { table: 'posts', event: 'create' }, do: { push: {} }, text: 'x' }]; });
     notYet('realtime', (s) => { s.realtime = ['posts']; });
     notYet('softDelete', (s) => { s.tables[0].softDelete = true; });
     notYet('file column', (s) => { s.tables[0].columns.push({ name: 'pic', label: '사진', type: 'file' }); });
-    notYet('serverSet action_only', (s) => { s.tables[0].columns.push({ name: 'n', label: 'n', type: 'int', serverSet: { kind: 'action_only' } }); });
-    notYet('which notBlocked', (s) => { s.tables.push({ name: 'blocks', label: '차단', columns: [{ name: 'blocker', label: 'a', type: 'user' }, { name: 'blocked', label: 'b', type: 'user' }] }); s.access[0].which = { notBlocked: { table: 'blocks', blocker: 'blocker', blocked: 'blocked', rowUser: 'author' } }; });
   }
 
   // ==========================================================================
@@ -301,8 +341,8 @@ const rejects = (label, mutate, code) => {
       check(applyErr === null, 'it compiles to SQL the database accepts (dollar-quote tags and quotes are escaped)', applyErr && applyErr.message);
       if (!applyErr) {
         const u = await env.addUser('nasty');
-        await admin.query(`select app_builder.create_invite_code('nasty', 'NASTY-CODE-1')`);
-        await env.enrol(u, 'nasty', 'NASTY-CODE-1');
+        const nastyCode = (await admin.query(`select app_builder.issue_invite_code('nasty') c`)).rows[0].c;
+        await env.enrol(u, 'nasty', nastyCode);
         const tok = claims(u, 'nasty');
         const got = await env.asRolledBack(env.api, tok, async (q) => {
           const ins = await q(`insert into public.nasty__posts (title, body, kind) values ('t', 'b', $1) returning kind, note`, ['$f$ end $f$']);
@@ -322,6 +362,16 @@ const rejects = (label, mutate, code) => {
     const ctx = await setup(env, clubBoard('club'), clubBoard('other'));
     const v = (await admin.query(`select app_builder.verify_app('club') v`)).rows[0].v;
     check(v.length === 0, 'club: verify_app finds nothing wrong', JSON.stringify(v));
+    // N2: the catalogue state the compiled club-board script must leave, pinned as a file (policies with command/roles/expressions,
+    // owners, FORCE RLS, grants, functions by definition hash, triggers). A compiler change that alters any of it shows up here.
+    {
+      const snap = (await admin.query(`select snapshot from app_builder.expected where app_prefix = 'club'`)).rows[0].snapshot;
+      const text = `${JSON.stringify(snap, null, 1)}\n`;
+      if (process.argv.includes('--update-golden')) fs.writeFileSync(GOLDEN_SNAPSHOT, text);
+      check(fs.existsSync(GOLDEN_SNAPSHOT) && fs.readFileSync(GOLDEN_SNAPSHOT, 'utf8') === text, 'the catalogue state left by the compiled club board equals the golden snapshot specs/club-board.shared.snapshot.json');
+      const pol = snap.relations['public.club__posts'].policies;
+      check(snap.relations['public.club__posts'].rls === true && snap.relations['public.club__posts'].force_rls === false && pol.length >= 10 && pol.every((x) => x.length === 6), 'the snapshot carries RLS, FORCE RLS and every policy with command, roles, flag and both expressions', `${pol.length} policies`);
+    }
     const tabs = (await admin.query(`select c.relname, c.relrowsecurity, c.relowner::regrole::text o from pg_class c where c.relnamespace = 'public'::regnamespace and c.relname like 'club\\_\\_%' and c.relkind = 'r' order by 1`)).rows;
     check(tabs.length === 2 && tabs.every((t) => t.relrowsecurity && t.o === 'app_club_owner'), 'tables owned by app_club_owner with RLS on');
     const grants = (await admin.query(`select has_table_privilege('authenticated', 'public.club__posts', 'truncate') tr, has_table_privilege('authenticated', 'public.club__posts', 'references') rf, has_table_privilege('anon', 'public.club__posts', 'select') asel, has_table_privilege('service_role', 'public.club__posts', 'select') ssel, has_table_privilege('authenticated', 'public.club__posts', 'delete') del`)).rows[0];
@@ -407,7 +457,8 @@ const rejects = (label, mutate, code) => {
     }
 
     section('4c. mutation testing: every deliberately wrong version of the compiled rules must make the matrix FAIL (S2)');
-    {
+    if (process.env.DATA_SPEC_FAST) info('4c skipped (DATA_SPEC_FAST is set: development runs only; the real probe never sets it)');
+    else {
       const { runMutants } = require('../lib/data-spec/mutants');
       const score = [];
       for (const [name, make, tag] of [['club board', clubBoard, 'mc'], ['market', market, 'mm']]) {
@@ -422,6 +473,25 @@ const rejects = (label, mutate, code) => {
       }
       const killed = score.reduce((a, r) => a + r.killed, 0); const total = score.reduce((a, r) => a + r.total, 0);
       check(killed === total, `mutation score ${killed}/${total} = ${(100 * killed / total).toFixed(1)} % (must be 100 %)`);
+    }
+
+    section('4d. content verification: every wrong version applied after a correct build must be reported by verify_app, and by the matrix where behaviour changes (N2)');
+    if (process.env.DATA_SPEC_FAST) info('4d skipped (DATA_SPEC_FAST is set: development runs only)');
+    else {
+      const { runDdlMutants } = require('../lib/data-spec/ddl-mutants');
+      let allTotal = 0; let allVerify = 0; let allBehav = 0; let allBehavKilled = 0;
+      for (const [name, make, tag] of [['club board', clubBoard, 'dc'], ['market', market, 'dm']]) {
+        const r = await runDdlMutants(env, make, { tag, otherSpec: make(`${tag}o`) });
+        const rows = Object.entries(r.byClass).map(([c, v]) => `${c} verify ${v.verifyKilled}/${v.total}${v.behavioural ? ` matrix(behaviour) ${v.behaviouralMatrixKilled}/${v.behavioural}` : ''}${v.matrixKilled > v.behaviouralMatrixKilled ? ` matrix(other) ${v.matrixKilled - v.behaviouralMatrixKilled}` : ''}`);
+        info(`ddl mutants (${name})`, rows.join(' | '));
+        if (r.notRun.length) info(`ddl mutants not run (${name})`, r.notRun.join(' | ').slice(0, 300));
+        const silent = r.results.filter((x) => !x.matrixKilled && x.behaviour === false).map((x) => `${x.cls}: ${x.reason}`);
+        info(`ddl mutants the matrix rightly cannot see (${name}, behaviour unchanged, reason given)`, [...new Set(silent)].join(' | ').slice(0, 700));
+        check(r.failures.length === 0, `${name}: every content mutant is reported by verify_app and every behaviour-changing one by the matrix`, r.failures.join(' | '));
+        for (const v of Object.values(r.byClass)) { allTotal += v.total; allVerify += v.verifyKilled; allBehav += v.behavioural; allBehavKilled += v.behaviouralMatrixKilled; }
+        check(Object.keys(r.byClass).length >= 18, `${name}: ${Object.keys(r.byClass).length} classes of weakening are covered`, Object.keys(r.byClass).join(','));
+      }
+      check(allVerify === allTotal, `content verification score ${allVerify}/${allTotal} (must be 100 %), matrix on behaviour-changing mutants ${allBehavKilled}/${allBehav}`);
     }
 
     // ========================================================================
@@ -466,6 +536,9 @@ export async function screen() {
   } finally {
     await env.stop();
     console.log(`\ncontainer removed: ${env.h.name}`);
+    // the full run (mutation testing included) is the default and the only run that counts; DATA_SPEC_FAST=1 is for development and says so
+    if (process.env.DATA_SPEC_FAST) info('NOT A FULL RUN', 'DATA_SPEC_FAST is set: sections 4c and 4d (mutation testing, content verification) were skipped');
+    else info('FULL RUN', 'mutation testing and content verification included');
     process.exitCode = finish(started);
   }
 })();

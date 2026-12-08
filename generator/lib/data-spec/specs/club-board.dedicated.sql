@@ -1,0 +1,182 @@
+-- Compiled by generator/lib/data-spec from the spec of app "club" (target dedicated). Run once, by the platform admin connection. Do not edit; change the spec and compile again.
+
+begin;
+
+set local search_path = pg_catalog, pg_temp;
+
+set local standard_conforming_strings = on;
+
+set local check_function_bodies = on;
+
+do $do$ begin if not exists (select 1 from pg_catalog.pg_roles r where r.rolname operator(pg_catalog.=) 'app_club_owner') then create role "app_club_owner" nologin nosuperuser nocreatedb nocreaterole noinherit nobypassrls noreplication; end if; end $do$;
+
+grant "app_club_owner" to current_user with inherit true, set true;
+
+create schema if not exists "club" authorization "app_club_owner";
+
+revoke all on schema "club" from public;
+
+grant usage on schema "club" to authenticated;
+
+select app_builder.configure_dedicated('club', '{"method":"invite_code"}'::pg_catalog.jsonb);
+
+grant create on schema public to "app_club_owner";
+
+create table public."club__posts" (
+  "id" pg_catalog.uuid primary key default pg_catalog.gen_random_uuid(),
+  "created_at" pg_catalog.timestamptz not null default pg_catalog.now(),
+  "author" pg_catalog.uuid not null references auth.users (id) on delete cascade,
+  "title" pg_catalog.text not null check (pg_catalog.char_length("title") <= 200),
+  "body" pg_catalog.text not null check (pg_catalog.char_length("body") <= 5000)
+);
+
+alter table public."club__posts" owner to "app_club_owner";
+
+create table public."club__comments" (
+  "id" pg_catalog.uuid primary key default pg_catalog.gen_random_uuid(),
+  "created_at" pg_catalog.timestamptz not null default pg_catalog.now(),
+  "post_id" pg_catalog.uuid not null references public."club__posts" (id) on delete cascade,
+  "author" pg_catalog.uuid not null references auth.users (id) on delete cascade,
+  "body" pg_catalog.text not null check (pg_catalog.char_length("body") <= 1000)
+);
+
+alter table public."club__comments" owner to "app_club_owner";
+
+revoke all on table public."club__posts" from public, anon, authenticated, service_role;
+
+grant select, insert, update, delete on table public."club__posts" to authenticated;
+
+alter table public."club__posts" enable row level security;
+
+revoke all on table public."club__comments" from public, anon, authenticated, service_role;
+
+grant select, insert, update, delete on table public."club__comments" to authenticated;
+
+alter table public."club__comments" enable row level security;
+
+create function "club"."chk_posts_1"(pid pg_catalog.uuid) returns pg_catalog.bool language sql stable security definer set search_path = pg_catalog, pg_temp
+begin atomic
+  select exists (select 1 from public."club__posts" x where x."id" = pid and true);
+end;
+
+alter function "club"."chk_posts_1"(pg_catalog.uuid) owner to "app_club_owner";
+
+revoke all on function "club"."chk_posts_1"(pg_catalog.uuid) from public, anon, authenticated, service_role;
+
+grant execute on function "club"."chk_posts_1"(pg_catalog.uuid) to authenticated;
+
+create function "club"."trg_posts_bi"() returns trigger language plpgsql security invoker set search_path = pg_catalog, pg_temp as $f$
+begin
+  if not (current_user operator(pg_catalog.=) 'app_club_owner'::pg_catalog.name) then
+    new."created_at" := pg_catalog.now();
+  end if;
+  if current_user operator(pg_catalog.=) 'app_club_owner'::pg_catalog.name then
+    new."author" := coalesce(new."author", app_builder.uid());
+  else
+    new."author" := app_builder.uid();
+  end if;
+  return new;
+end
+$f$;
+
+alter function "club"."trg_posts_bi"() owner to "app_club_owner";
+
+revoke all on function "club"."trg_posts_bi"() from public, anon, authenticated, service_role;
+
+create trigger "trg_bi" before insert on public."club__posts" for each row execute function "club"."trg_posts_bi"();
+
+create function "club"."trg_posts_bu"() returns trigger language plpgsql security invoker set search_path = pg_catalog, pg_temp as $f$
+declare
+  v_allowed pg_catalog.text[] := array[]::pg_catalog.text[];
+begin
+  if current_user operator(pg_catalog.=) 'app_club_owner'::pg_catalog.name then
+    return new;
+  end if;
+  if old."author" = app_builder.uid() then
+    v_allowed := v_allowed operator(pg_catalog.||) array['title', 'body']::pg_catalog.text[];
+  end if;
+  if (pg_catalog.to_jsonb(new) operator(pg_catalog.-) v_allowed) is distinct from (pg_catalog.to_jsonb(old) operator(pg_catalog.-) v_allowed) then
+    raise exception using errcode = 'P0001', message = 'field_not_allowed';
+  end if;
+  return new;
+end
+$f$;
+
+alter function "club"."trg_posts_bu"() owner to "app_club_owner";
+
+revoke all on function "club"."trg_posts_bu"() from public, anon, authenticated, service_role;
+
+create trigger "trg_bu" before update on public."club__posts" for each row execute function "club"."trg_posts_bu"();
+
+create function "club"."trg_comments_bi"() returns trigger language plpgsql security invoker set search_path = pg_catalog, pg_temp as $f$
+begin
+  if not (current_user operator(pg_catalog.=) 'app_club_owner'::pg_catalog.name) then
+    new."created_at" := pg_catalog.now();
+  end if;
+  if current_user operator(pg_catalog.=) 'app_club_owner'::pg_catalog.name then
+    new."author" := coalesce(new."author", app_builder.uid());
+  else
+    new."author" := app_builder.uid();
+  end if;
+  return new;
+end
+$f$;
+
+alter function "club"."trg_comments_bi"() owner to "app_club_owner";
+
+revoke all on function "club"."trg_comments_bi"() from public, anon, authenticated, service_role;
+
+create trigger "trg_bi" before insert on public."club__comments" for each row execute function "club"."trg_comments_bi"();
+
+create function "club"."trg_comments_bu"() returns trigger language plpgsql security invoker set search_path = pg_catalog, pg_temp as $f$
+declare
+  v_allowed pg_catalog.text[] := array[]::pg_catalog.text[];
+begin
+  if current_user operator(pg_catalog.=) 'app_club_owner'::pg_catalog.name then
+    return new;
+  end if;
+  if old."author" = app_builder.uid() then
+    v_allowed := v_allowed operator(pg_catalog.||) array['body']::pg_catalog.text[];
+  end if;
+  if (pg_catalog.to_jsonb(new) operator(pg_catalog.-) v_allowed) is distinct from (pg_catalog.to_jsonb(old) operator(pg_catalog.-) v_allowed) then
+    raise exception using errcode = 'P0001', message = 'field_not_allowed';
+  end if;
+  return new;
+end
+$f$;
+
+alter function "club"."trg_comments_bu"() owner to "app_club_owner";
+
+revoke all on function "club"."trg_comments_bu"() from public, anon, authenticated, service_role;
+
+create trigger "trg_bu" before update on public."club__comments" for each row execute function "club"."trg_comments_bu"();
+
+create policy "app_builder_wall" on public."club__posts" as restrictive for all to authenticated using ((select app_builder.in_app('club'))) with check ((select app_builder.in_app('club')));
+
+create policy "posts_sel_1" on public."club__posts" as permissive for select to authenticated using (true);
+
+create policy "posts_ins_1" on public."club__posts" as permissive for insert to authenticated with check (true);
+
+create policy "posts_upd_1" on public."club__posts" as permissive for update to authenticated using ("author" = (select app_builder.uid())) with check ("author" = (select app_builder.uid()));
+
+create policy "posts_del_1" on public."club__posts" as permissive for delete to authenticated using ("author" = (select app_builder.uid()));
+
+create policy "posts_del_2" on public."club__posts" as permissive for delete to authenticated using ((select app_builder.has_role('club', 'president')));
+
+create policy "app_builder_wall" on public."club__comments" as restrictive for all to authenticated using ((select app_builder.in_app('club'))) with check ((select app_builder.in_app('club')));
+
+create policy "comments_sel_1" on public."club__comments" as permissive for select to authenticated using ("club"."chk_posts_1"("post_id"));
+
+create policy "comments_ins_1" on public."club__comments" as permissive for insert to authenticated with check ("club"."chk_posts_1"("post_id"));
+
+create policy "comments_upd_1" on public."club__comments" as permissive for update to authenticated using ("author" = (select app_builder.uid())) with check ("author" = (select app_builder.uid()));
+
+create policy "comments_del_1" on public."club__comments" as permissive for delete to authenticated using ("author" = (select app_builder.uid()));
+
+create policy "comments_del_2" on public."club__comments" as permissive for delete to authenticated using ((select app_builder.has_role('club', 'president')));
+
+revoke create on schema public from "app_club_owner";
+
+select app_builder.record_dedicated('club');
+
+commit;

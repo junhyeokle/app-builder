@@ -14,7 +14,7 @@ const { loadModule, parseSync } = require('libpg-query');
 let ready = false;
 const init = async () => { if (!ready) { await loadModule(); ready = true; } };
 
-const IDENT = /^[a-z][a-z0-9]*(_[a-z0-9]+)*$/;
+const { IDENT } = require('./names');
 const MAX_STATEMENTS = 20;
 const MAX_DEPTH = 60;
 
@@ -33,13 +33,14 @@ const OPERATORS = new Set(['+', '-', '*', '/', '%', '=', '<>', '!=', '<', '<=', 
 const EXPR_KINDS = new Set(['AEXPR_OP', 'AEXPR_IN', 'AEXPR_BETWEEN', 'AEXPR_NOT_BETWEEN', 'AEXPR_BETWEEN_SYM', 'AEXPR_NOT_BETWEEN_SYM', 'AEXPR_NULLIF']);
 const BUILTIN_FUNCS = new Set(['count', 'sum', 'avg', 'min', 'max', 'now', 'date_trunc', 'extract', 'make_interval', 'abs', 'round', 'floor', 'ceil', 'ceiling',
   'length', 'lower', 'upper', 'trim', 'btrim', 'ltrim', 'rtrim', 'substr', 'substring', 'gen_random_uuid']);
-const PLATFORM_FUNCS = new Set(['uid', 'has_role', 'require', 'distance_km', 'contains_text']);
+const PLATFORM_FUNCS = new Set(['uid', 'has_role', 'in_app', 'app_writable', 'require', 'lock_actor', 'distance_km', 'contains_text']);
+const APP_SCOPED = new Set(['has_role', 'in_app', 'app_writable', 'lock_actor']);
 const CAST_TYPES = new Set(['int4', 'int8', 'numeric', 'text', 'bool', 'date', 'timestamptz', 'uuid', 'float8']);
 const SUBLINKS = new Set(['EXISTS_SUBLINK', 'EXPR_SUBLINK']);
 
 const strs = (list) => (Array.isArray(list) ? list.map((n) => (n && n.String ? n.String.sval : null)) : []);
 
-function validateActionBody({ app, tables, args = [], body, returns }) {
+function validateActionBody({ app, tables, args = [], body, returns, deparsed = false, refColumns = [] }) {
   if (!ready) throw new Error('action validator not initialised: await require("./index").init() first');
   const errors = [];
   const bad = (code, message) => errors.push({ code, message });
@@ -77,6 +78,8 @@ function validateActionBody({ app, tables, args = [], body, returns }) {
   if (stmts.length === 0) bad('empty_body', 'the body has no statement');
 
   const own = new Set(tables.map((t) => `${app}__${t}`));
+  // The stored form of `x IN (a, b)` is `x = ANY (ARRAY[a, b])`; only the second pass (what the database stored) has to accept it.
+  const allowedNodes = deparsed ? new Set([...ALLOWED_NODES, 'A_ArrayExpr']) : ALLOWED_NODES;
 
   // S5: a bare relation name is legal only when a WITH clause that encloses
   // it defines that name (scope = the set of names visible at this point). A
@@ -102,6 +105,58 @@ function validateActionBody({ app, tables, args = [], body, returns }) {
     }
   };
   const STMT_WITH = new Set(['SelectStmt', 'InsertStmt', 'UpdateStmt', 'DeleteStmt']);
+
+  // N1: the cost of one call is bounded by the SHAPE of the statement, not by a timeout alone.
+  //  - no recursion (above), no set-returning functions (not on the function list, RangeFunction is not an allowed node),
+  //    no LATERAL, no VALUES list longer than 100 rows;
+  //  - at most 4 range items per FROM / USING list, and 8 relations in the whole body;
+  //  - every join between two or more range items needs a KEY predicate: an equality between two column references, in
+  //    ON / WHERE. A cross join (comma list without it, JOIN without ON, NATURAL) multiplies row counts and is refused.
+  // M3: a KEY is an equality between columns of two DIFFERENT range items (alias.column = other.column) where at least one side is `id` or a
+  // reference column of the app: `a.id = a.id`, or a join on a low-cardinality column such as a level, is not a key and does not bound the join.
+  const refSet = new Set(refColumns);
+  const colParts = (cr) => strs(cr.ColumnRef.fields);
+  const isKeyCol = (parts) => parts[parts.length - 1] === 'id' || refSet.has(parts[parts.length - 1]);
+  const isEq = (e) => {
+    if (!(e && e.A_Expr && e.A_Expr.kind === 'AEXPR_OP' && strs(e.A_Expr.name)[0] === '=' && e.A_Expr.lexpr && e.A_Expr.rexpr && e.A_Expr.lexpr.ColumnRef && e.A_Expr.rexpr.ColumnRef)) return false;
+    const l = colParts(e.A_Expr.lexpr); const r = colParts(e.A_Expr.rexpr);
+    if (l.length < 2 || l.length > 3 || r.length < 2 || r.length > 3 || l.includes(null) || r.includes(null) || l[l.length - 2] === r[r.length - 2]) return false;
+    return isKeyCol(l) || isKeyCol(r);
+  };
+  const hasKey = (e) => {
+    if (!e) return false;
+    if (isEq(e)) return true;
+    if (e.BoolExpr && e.BoolExpr.boolop === 'AND_EXPR') return (e.BoolExpr.args || []).some(hasKey);
+    return false;
+  };
+  let relCount = 0;
+  const fromItems = (item, acc) => {
+    if (!item) return acc;
+    if (item.JoinExpr) {
+      const j = item.JoinExpr;
+      if (j.isNatural) bad('cross_join_not_allowed', 'NATURAL JOIN is not allowed');
+      if (!j.quals && !(j.usingClause && j.usingClause.length)) bad('cross_join_not_allowed', 'a JOIN needs an ON condition (no cross joins)');
+      else if (j.quals && !hasKey(j.quals)) bad('cross_join_not_allowed', 'a JOIN needs a key equality between two columns in ON');
+      fromItems(j.larg, acc); fromItems(j.rarg, acc);
+    } else {
+      if (item.RangeSubselect && item.RangeSubselect.lateral) bad('lateral_not_allowed', 'LATERAL is not allowed');
+      acc.n++;
+    }
+    return acc;
+  };
+  const checkCost = (type, v) => {
+    const lists = type === 'SelectStmt' ? [v.fromClause] : type === 'UpdateStmt' ? [v.fromClause] : type === 'DeleteStmt' ? [v.usingClause] : [];
+    for (const list of lists) {
+      if (!Array.isArray(list)) continue;
+      const acc = { n: 0 };
+      list.forEach((it) => fromItems(it, acc));
+      const extra = type === 'SelectStmt' ? acc.n : acc.n + 1;      // UPDATE ... FROM / DELETE ... USING add the target
+      if (acc.n > 4 || extra > 5) bad('too_many_relations', 'at most 4 range items per FROM / USING list');
+      if (list.length > 1 && !hasKey(v.whereClause)) bad('cross_join_not_allowed', 'several FROM items need a key equality between two columns in WHERE (no cross joins)');
+      if (type !== 'SelectStmt' && list.length >= 1 && !hasKey(v.whereClause)) bad('cross_join_not_allowed', 'UPDATE ... FROM / DELETE ... USING needs a key equality in WHERE');
+    }
+    if (type === 'SelectStmt' && Array.isArray(v.valuesLists) && v.valuesLists.length > 100) bad('too_many_rows', 'a VALUES list may hold at most 100 rows');
+  };
   const checkType = (t) => {
     const names = strs(t.names);
     if (t.setof || (t.arrayBounds && t.arrayBounds.length) || names.length < 1 || names.length > 2 || names.includes(null)
@@ -116,7 +171,17 @@ function validateActionBody({ app, tables, args = [], body, returns }) {
     let okName = false;
     if (names.length === 1) okName = BUILTIN_FUNCS.has(last);
     else if (names[0] === 'pg_catalog') okName = BUILTIN_FUNCS.has(last);
-    else if (names[0] === 'app_builder') okName = PLATFORM_FUNCS.has(last);
+    else if (names[0] === 'app_builder') {
+      okName = PLATFORM_FUNCS.has(last);
+      // has_role('<app>', role), in_app('<app>'), app_writable('<app>'): the first argument must be this app's own prefix, as a literal
+      // (the stored definition prints it as 'app'::text, so one cast is looked through)
+      if (okName && APP_SCOPED.has(last)) {
+        let arg0 = f.args && f.args[0];
+        if (arg0 && arg0.TypeCast) arg0 = arg0.TypeCast.arg;
+        const a0 = arg0 && arg0.A_Const && arg0.A_Const.sval && arg0.A_Const.sval.sval;
+        if (a0 !== app) bad('function_not_allowed', `app_builder.${last} must be called with this app's own prefix as a literal`);
+      }
+    }
     else if (names[0] === app) okName = /^is_member_[a-z0-9_]+$/.test(last);
     if (!okName) bad('function_not_allowed', `function ${names.join('.')} is not allowed`);
     for (const flag of ['agg_filter', 'over', 'agg_order', 'agg_within_group', 'func_variadic']) {
@@ -132,7 +197,7 @@ function validateActionBody({ app, tables, args = [], body, returns }) {
   };
   const checkNode = (type, v, scope) => {
     switch (type) {
-      case 'RangeVar': checkRelation(v, scope); break;
+      case 'RangeVar': checkRelation(v, scope); if (++relCount > 8) bad('too_many_relations', 'at most 8 relations in one body'); break;
       case 'FuncCall': checkFunc(v); break;
       case 'TypeCast': checkType(v.typeName || {}); break;
       case 'SelectStmt': checkSelect(v); break;
@@ -140,6 +205,11 @@ function validateActionBody({ app, tables, args = [], body, returns }) {
       case 'WithClause': if (v.recursive) bad('select_not_allowed', 'WITH RECURSIVE is not allowed'); break;
       case 'SubLink': if (!SUBLINKS.has(v.subLinkType)) bad('sublink_not_allowed', `${v.subLinkType} is not allowed (only scalar sub-queries and EXISTS)`); break;
       case 'A_Expr': {
+        if (deparsed && v.kind === 'AEXPR_OP_ANY') {
+          const nm = strs(v.name);
+          if (nm.length !== 1 || nm[0] !== '=' || !(v.rexpr && v.rexpr.A_ArrayExpr)) bad('operator_not_allowed', 'ANY is only allowed as = ANY (ARRAY[...])');
+          break;
+        }
         if (!EXPR_KINDS.has(v.kind)) { bad('operator_not_allowed', `expression form ${v.kind} is not allowed`); break; }
         const names = strs(v.name);
         if (v.kind === 'AEXPR_OP' && (names.length !== 1 || !OPERATORS.has(names[0]))) bad('operator_not_allowed', `operator ${names.join('.') || '?'} is not allowed`);
@@ -161,18 +231,21 @@ function validateActionBody({ app, tables, args = [], body, returns }) {
     if (!node || typeof node !== 'object') return;
     for (const [k, v] of Object.entries(node)) {
       if (/^[A-Z]/.test(k)) {
-        if (!ALLOWED_NODES.has(k)) { bad('node_not_allowed', `${k} is not allowed`); continue; }
+        if (!allowedNodes.has(k)) { bad('node_not_allowed', `${k} is not allowed`); continue; }
         checkNode(k, v, scope);
         // A statement that carries a WITH clause: each CTE body is validated
         // with the names defined BEFORE it (no recursion), then the rest of
         // the statement sees all of them. Nothing leaks out of the statement.
+        if (STMT_WITH.has(k)) checkCost(k, v);
         if (STMT_WITH.has(k) && v && v.withClause && Array.isArray(v.withClause.ctes)) {
+          // N1: libpg-query marks recursion on the WITH clause (cterecursive is never set)
+          if (v.withClause.recursive) bad('recursive_cte_not_allowed', 'WITH RECURSIVE is not allowed (one call could loop until the timeout)');
           const inner = new Set(scope);
           for (const c of v.withClause.ctes) {
             const cte = c && c.CommonTableExpr;
             if (!cte) { bad('node_not_allowed', 'unexpected WITH item'); continue; }
             checkCteName(cte.ctename);
-            if (cte.cterecursive || (cte.aliascolnames && cte.aliascolnames.length > 20)) bad('select_not_allowed', 'recursive WITH is not allowed');
+            if (cte.cterecursive || (cte.aliascolnames && cte.aliascolnames.length > 20)) bad('recursive_cte_not_allowed', 'recursive WITH is not allowed');
             walk(cte.ctequery, depth + 1, new Set(inner));
             inner.add(cte.ctename);
           }
@@ -204,10 +277,10 @@ function validateActionBody({ app, tables, args = [], body, returns }) {
 // that fails here is dropped. The definition must be read with search_path
 // = pg_catalog, pg_temp, so that PostgreSQL prints public.<table> qualified. app_builder.function_deps covers the objects
 // that PostgreSQL records dependencies on; this covers the pinned ones.
-function validateDeparsedFunction({ app, tables, definition }) {
+function validateDeparsedFunction({ app, tables, definition, refColumns = [] }) {
   const i = typeof definition === 'string' ? definition.search(/\bBEGIN ATOMIC\b/i) : -1;
   if (i < 0) return { ok: false, errors: [{ code: 'not_begin_atomic', message: 'the stored definition has no BEGIN ATOMIC body' }] };
-  return validateActionBody({ app, tables, args: [], body: definition.slice(i).trim() });
+  return validateActionBody({ app, tables, args: [], body: definition.slice(i).trim(), deparsed: true, refColumns });
 }
 
 module.exports = { init, validateActionBody, validateDeparsedFunction, ARG_TYPES };

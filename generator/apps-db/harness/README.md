@@ -56,3 +56,12 @@ list.
   beyond `references auth.users`.
 - **Realtime, Storage, Vault, pg_graphql, pg_net, pg_cron.** Not installed.
 - Version: the container runs PostgreSQL 17.12; stage 0 measured 17.11.
+
+## A second database (dedicated target)
+
+`env.openDatabase(name)` in `generator/lib/data-spec/test-env.js` creates another
+database in the same container, loads the per-database part of the stand-in and
+`apps-db/dedicated/base.sql`, and returns connections to it. It stands for an app's
+own Supabase project after hand-over: no platform migration, no registry, no
+wall. Roles are cluster-wide here, as in PostgreSQL, so an app owner role that
+exists in both databases is dropped only after its objects are gone from both.

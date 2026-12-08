@@ -34,3 +34,19 @@ token claim, enrolment refuses anonymous accounts, a valid proof never spends
 the failure budget, and the platform scripts are bound to the provisioned
 project (`assert_project`). The `provision_app`, `configure_app`,
 `set_expected`, `set_rules` and `teardown_app` signatures changed accordingly.
+
+M2 additions in the same draft: removal is a ban (`app_builder.bans`,
+`app_builder_forgive`, `app_builder_members`; leaving is not a ban), enrolment
+needs a confirmed address, an app that anybody may join takes at most
+`join_rate` (default 10) new members per hour, `assert_function` (the
+in-script half of the action check), views allowed by `verify_app` (derived
+values: security_invoker, SELECT for authenticated only) and a view definition
+in the content snapshot, `owns_name` also checks the part after `__` against
+the same grammar as the JavaScript (`lib/data-spec/names.js`). Real-project
+checks still open: `email_confirmed_at` is the column the confirmed-address test
+reads (phone sign-ups confirm another column), and security_invoker views need
+PostgreSQL 15+ (the project runs 17).
+
+`apps-db/dedicated/base.sql` is not part of this migration: it is the small
+base (six `app_builder.*` functions and one role table) that a dedicated app
+project gets before a compiled script with `target: "dedicated"` is applied.

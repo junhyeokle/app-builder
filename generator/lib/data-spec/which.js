@@ -4,8 +4,10 @@
 //                 objects; the access-matrix oracle (matrix.js) uses it, so the
 //                 expected outcome of every matrix cell comes from the spec and
 //                 not from the SQL under test.
-// member / notBlocked need group and block tables, which belong to a later
-// milestone: both functions throw not_compiled_yet for them.
+// member / notBlocked read other tables (the group's member list, the block
+// list): SQL goes through compiler-made definer helpers (ctx.memberFn,
+// ctx.blockFn) so no policy reads another table through RLS; the oracle reads
+// the seeded rows (ctx.scan).
 const { quoteIdent, quoteLiteral } = require('./sqlq');
 
 class NotCompiledYet extends Error {
@@ -14,7 +16,8 @@ class NotCompiledYet extends Error {
 
 const col = (row, name) => (row ? `${row}.${quoteIdent(name)}` : quoteIdent(name));
 
-// ctx: { tables: Map(name->table), table, row: ''|alias, uid: sql expr, parentFn(parentTable, which) -> sql function name }
+// ctx: { tables: Map(name->table), table, row: ''|alias, uid: sql expr, parentFn(parentTable, which) -> sql function name,
+//        memberFn(group) -> sql function name, blockFn(notBlocked) -> sql function name }
 function whichSql(w, ctx) {
   const t = ctx.table;
   if (w.all) return 'true';
@@ -27,12 +30,12 @@ function whichSql(w, ctx) {
   if (w.parent !== undefined) return `${ctx.parentFn(w.parent, w.which)}(${col(ctx.row, w.via)})`;
   if (w.and) return `(${w.and.map((x) => whichSql(x, ctx)).join(' and ')})`;
   if (w.or) return `(${w.or.map((x) => whichSql(x, ctx)).join(' or ')})`;
-  if (w.member) throw new NotCompiledYet('which "member" (group tables)');
-  if (w.notBlocked) throw new NotCompiledYet('which "notBlocked"');
+  if (w.member) return `${ctx.memberFn(t.group)}(${col(ctx.row, t.group.column)})`;
+  if (w.notBlocked) return `(not ${ctx.blockFn(w.notBlocked)}(${ctx.uid}, ${col(ctx.row, w.notBlocked.rowUser)}))`;
   throw new Error(`unknown which: ${JSON.stringify(w)}`);
 }
 
-// ctx: { tables: Map, table, row: object, uid: string|null, lookup(tableName, id) -> row|undefined }
+// ctx: { tables: Map, table, row: object, uid: string|null, lookup(tableName, id) -> row|undefined, scan(tableName) -> row[] }
 function whichEval(w, ctx) {
   const t = ctx.table;
   const r = ctx.row;
@@ -51,8 +54,19 @@ function whichEval(w, ctx) {
   }
   if (w.and) return w.and.every((x) => whichEval(x, ctx));
   if (w.or) return w.or.some((x) => whichEval(x, ctx));
-  if (w.member) throw new NotCompiledYet('which "member" (group tables)');
-  if (w.notBlocked) throw new NotCompiledYet('which "notBlocked"');
+  if (w.member) {
+    const g = t.group;
+    if (ctx.uid === null) return false;
+    return ctx.scan(g.membersTable).some((m) => m[g.groupColumn] === r[g.column] && m[g.memberColumn] === ctx.uid);
+  }
+  if (w.notBlocked) {
+    // SQL: not blk(uid, rowUser) with blk true when either has blocked the other; a null uid or a null row user blocks nothing
+    const nb = w.notBlocked;
+    const a = ctx.uid;
+    const b = r[nb.rowUser];
+    if (a === null || a === undefined || b === null || b === undefined) return true;
+    return !ctx.scan(nb.table).some((x) => (x[nb.blocker] === a && x[nb.blocked] === b) || (x[nb.blocker] === b && x[nb.blocked] === a));
+  }
   throw new Error(`unknown which: ${JSON.stringify(w)}`);
 }
 

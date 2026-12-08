@@ -1,0 +1,729 @@
+{
+ "misc": {
+  "role": [
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false
+  ],
+  "types": [],
+  "schema": {
+   "acl": [
+    [
+     "anon",
+     "USAGE"
+    ],
+    [
+     "app_club_owner",
+     "CREATE"
+    ],
+    [
+     "app_club_owner",
+     "USAGE"
+    ],
+    [
+     "authenticated",
+     "USAGE"
+    ]
+   ],
+   "owner": "app_club_owner"
+  },
+  "role_temp": false,
+  "default_acl": [],
+  "memberships": [
+   [
+    "app_club_owner",
+    "postgres"
+   ],
+   [
+    "app_club_owner",
+    "postgres"
+   ]
+  ]
+ },
+ "functions": {
+  "club.trg_posts_bi()": {
+   "acl": [
+    [
+     "app_club_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_club_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "fc1a26306dc8ddc7dba14d03f0531816"
+  },
+  "club.trg_posts_bu()": {
+   "acl": [
+    [
+     "app_club_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_club_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "13305274cd07553acbdf90a017492a4e"
+  },
+  "club.chk_posts_1(uuid)": {
+   "acl": [
+    [
+     "app_club_owner",
+     "EXECUTE",
+     false
+    ],
+    [
+     "authenticated",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "sql",
+   "owner": "app_club_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": true,
+   "returns": "boolean",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "s",
+   "acl_default": false,
+   "definition_md5": "7ac9076232a456a935b78ab9c418d5b0"
+  },
+  "club.trg_comments_bi()": {
+   "acl": [
+    [
+     "app_club_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_club_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "7a3bb34bc1c02831f5ab4e41a7aab0de"
+  },
+  "club.trg_comments_bu()": {
+   "acl": [
+    [
+     "app_club_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_club_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "fc4bfa0fe9d73a60d6aad3a2d9ac3989"
+  }
+ },
+ "relations": {
+  "public.club__posts": {
+   "acl": [
+    [
+     "app_club_owner",
+     "DELETE",
+     false,
+     "app_club_owner"
+    ],
+    [
+     "app_club_owner",
+     "INSERT",
+     false,
+     "app_club_owner"
+    ],
+    [
+     "app_club_owner",
+     "MAINTAIN",
+     false,
+     "app_club_owner"
+    ],
+    [
+     "app_club_owner",
+     "REFERENCES",
+     false,
+     "app_club_owner"
+    ],
+    [
+     "app_club_owner",
+     "SELECT",
+     false,
+     "app_club_owner"
+    ],
+    [
+     "app_club_owner",
+     "TRIGGER",
+     false,
+     "app_club_owner"
+    ],
+    [
+     "app_club_owner",
+     "TRUNCATE",
+     false,
+     "app_club_owner"
+    ],
+    [
+     "app_club_owner",
+     "UPDATE",
+     false,
+     "app_club_owner"
+    ],
+    [
+     "authenticated",
+     "DELETE",
+     false,
+     "app_club_owner"
+    ],
+    [
+     "authenticated",
+     "INSERT",
+     false,
+     "app_club_owner"
+    ],
+    [
+     "authenticated",
+     "SELECT",
+     false,
+     "app_club_owner"
+    ],
+    [
+     "authenticated",
+     "UPDATE",
+     false,
+     "app_club_owner"
+    ]
+   ],
+   "rls": true,
+   "kind": "r",
+   "owner": "app_club_owner",
+   "rules": [],
+   "columns": [
+    [
+     "id",
+     "uuid",
+     true,
+     "gen_random_uuid()",
+     "",
+     "",
+     []
+    ],
+    [
+     "created_at",
+     "timestamp with time zone",
+     true,
+     "now()",
+     "",
+     "",
+     []
+    ],
+    [
+     "author",
+     "uuid",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "title",
+     "text",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "body",
+     "text",
+     true,
+     null,
+     "",
+     "",
+     []
+    ]
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX club__posts_pkey ON public.club__posts USING btree (id)"
+   ],
+   "options": null,
+   "inherits": [],
+   "policies": [
+    [
+     "app_builder_frozen_d",
+     "d",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_writable('club'::text) AS app_writable)",
+     null
+    ],
+    [
+     "app_builder_frozen_i",
+     "a",
+     false,
+     [
+      "public"
+     ],
+     null,
+     "( SELECT app_builder.app_writable('club'::text) AS app_writable)"
+    ],
+    [
+     "app_builder_frozen_u",
+     "w",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_writable('club'::text) AS app_writable)",
+     "( SELECT app_builder.app_writable('club'::text) AS app_writable)"
+    ],
+    [
+     "app_builder_open",
+     "r",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_open('club'::text) AS app_open)",
+     null
+    ],
+    [
+     "app_builder_wall",
+     "*",
+     false,
+     [
+      "authenticated"
+     ],
+     "( SELECT app_builder.in_app('club'::text) AS in_app)",
+     "( SELECT app_builder.in_app('club'::text) AS in_app)"
+    ],
+    [
+     "posts_del_1",
+     "d",
+     true,
+     [
+      "authenticated"
+     ],
+     "(author = ( SELECT app_builder.uid() AS uid))",
+     null
+    ],
+    [
+     "posts_del_2",
+     "d",
+     true,
+     [
+      "authenticated"
+     ],
+     "( SELECT app_builder.has_role('club'::text, 'president'::text) AS has_role)",
+     null
+    ],
+    [
+     "posts_ins_1",
+     "a",
+     true,
+     [
+      "authenticated"
+     ],
+     null,
+     "true"
+    ],
+    [
+     "posts_sel_1",
+     "r",
+     true,
+     [
+      "authenticated"
+     ],
+     "true",
+     null
+    ],
+    [
+     "posts_upd_1",
+     "w",
+     true,
+     [
+      "authenticated"
+     ],
+     "(author = ( SELECT app_builder.uid() AS uid))",
+     "(author = ( SELECT app_builder.uid() AS uid))"
+    ]
+   ],
+   "triggers": [
+    [
+     "trg_bi",
+     "O",
+     "CREATE TRIGGER trg_bi BEFORE INSERT ON public.club__posts FOR EACH ROW EXECUTE FUNCTION club.trg_posts_bi()",
+     "club.trg_posts_bi"
+    ],
+    [
+     "trg_bu",
+     "O",
+     "CREATE TRIGGER trg_bu BEFORE UPDATE ON public.club__posts FOR EACH ROW EXECUTE FUNCTION club.trg_posts_bu()",
+     "club.trg_posts_bu"
+    ]
+   ],
+   "view_def": null,
+   "force_rls": false,
+   "partition": false,
+   "acl_default": false,
+   "constraints": [
+    [
+     "club__posts_author_fkey",
+     "f",
+     "FOREIGN KEY (author) REFERENCES auth.users(id) ON DELETE CASCADE",
+     true
+    ],
+    [
+     "club__posts_body_check",
+     "c",
+     "CHECK ((char_length(body) <= 5000))",
+     true
+    ],
+    [
+     "club__posts_pkey",
+     "p",
+     "PRIMARY KEY (id)",
+     true
+    ],
+    [
+     "club__posts_title_check",
+     "c",
+     "CHECK ((char_length(title) <= 200))",
+     true
+    ]
+   ],
+   "persistence": "p"
+  },
+  "public.club__comments": {
+   "acl": [
+    [
+     "app_club_owner",
+     "DELETE",
+     false,
+     "app_club_owner"
+    ],
+    [
+     "app_club_owner",
+     "INSERT",
+     false,
+     "app_club_owner"
+    ],
+    [
+     "app_club_owner",
+     "MAINTAIN",
+     false,
+     "app_club_owner"
+    ],
+    [
+     "app_club_owner",
+     "REFERENCES",
+     false,
+     "app_club_owner"
+    ],
+    [
+     "app_club_owner",
+     "SELECT",
+     false,
+     "app_club_owner"
+    ],
+    [
+     "app_club_owner",
+     "TRIGGER",
+     false,
+     "app_club_owner"
+    ],
+    [
+     "app_club_owner",
+     "TRUNCATE",
+     false,
+     "app_club_owner"
+    ],
+    [
+     "app_club_owner",
+     "UPDATE",
+     false,
+     "app_club_owner"
+    ],
+    [
+     "authenticated",
+     "DELETE",
+     false,
+     "app_club_owner"
+    ],
+    [
+     "authenticated",
+     "INSERT",
+     false,
+     "app_club_owner"
+    ],
+    [
+     "authenticated",
+     "SELECT",
+     false,
+     "app_club_owner"
+    ],
+    [
+     "authenticated",
+     "UPDATE",
+     false,
+     "app_club_owner"
+    ]
+   ],
+   "rls": true,
+   "kind": "r",
+   "owner": "app_club_owner",
+   "rules": [],
+   "columns": [
+    [
+     "id",
+     "uuid",
+     true,
+     "gen_random_uuid()",
+     "",
+     "",
+     []
+    ],
+    [
+     "created_at",
+     "timestamp with time zone",
+     true,
+     "now()",
+     "",
+     "",
+     []
+    ],
+    [
+     "post_id",
+     "uuid",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "author",
+     "uuid",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "body",
+     "text",
+     true,
+     null,
+     "",
+     "",
+     []
+    ]
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX club__comments_pkey ON public.club__comments USING btree (id)"
+   ],
+   "options": null,
+   "inherits": [],
+   "policies": [
+    [
+     "app_builder_frozen_d",
+     "d",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_writable('club'::text) AS app_writable)",
+     null
+    ],
+    [
+     "app_builder_frozen_i",
+     "a",
+     false,
+     [
+      "public"
+     ],
+     null,
+     "( SELECT app_builder.app_writable('club'::text) AS app_writable)"
+    ],
+    [
+     "app_builder_frozen_u",
+     "w",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_writable('club'::text) AS app_writable)",
+     "( SELECT app_builder.app_writable('club'::text) AS app_writable)"
+    ],
+    [
+     "app_builder_open",
+     "r",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_open('club'::text) AS app_open)",
+     null
+    ],
+    [
+     "app_builder_wall",
+     "*",
+     false,
+     [
+      "authenticated"
+     ],
+     "( SELECT app_builder.in_app('club'::text) AS in_app)",
+     "( SELECT app_builder.in_app('club'::text) AS in_app)"
+    ],
+    [
+     "comments_del_1",
+     "d",
+     true,
+     [
+      "authenticated"
+     ],
+     "(author = ( SELECT app_builder.uid() AS uid))",
+     null
+    ],
+    [
+     "comments_del_2",
+     "d",
+     true,
+     [
+      "authenticated"
+     ],
+     "( SELECT app_builder.has_role('club'::text, 'president'::text) AS has_role)",
+     null
+    ],
+    [
+     "comments_ins_1",
+     "a",
+     true,
+     [
+      "authenticated"
+     ],
+     null,
+     "club.chk_posts_1(post_id)"
+    ],
+    [
+     "comments_sel_1",
+     "r",
+     true,
+     [
+      "authenticated"
+     ],
+     "club.chk_posts_1(post_id)",
+     null
+    ],
+    [
+     "comments_upd_1",
+     "w",
+     true,
+     [
+      "authenticated"
+     ],
+     "(author = ( SELECT app_builder.uid() AS uid))",
+     "(author = ( SELECT app_builder.uid() AS uid))"
+    ]
+   ],
+   "triggers": [
+    [
+     "trg_bi",
+     "O",
+     "CREATE TRIGGER trg_bi BEFORE INSERT ON public.club__comments FOR EACH ROW EXECUTE FUNCTION club.trg_comments_bi()",
+     "club.trg_comments_bi"
+    ],
+    [
+     "trg_bu",
+     "O",
+     "CREATE TRIGGER trg_bu BEFORE UPDATE ON public.club__comments FOR EACH ROW EXECUTE FUNCTION club.trg_comments_bu()",
+     "club.trg_comments_bu"
+    ]
+   ],
+   "view_def": null,
+   "force_rls": false,
+   "partition": false,
+   "acl_default": false,
+   "constraints": [
+    [
+     "club__comments_author_fkey",
+     "f",
+     "FOREIGN KEY (author) REFERENCES auth.users(id) ON DELETE CASCADE",
+     true
+    ],
+    [
+     "club__comments_body_check",
+     "c",
+     "CHECK ((char_length(body) <= 1000))",
+     true
+    ],
+    [
+     "club__comments_pkey",
+     "p",
+     "PRIMARY KEY (id)",
+     true
+    ],
+    [
+     "club__comments_post_id_fkey",
+     "f",
+     "FOREIGN KEY (post_id) REFERENCES public.club__posts(id) ON DELETE CASCADE",
+     true
+    ]
+   ],
+   "persistence": "p"
+  }
+ }
+}
