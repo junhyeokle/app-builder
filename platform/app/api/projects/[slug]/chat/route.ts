@@ -41,7 +41,27 @@ type CoreGap = {
   confirmedByUser?: boolean;
 };
 type GapChoice = { id: string; label: string; reply: string };
-type ChatMsg = { role: 'user' | 'ai'; text: string; model?: string; coreGaps?: CoreGap[]; gapChoices?: GapChoice[] };
+// `gapResolved`: the button id the user pressed on this confirmation (it is
+// then closed); a confirmation without it is still open.
+type ChatMsg = { role: 'user' | 'ai'; text: string; model?: string; coreGaps?: CoreGap[]; gapChoices?: GapChoice[]; gapResolved?: string };
+
+const GAP_CHOICE_IDS = ['reduced', 'wait', 'change'];
+
+/** Index of the newest ai message whose gap choices are still open, or -1. */
+function openGapIndex(msgs: ChatMsg[]): number {
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    const m = msgs[i];
+    if (m.role === 'ai' && m.gapChoices?.length) return m.gapResolved ? -1 : i;
+  }
+  return -1;
+}
+
+/** Closes the open confirmation, if any, with the button that was pressed. */
+function markGapResolved(msgs: ChatMsg[], used: unknown) {
+  if (typeof used !== 'string' || !GAP_CHOICE_IDS.includes(used)) return;
+  const i = openGapIndex(msgs);
+  if (i >= 0) msgs[i] = { ...msgs[i], gapResolved: used };
+}
 
 const GAP_TEXT_MAX = 400;
 const isShortText = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0 && v.length <= GAP_TEXT_MAX;
@@ -158,7 +178,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   // A choice button's structured answer to a core-gap confirmation
   // (generator/lib/core-gaps.js): only these three ids exist, anything else
   // is ignored - typed text never counts as a choice.
-  const gapChoice = typeof body?.gapChoice === 'string' && ['reduced', 'wait', 'change'].includes(body.gapChoice) ? body.gapChoice : null;
+  const gapChoice = typeof body?.gapChoice === 'string' && GAP_CHOICE_IDS.includes(body.gapChoice) ? body.gapChoice : null;
 
   const supabase = await createClient();
   const { data: userData } = await supabase.auth.getUser();
@@ -472,11 +492,15 @@ async function handleTurn({ db, user, slug, message, gapChoice, project, lockedA
 
     const messages: ChatMsg[] = [...existingMessages, { role: 'user', text: message }];
     try {
-      const result = await runGenerator('freeform-analyze.js', gapChoice ? [`--gap-choice=${gapChoice}`] : []);
+      // A choice counts only while a confirmation is open in this
+      // project's conversation (the generator checks its own state again).
+      const openChoice = gapChoice && openGapIndex(existingMessages) >= 0 ? gapChoice : null;
+      const result = await runGenerator('freeform-analyze.js', openChoice ? [`--gap-choice=${openChoice}`] : []);
 
       if (result.type === 'question') {
         const questionGaps = coreGapsOf(result.coreGaps);
         const gapChoices = gapChoicesOf(result.gapChoices);
+        markGapResolved(messages, result.gapChoiceUsed);
         messages.push({
           role: 'ai',
           text: result.question as string,
@@ -487,6 +511,7 @@ async function handleTurn({ db, user, slug, message, gapChoice, project, lockedA
         return NextResponse.json({
           type: 'question',
           question: result.question,
+          ...(typeof result.gapChoiceUsed === 'string' ? { gapChoiceUsed: result.gapChoiceUsed } : {}),
           ...(questionGaps && questionGaps.length > 0 ? { coreGaps: questionGaps } : {}),
           ...(gapChoices ? { gapChoices } : {}),
         });
@@ -494,6 +519,7 @@ async function handleTurn({ db, user, slug, message, gapChoice, project, lockedA
 
       // type === 'freeform_discovery_complete'
       const generateOk = result.generateOk as boolean;
+      markGapResolved(messages, result.gapChoiceUsed);
 
       // What the discovery conversation actually agreed on, persisted so
       // anything later can answer "what was this app supposed to do?". It
@@ -600,6 +626,7 @@ async function handleTurn({ db, user, slug, message, gapChoice, project, lockedA
           appName,
           note,
           generateOk: true,
+          ...(typeof result.gapChoiceUsed === 'string' ? { gapChoiceUsed: result.gapChoiceUsed } : {}),
           model: servedModel,
           ...(builtGaps.length > 0 ? { coreGaps: builtGaps } : {}),
           ...(deviceFeed ? { deviceFeed: publicFeed(deviceFeed), device } : {}),

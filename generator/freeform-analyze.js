@@ -317,16 +317,13 @@ async function main() {
   // anonymous / backend sign-in is the connection code, not accounts.
   // What the model reported about core gaps (lib/core-gaps.js) over ALL its
   // replies of this turn, merged: a later reply that leaves the block out or
-  // says [] never erases an earlier gap. `decision` is the model's reading of
-  // the user's reply to an open confirmation, from its FIRST reply (the one
-  // that answers the user; nudge replies do not repeat it).
-  const turnGaps = { list: [], lastStatus: 'ok', decision: undefined };
+  // says [] never erases an earlier gap.
+  const turnGaps = { list: [], lastStatus: 'ok' };
   const parseReply = (text) => {
     const p = parseModelReply(text);
     const report = coreGaps.readGaps(text);
     turnGaps.lastStatus = report.status;
     turnGaps.list = coreGaps.mergeGaps(turnGaps.list, report.gaps);
-    if (turnGaps.decision === undefined) turnGaps.decision = coreGaps.readDecision(text);
     return { ...p, state: normalisePaymentState(normaliseBackendState(p.state, texts), texts) };
   };
 
@@ -340,6 +337,8 @@ async function main() {
             state,
             ...(gaps && gaps.length > 0 ? { coreGaps: gaps } : {}),
             ...(choices ? { gapChoices: choices } : {}),
+            // The button this turn consumed (the platform marks the old confirmation resolved).
+            ...(structuredChoice ? { gapChoiceUsed: structuredChoice } : {}),
             llmUsage: llmUsage(),
           })
       );
@@ -352,10 +351,11 @@ async function main() {
 
   // --- core gaps: the state, and the user's answer to an open confirmation -----
   // A different_product gap told to the user last turn is open until they
-  // DECIDE: a button (structured choice) or typed words that the model reads
-  // as an explicit "reduced" / "wait" / "change". Free text is never matched
-  // by keyword here. "wait" is answered in fixed words; anything unclear keeps
-  // the gate closed (the model answers a question about it).
+  // DECIDE, and only a BUTTON decides (the structured choice): typed text is
+  // never consent, however it is phrased and whatever the model makes of it.
+  // "wait" is answered in fixed words; anything typed keeps the gate closed
+  // (the model answers a question, or analyses a new idea again; gaps are
+  // sticky).
   const { state: gapState, corrupt: gapStateCorrupt } = coreGaps.readGapState(projectId);
   let priorGaps = gapState.gaps;
   const pendingBefore = gapState.pending;
@@ -392,19 +392,6 @@ async function main() {
   let replyText = await sendTurn(model, updatedHistory, userMessage);
   let parsed = parseReply(replyText);
 
-  if (pendingBefore && !structuredChoice) {
-    const decision = turnGaps.decision;
-    if (decision === 'reduced') {
-      coreGaps.acknowledge(gapState, pendingBefore.gaps);
-      gapState.pending = null;
-    } else if (decision === 'change') {
-      forgetOldIdea();
-    } else if (decision === 'wait') {
-      answerWait();
-      return;
-    }
-  }
-
   // Device backstop for a QUESTION: a device app's reply must never ask for
   // the user's Firebase / server settings or steer the app onto their
   // backend. One nudge; if the reply still does, a fixed explanation and the
@@ -412,7 +399,7 @@ async function main() {
   if (parsed.type === 'question') {
     const problem = deviceBackendProblem(parsed, texts);
     if (problem) {
-      replyText = await sendTurn(model, updatedHistory, `${deviceBackendNudge(problem)} Keep your ===GAPS=== block (and ===GAPDECISION=== if you gave one) exactly as in your last reply.`);
+      replyText = await sendTurn(model, updatedHistory, `${deviceBackendNudge(problem)} Keep your ===GAPS=== block exactly as in your last reply.`);
       parsed = parseReply(replyText);
       if (parsed.type === 'question' && deviceBackendProblem(parsed, texts)) {
         parsed = deviceBackendQuestion(parsed.state, texts);
@@ -433,7 +420,7 @@ async function main() {
       const issues = [];
       if (unresolved.length > 0) issues.push(`these high-relevance items are still unresolved: ${JSON.stringify(unresolved)}`);
       for (const p of extra) issues.push(p);
-      const nudge = `[system note, not from the user] You tried to finalize, but ${issues.join('; ')}. If any of this still needs the user's decision, do not finalize yet - go back to ===QUESTION=== mode and ask about the single most important one next; otherwise finalize again with it corrected. Keep your ===GAPS=== block (and ===GAPDECISION=== if you gave one) exactly as in your last reply.`;
+      const nudge = `[system note, not from the user] You tried to finalize, but ${issues.join('; ')}. If any of this still needs the user's decision, do not finalize yet - go back to ===QUESTION=== mode and ask about the single most important one next; otherwise finalize again with it corrected. Keep your ===GAPS=== block exactly as in your last reply.`;
       replyText = await sendTurn(model, updatedHistory, nudge);
       parsed = parseReply(replyText);
     }
@@ -481,7 +468,7 @@ async function main() {
     turnGaps.list = coreGaps.mergeGaps(turnGaps.list, again.status === 'ok' ? again.gaps : coreGaps.stateEvidenceGaps(parsed.state));
   }
   // 2. Sticky: nothing is ever removed from the known gaps by a later reply;
-  //    an unconfirmed different_product gap stays until a decision above.
+  //    an unconfirmed different_product gap stays until a button decides.
   const reportedNow = skipGateOnQuestion && parsed.type === 'question' ? turnGaps.list.filter((g) => g.productChange === 'reduced') : turnGaps.list;
   gapState.gaps = coreGaps.mergeGaps(gapState.gaps, reportedNow);
   // 3. An open different_product gap stops everything: whatever the model
@@ -626,6 +613,7 @@ async function main() {
           // the platform to keep in the spec and show: a later modification and
           // a later "this is possible now" upgrade start from it.
           coreGaps: recordedGaps,
+          ...(structuredChoice ? { gapChoiceUsed: structuredChoice } : {}),
           // The agreed device payload contract (lib/device-feed.js), or null:
           // the platform provisions the device and shows the guide from it.
           deviceFeed: deviceContract ? { contract: deviceContract } : null,

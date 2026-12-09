@@ -33,12 +33,11 @@
 //                      'reduced' - one feature of an otherwise right app is
 //                      missing; listed, the build goes on.
 //
-// What counts as the user's consent (the decision must never be guessed from
-// free text by this code): the platform's choice BUTTONS send a structured
-// choice id (`--gap-choice=`); for typed text the MODEL classifies the reply in
-// its own structured `gapDecision`, and anything but an explicit 'reduced' is
-// not approval. Gaps are sticky: an unconfirmed different_product gap is
-// cleared only by a decision, never because a later reply forgot it.
+// What counts as the user's consent: ONLY the platform's choice BUTTONS, which
+// send a structured choice id (`--gap-choice=`). Typed text is never consent -
+// not by keyword, not by the model's reading of it. Gaps are sticky: an
+// unconfirmed different_product gap is cleared only by a button, never because
+// a later reply forgot it.
 const fs = require('fs');
 const { gapStateReadPath, gapStateWritePath, writeFileAtomic } = require('./state-paths');
 const { GAP_CAPABILITIES, UNAVAILABLE_STATE_GAPS } = require('./capabilities');
@@ -46,7 +45,6 @@ const { GAP_CAPABILITIES, UNAVAILABLE_STATE_GAPS } = require('./capabilities');
 const MAX_GAPS = 4;
 const MAX_FIELD = 300;
 const CAPABILITY_IDS = GAP_CAPABILITIES.map((c) => c.id);
-const DECISIONS = ['reduced', 'wait', 'change', 'unclear'];
 // The ids a button can send.
 const CHOICE_IDS = ['reduced', 'wait', 'change'];
 
@@ -60,11 +58,7 @@ Classify productChange by the user's OWN words - who uses the app and who sees w
 - "different_product": the request's central purpose needs the missing capability, so what can be built is another kind of app. Examples: customers ordering from their OWN phones for an owner to see (what exists is a one-device order app at the counter); many people buying from and selling to each other (what exists is a personal list); a study planner whose point is the group sharing progress (what exists is a personal planner). whatYouGetInstead must then say it as "<what they asked for>가 아니라, <what they get>이 됩니다" - in the user's language, no jargon.
 - "reduced": the app is still the right app and one feature is missing (a leaderboard in a single-player game, a push alert in a planner). whatYouGetInstead says what they get in its place.
 Plain words only: never "RLS", "서버", "백엔드", "DB", "API". Keep the block unchanged from one reply to the next unless the user's decisions change it (the platform remembers what the user already confirmed). When a gap is "different_product" do not ask the user about it yourself and do not soften it: the platform asks that confirmation in fixed words, separately. Do not mention an impossibility in your own message that is not in this block.
-CONFIRMATION TURNS: when your previous message is the platform's confirmation (it states what the app will and will not be and asks 어떻게 할까요?), every reply of yours ALSO carries ===GAPDECISION=== with exactly one word, judged from the user's latest message only:
-- reduced: ONLY if the user plainly chooses to build the app as the confirmation describes (e.g. "줄어든 버전으로 만들어 주세요", "그 매장 기기용 앱으로 만들어 줘"). A bare "응" / "네" / "만들어줘", a question, a request to explain, or any hesitation is NOT reduced.
-- wait: they would rather wait until it is possible / not build now.
-- change: they change or replace the idea (they describe a different or modified app).
-- unclear: anything else. If they asked a question about the confirmation, ANSWER it in ===QUESTION=== in plain words (what the missing part is, what the app would be, what they can do); the platform shows the choices again. Never finalize while the decision is not "reduced".`;
+CONFIRMATION TURNS: when a different_product gap is open, the platform shows the user a warning with three BUTTONS under it (build the reduced version / wait / change the idea). Only those buttons can give consent - you can NEVER accept it. Never ask the user to type an agreement phrase, never say that a typed reply will start the build, never treat a typed "응" / "네" / "만들어줘" / "이대로 해줘" as consent. If the user types such a yes, answer in one or two plain sentences that the choice is made with the buttons under the warning. If they ask a question about the missing part, ANSWER it in ===QUESTION=== in plain words (what is missing, what the app would be instead, what they can do). If they describe a new or changed idea, analyse it as usual and report the ===GAPS=== block again. Do not finalize while a different_product gap is open: the platform enforces it anyway.`;
 
 // For the freeform-modify.js prompt: a change that needs a capability the
 // platform does not have must be said, not half-built.
@@ -73,7 +67,6 @@ const GAP_MODIFY_RULE = `CORE GAP CHECK - set "coreGap" in your answer (null whe
 // --- reading what the model reported ------------------------------------------
 
 const GAPS_BLOCK = /===GAPS(?:===)?([\s\S]*?)===END(?:===)?/;
-const DECISION_BLOCK = /===GAPDECISION(?:===)?([\s\S]*?)===END(?:===)?/;
 
 const clip = (s) => String(s).trim().slice(0, MAX_FIELD);
 const isText = (v) => typeof v === 'string' && v.trim().length > 0;
@@ -110,13 +103,6 @@ function readGaps(text) {
   const gaps = mergeGaps([], parsed.map(cleanGap).filter(Boolean));
   if (parsed.length > 0 && gaps.length === 0) return { status: 'malformed', gaps: [] };
   return { status: 'ok', gaps };
-}
-
-/** The model's own judgement of the user's reply to a confirmation: one of DECISIONS; anything missing or odd is 'unclear'. */
-function readDecision(text) {
-  const m = String(text).match(DECISION_BLOCK);
-  const word = m ? m[1].trim().toLowerCase().replace(/^["'`]+|["'`.]+$/g, '') : '';
-  return DECISIONS.includes(word) ? word : 'unclear';
 }
 
 /** A structured choice id (what a button sends), or null. */
@@ -162,7 +148,7 @@ const sameGap = (a, b) => gapKey(a) === gapKey(b);
 /**
  * `known` plus `fresh`: the same capability -> the fresh wording replaces, but
  * severity only ratchets UP (a later "reduced" never lowers a stored
- * different_product: only the user's decision does). Nothing is removed by a
+ * different_product: only the user's button does). Nothing is removed by a
  * report. Over MAX_GAPS the oldest REDUCED gaps go first; different_product
  * gaps are never evicted (the list may then exceed MAX_GAPS).
  */
@@ -184,7 +170,7 @@ function mergeGaps(known, fresh) {
 // --- state ---------------------------------------------------------------------
 
 // { version, gaps, acknowledged, pending }
-//   gaps          every gap reported so far, STICKY: only a decision removes one
+//   gaps          every gap reported so far, STICKY: only a button removes one
 //   acknowledged  different_product gaps the user chose to build the reduced version of (per capability)
 //   pending       null, or the open confirmation: { asks, notApproved, gaps, state }
 //                 (state: the last requirement state, kept so a code-written
@@ -277,18 +263,18 @@ function confirmationText(gaps, texts, { asks = 1 } = {}) {
   const dp = gaps.filter((g) => g.productChange === 'different_product');
   const what = dp.slice(0, 2).map((g) => endSentence(g.whatYouGetInstead)).join(' ');
   if (hasHangul(texts)) {
-    if (asks > 1) return `아직 어떻게 할지 분명하게 듣지 못했어요. ${what}\n아래 세 가지 중 하나를 골라 주세요.`;
+    if (asks > 1) return `아직 버튼으로 선택하지 않으셨어요. ${what}\n아래 세 버튼 중 하나를 눌러 주세요. 글로 적은 답은 선택으로 받지 않아요.`;
     return `이대로 만들면 말씀하신 것과 다른 종류의 앱이 돼요. ${what}\n어떻게 할까요?`;
   }
-  if (asks > 1) return `I still have not heard a clear choice. ${what}\nPlease pick one of the three below.`;
+  if (asks > 1) return `You have not chosen with a button yet. ${what}\nPlease press one of the three buttons below. A typed answer is not taken as a choice.`;
   return `Built as things stand, this would be a different kind of app than the one you described. ${what}\nWhat would you like to do?`;
 }
 
 /** Said after the second answer that chose nothing: still not building. */
 function notApprovedLine(texts) {
   return hasHangul(texts)
-    ? '선택해 주시기 전에는 앱을 만들지 않아요. 새 아이디어를 바로 적어 주셔도 돼요.'
-    : 'I will not build the app until you choose. You can also just type a new idea.';
+    ? '버튼으로 선택해 주시기 전에는 앱을 만들지 않아요. 아이디어를 바꾸고 싶으시면 "아이디어 바꾸기"를 눌러 주세요.'
+    : 'I will not build the app until you choose with a button. To start over, press "Change the idea".';
 }
 
 function waitingText(texts) {
@@ -365,7 +351,6 @@ module.exports = {
   RECHECK_PROMPT,
   cleanGap,
   readGaps,
-  readDecision,
   choiceId,
   stateEvidenceGaps,
   mergeGaps,

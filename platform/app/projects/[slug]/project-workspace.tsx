@@ -24,7 +24,7 @@ type CoreGap = {
 type GapChoice = { id: string; label: string; reply: string };
 
 // `model`: the generation model that produced an ai message, when one did.
-type ChatMessage = { role: 'user' | 'ai'; text: string; model?: string; coreGaps?: CoreGap[]; gapChoices?: GapChoice[] };
+type ChatMessage = { role: 'user' | 'ai'; text: string; model?: string; coreGaps?: CoreGap[]; gapChoices?: GapChoice[]; gapResolved?: string };
 
 // What POST /api/projects/[slug]/chat can return. Previously this was the
 // implicit `any` from res.json(); naming it means a route change that drops a
@@ -42,6 +42,8 @@ type ChatResponse = {
   question?: string;
   coreGaps?: CoreGap[];
   gapChoices?: GapChoice[];
+  /** The button this turn consumed (the old confirmation is then closed). */
+  gapChoiceUsed?: string;
   message?: string;
   note?: string;
   appName?: string;
@@ -78,10 +80,26 @@ const EXAMPLES = ['음반 감상 기록 앱', '동아리 출석부', '냉장고 
 // (longer than lib/generator-runs.ts KILL_GRACE_MS).
 const CANCEL_RESPONSE_WAIT_MS = 30_000;
 
-// An old confirmation message: what the user answered (the buttons are gone).
-function resolvedChoice(m: ChatMessage, next: ChatMessage | undefined): string | undefined {
-  if (!m.gapChoices?.length || !next) return undefined;
-  const picked = m.gapChoices.find((c) => c.reply === next.text);
+// Index of the newest confirmation whose buttons are still open, or -1. It
+// stays open across typed messages and reloads (the messages are stored with
+// it) until a button closes it - only a button is consent.
+function openGapIndex(list: ChatMessage[]): number {
+  for (let i = list.length - 1; i >= 0; i--) {
+    const m = list[i];
+    if (m.role === 'ai' && m.gapChoices?.length) return m.gapResolved ? -1 : i;
+  }
+  return -1;
+}
+
+function withGapResolved(list: ChatMessage[], used: string | undefined): ChatMessage[] {
+  const i = used ? openGapIndex(list) : -1;
+  return i < 0 ? list : list.map((m, n) => (n === i ? { ...m, gapResolved: used } : m));
+}
+
+// An old confirmation message: what the user answered.
+function resolvedChoice(m: ChatMessage, isOpen: boolean): string | undefined {
+  if (!m.gapChoices?.length || isOpen) return undefined;
+  const picked = m.gapChoices.find((c) => c.id === m.gapResolved);
   return picked ? `선택함 · ${picked.label}` : '이후 대화로 이어갔어요';
 }
 
@@ -458,7 +476,7 @@ export function ProjectWorkspace({
     // present, and an absent one would have rendered an empty bubble.
     if (result.type === 'question') {
       setMessages((m) => [
-        ...m,
+        ...withGapResolved(m, result.gapChoiceUsed),
         {
           role: 'ai',
           text: result.question ?? '(응답을 받지 못했어요)',
@@ -469,7 +487,7 @@ export function ProjectWorkspace({
       setProject((p) => ({ ...p, status: 'chatting' }));
     } else if (result.type === 'spec') {
       setMessages((m) => [
-        ...m,
+        ...withGapResolved(m, result.gapChoiceUsed),
         {
           ...withModel(result.note || (result.generateOk ? '앱이 생성됐습니다.' : '생성 중 오류가 발생했습니다.'), result.model),
           ...(result.coreGaps?.length ? { coreGaps: result.coreGaps } : {}),
@@ -726,6 +744,7 @@ export function ProjectWorkspace({
   // Shared between the landing (once a conversation has started) and the
   // split-view chat pane - same thread rendering either way, just a
   // different surrounding container/width.
+  const openGap = openGapIndex(messages);
   const conversation = (
     <div className="conversation">
       {messages.map((m, i) =>
@@ -737,9 +756,9 @@ export function ProjectWorkspace({
           <div className="ai-message" key={i}>
             <div className="ai-badge">A</div>
             <div className="message-content">
-              {m.coreGaps && m.coreGaps.length > 0 && <CoreGapBlock gaps={m.coreGaps} resolved={resolvedChoice(m, messages[i + 1])} />}
+              {m.coreGaps && m.coreGaps.length > 0 && <CoreGapBlock gaps={m.coreGaps} resolved={resolvedChoice(m, i === openGap)} />}
               <p>{m.text}</p>
-              {m.gapChoices && m.gapChoices.length > 0 && i === messages.length - 1 && (
+              {m.gapChoices && m.gapChoices.length > 0 && i === openGap && (
                 <div className="gap-choices">
                   {m.gapChoices.map((choice, n) => (
                     <button

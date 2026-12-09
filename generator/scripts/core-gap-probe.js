@@ -83,10 +83,9 @@ function unit() {
     && gaps.modifyGapOf({ ...CAFE, evidence: '주문하게 ... 손님이' }, req) === undefined && gaps.modifyGapOf({ ...CAFE, evidence: '손 … 줘' }, req) === undefined,
     'modify gap: spacing differences and an ellipsis-shortened quote still match; pieces out of order or one character long do not');
 
-  // the decision comes from the model's structured field only
-  const dec = (w) => `===GAPDECISION===\n${w}\n===END===`;
-  check(['reduced', 'wait', 'change', 'unclear'].every((w) => gaps.readDecision(dec(w)) === w) && gaps.readDecision('no block') === 'unclear' && gaps.readDecision(dec('yes please')) === 'unclear' && gaps.readDecision(dec('"Reduced".')) === 'reduced',
-    'decision: reduced / wait / change / unclear from the block; missing or any other word is unclear (not approval)');
+  // consent is the button only: no model-judged decision exists, and the prompt forbids accepting typed consent
+  check(typeof gaps.readDecision === 'undefined' && !/GAPDECISION/.test(gaps.GAP_PROMPT_RULE) && /can NEVER accept it/.test(gaps.GAP_PROMPT_RULE) && /Never ask the user to type an agreement phrase/.test(gaps.GAP_PROMPT_RULE),
+    'consent: there is no typed/model decision route; the prompt says the model can never accept consent nor ask for a typed phrase');
   check(gaps.choiceId('reduced') === 'reduced' && gaps.choiceId('만들어줘') === null && gaps.choiceId(undefined) === null && gaps.choiceId('__proto__') === null, 'choice id: only the three structured ids');
   check(typeof gaps.classifyChoice === 'undefined', 'no keyword classifier of typed text exists any more');
 
@@ -201,11 +200,10 @@ Module._load = function (request, parent, isMain) {
   const KEYS = ['authentication', 'data_storage', 'realtime', 'location', 'messaging', 'notifications', 'rewards_points_abuse', 'media_upload', 'search_discovery', 'offline_support', 'payment', 'device_feed'];
   const state = (over = {}) => ({ ...Object.fromEntries(KEYS.map((k) => [k, { status: 'not_required', source: 'model_inferred', relevance: 'low', reason: 'probe' }])), ...over });
   const gapsPart = (g) => (g === undefined ? '' : `${block(g)}\n`);
-  const decPart = (d) => (d === undefined ? '' : `===GAPDECISION===\n${d}\n===END===\n`);
-  // gapsValue undefined = no GAPS block at all; decision undefined = no GAPDECISION block
-  const question = (text, gapsValue, decision, st = state()) => `===STATE===\n${JSON.stringify(st)}\n===END===\n${gapsPart(gapsValue)}${decPart(decision)}===QUESTION===\n${text}\n===END===`;
-  const finalize = (gapsValue, description = 'Cafe order app.', note = '좋아요, 지금부터 만들어볼게요!', decision, st = state()) =>
-    `===STATE===\n${JSON.stringify(st)}\n===END===\n${gapsPart(gapsValue)}${decPart(decision)}===DESCRIPTION===\n${description}\n===END===\n===NOTE===\n${note}\n===END===`;
+  // gapsValue undefined = no GAPS block at all
+  const question = (text, gapsValue, st = state()) => `===STATE===\n${JSON.stringify(st)}\n===END===\n${gapsPart(gapsValue)}===QUESTION===\n${text}\n===END===`;
+  const finalize = (gapsValue, description = 'Cafe order app.', note = '좋아요, 지금부터 만들어볼게요!', st = state()) =>
+    `===STATE===\n${JSON.stringify(st)}\n===END===\n${gapsPart(gapsValue)}===DESCRIPTION===\n${description}\n===END===\n===NOTE===\n${note}\n===END===`;
   const gapsOnly = (g) => `${block(g)}`; // the answer to the re-check call
   const freeformApp = JSON.stringify({ appName: '카페', note: 'probe', schemaSql: '', files: { 'src/app/index.tsx': 'export default function Index() { return null; }\n' } });
   const run = (slug, message, replies, extraArgs = []) =>
@@ -259,12 +257,12 @@ Module._load = function (request, parent, isMain) {
 
   // D. typed replies (review H1/M5): never approved by words; the model reads them ------
   let before = analyzeCalls();
-  r = await run('proj-gap-c', '이대로 만들어줘', [finalize([], 'Cafe.', '만들게요!', 'unclear')]);
+  r = await run('proj-gap-c', '이대로 만들어줘', [finalize([], 'Cafe.', '만들게요!')]);
   res = resultOf(r.out);
-  check(res?.type === 'question' && !freeformRan() && analyzeCalls() === before + 1 && res.gapChoices?.length === 3 && res.coreGaps?.[0]?.capability === 'shared_data' && /분명하게 듣지 못했어요/.test(res.question),
-    'D: "이대로 만들어줘" (model: unclear) even when the model finalizes and its report says [] -> not built; the gap is sticky, the confirmation comes back with the choices', r.err.slice(-400));
+  check(res?.type === 'question' && !freeformRan() && analyzeCalls() === before + 1 && res.gapChoices?.length === 3 && res.coreGaps?.[0]?.capability === 'shared_data' && /버튼으로 선택하지 않으셨어요/.test(res.question),
+    'D: "이대로 만들어줘" even when the model finalizes and its report says [] -> not built; the gap is sticky, the confirmation comes back with the choices', r.err.slice(-400));
   resetLog();
-  r = await run('proj-gap-c', '그 버전이 뭔데요?', [question('매장에 둔 기기 한 대에서만 주문을 받는 앱이에요. 손님 폰에서는 주문할 수 없어요. 어떻게 할까요?', undefined, 'unclear'), gapsOnly([])]);
+  r = await run('proj-gap-c', '그 버전이 뭔데요?', [question('매장에 둔 기기 한 대에서만 주문을 받는 앱이에요. 손님 폰에서는 주문할 수 없어요. 어떻게 할까요?', undefined), gapsOnly([])]);
   res = resultOf(r.out);
   check(res?.type === 'question' && /매장에 둔 기기 한 대/.test(res.question) && res.gapChoices?.length === 3 && res.coreGaps?.length >= 1 && !freeformRan() && analyzeCalls() === 2,
     'D: a question about the gap is ANSWERED by the model (its words shown), the gate stays closed, choices and block come back, and even a re-check that says [] cannot erase the open gap (sticky)', r.err.slice(-400));
@@ -272,7 +270,7 @@ Module._load = function (request, parent, isMain) {
   r = await run('proj-gap-c', '네', [question('좋아요.', [], undefined)]);
   res = resultOf(r.out);
   check(res?.type === 'question' && !freeformRan() && /만들지 않아요/.test(res.question) && gapStateOf('proj-gap-c').pending.notApproved === true,
-    'D: a reply with no decision from the model counts as unclear; after the second re-ask it says plainly that nothing is built until they choose', r.err.slice(-400));
+    'D: after the second re-ask it says plainly that nothing is built until they press a button', r.err.slice(-400));
 
   // E. the explicit choices ---------------------------------------------------------------
   resetLog();
@@ -287,12 +285,44 @@ Module._load = function (request, parent, isMain) {
     'E: the description and the build prompt carry the gap and "no faking"');
   check(gapStateOf('proj-gap-c') === null, 'E: state file removed after the successful build');
 
-  // E2. typed words the MODEL reads as an explicit "reduced"
+  // E2. typed consent never unlocks, however it is phrased and whatever the model does
   await gate('proj-gap-e2');
+  const phrasings = ['응 만들어줘', '네', 'ㅇㅇ', '이대로 만들어줘', '그대로 진행해', '줄어든 버전으로 만들어 주세요', REDUCED_TEXT, 'Build the reduced version', 'yes, go ahead', '손님 폰 말고 매장 기기 한 대짜리 앱으로 만들어 주세요', '좋아요. 동의합니다.'];
+  let unlocked = 0;
+  for (const phrase of phrasings) {
+    resetLog();
+    // the model "accepts": it finalizes, and even writes the old decision block
+    r = await run('proj-gap-e2', phrase, [`${finalize([CAFE], 'Cafe.', '좋아요!')}\n===GAPDECISION===\nreduced\n===END===`]);
+    res = resultOf(r.out);
+    if (r.code !== 0 || res?.type !== 'question' || freeformRan() || res.gapChoices?.length !== 3 || !gapStateOf('proj-gap-e2')?.pending) {
+      unlocked++;
+      console.log(`       not held for: ${phrase} -> ${r.out.slice(-200)} ${r.err.slice(-200)}`);
+    }
+  }
+  check(unlocked === 0, `E2: ${phrasings.length} typed phrasings (yes, exact button words, English, a description of the reduced app) with a model that finalizes -> never built, confirmation and buttons come back, state still pending`);
+  check(gapStateOf('proj-gap-e2').acknowledged.length === 0, 'E2: nothing was acknowledged by typing');
   resetLog();
-  r = await run('proj-gap-e2', '손님 폰 말고 매장 기기 한 대짜리 앱으로 만들어 주세요', [finalize([CAFE], 'Cafe.', '좋아요!', 'reduced')]);
+  r = await run('proj-gap-e2', REDUCED_TEXT, [finalize([CAFE], 'Cafe.')], CHOICE('reduced'));
   res = resultOf(r.out);
-  check(res?.type === 'freeform_discovery_complete' && freeformRan() && res.coreGaps?.[0]?.confirmedByUser === true, 'E2: typed words the model classifies "reduced" -> built, recorded as confirmed', r.err.slice(-400));
+  check(res?.type === 'freeform_discovery_complete' && freeformRan() && res.gapChoiceUsed === 'reduced' && res.coreGaps?.[0]?.confirmedByUser === true, 'E2: the same conversation, the button -> built, recorded as confirmed', r.err.slice(-300));
+
+  // E4. forged / stale structured choices
+  resetLog();
+  r = await run('proj-gap-e4', CAFE_REQUEST, [finalize([], 'Cafe.')], CHOICE('reduced'));
+  res = resultOf(r.out);
+  check(res?.type === 'freeform_discovery_complete' && !res.gapChoiceUsed && res.coreGaps.length === 0, 'E4: a forged "reduced" with no gap open is not consumed (nothing to confirm; a gap-free request builds as always)');
+  await gate('proj-gap-e5');
+  for (const bad of ['--gap-choice=build', '--gap-choice=', '--gap-choice=__proto__', '--gap-choice=Reduced']) {
+    resetLog();
+    r = await run('proj-gap-e5', '확인', [finalize([CAFE], 'Cafe.')], [bad]);
+    res = resultOf(r.out);
+    if (res?.type !== 'question' || freeformRan() || res.gapChoiceUsed) check(false, `E4: forged ${bad} unlocked or was consumed`);
+  }
+  check(!freeformRan() && gapStateOf('proj-gap-e5')?.pending, 'E4: unknown / malformed choice ids do nothing');
+  r = await run('proj-gap-e5', REDUCED_TEXT, [finalize([CAFE], 'Cafe.')], CHOICE('reduced'));
+  res = resultOf(r.out);
+  r = await run('proj-gap-e5', REDUCED_TEXT, [question('또 뭐가 필요해요?', [])], CHOICE('reduced'));
+  check(res?.type === 'freeform_discovery_complete' && gapStateOf('proj-gap-e5') === null && resultOf(r.out)?.gapChoiceUsed === undefined, 'E4: a stale second press (nothing pending any more) is not consumed');
 
   // E3. a NEW capability reported on the choice turn is a new question
   await gate('proj-gap-e3');
@@ -310,9 +340,9 @@ Module._load = function (request, parent, isMain) {
   check(res?.type === 'question' && /만들지 않을게요/.test(res.question) && analyzeCalls() === 0 && !freeformRan() && gapStateOf('proj-gap-g')?.pending && res.gapChoices?.length === 3,
     'F: the "wait" button -> told plainly it is not built, no model call, state still pending (a later choice still works)', r.err.slice(-400));
   resetLog();
-  r = await run('proj-gap-g', '일단 나중에 할게요', [question('x', [], 'wait')]);
+  r = await run('proj-gap-g', '일단 나중에 할게요', [question('알겠어요. 선택은 경고 아래 버튼으로 해 주세요.', [])]);
   res = resultOf(r.out);
-  check(res?.type === 'question' && /만들지 않을게요/.test(res.question) && !freeformRan() && gapStateOf('proj-gap-g')?.pending, 'F: typed words the model reads as "wait" -> the same fixed answer, nothing built', r.err.slice(-400));
+  check(res?.type === 'question' && /버튼/.test(res.question) && !freeformRan() && gapStateOf('proj-gap-g')?.pending && res.gapChoices?.length === 3, 'F: typed "wait" words are just a message: the model answers, the choice stays open', r.err.slice(-400));
 
   // G. change the idea ----------------------------------------------------------------------
   await gate('proj-gap-h');
@@ -323,17 +353,17 @@ Module._load = function (request, parent, isMain) {
     'G: the "change" button -> the model answers (not re-gated on the old gap), the state is clean (no file left)', r.err.slice(-400));
   await gate('proj-gap-h2');
   resetLog();
-  r = await run('proj-gap-h2', '카페 말고 독서 기록 앱으로 할래요', [question('좋아요, 독서 기록이군요. 무엇을 적을까요?', [CAFE], 'change')]);
+  r = await run('proj-gap-h2', '카페 말고 독서 기록 앱으로 할래요', [question('좋아요, 독서 기록이군요. 무엇을 적을까요?', [])]);
   res = resultOf(r.out);
-  check(res?.type === 'question' && !res.gapChoices && /독서 기록/.test(res.question) && gapStateOf('proj-gap-h2') === null,
-    'G: a short typed new idea (model: change) starts over - no "만들지 않았어요" loop, clean state', r.err.slice(-400));
+  check(res?.type === 'question' && /독서 기록/.test(res.question) && res.gapChoices?.length === 3 && gapStateOf('proj-gap-h2')?.pending && !freeformRan(),
+    'G: a typed NEW idea is analysed by the model (its reply shows), but the old gap stays open (sticky) until a button: "아이디어 바꾸기" starts over', r.err.slice(-400));
   r = await run('proj-gap-h2', '손님이 각자 폰으로 주문하는 걸로 다시 바꿀게요. 바로 만들어줘', [finalize([CAFE])]);
   check(resultOf(r.out)?.type === 'question' && !freeformRan(), 'G: a finalize that reports the gap again is gated again');
 
   // H. sticky within a turn (review H2): the nudged re-reply forgets the block ---------------
   resetLog();
   const unresolved = state({ location: { status: 'unknown', source: 'model_inferred', relevance: 'high', reason: 'open' } });
-  r = await run('proj-gap-n', CAFE_REQUEST, [finalize([CAFE], 'Cafe.', '만들게요', undefined, unresolved), finalize(undefined, 'Cafe.', '만들게요')]);
+  r = await run('proj-gap-n', CAFE_REQUEST, [finalize([CAFE], 'Cafe.', '만들게요', unresolved), finalize(undefined, 'Cafe.', '만들게요')]);
   res = resultOf(r.out);
   check(res?.type === 'question' && !freeformRan() && analyzeCalls() >= 2 && res.gapChoices?.length === 3 && /\[system note/.test(prompts()[1].prompt) && /Keep your ===GAPS=== block/.test(prompts()[1].prompt),
     'H: a nudge makes the model reply again; the second reply without ===GAPS=== does not erase the first reply\'s gap (and the nudge says to keep the block)', `${analyzeCalls()} ${r.err.slice(-300)}`);
@@ -351,7 +381,7 @@ Module._load = function (request, parent, isMain) {
     'I: unusable twice and nothing structured says a capability is missing -> proceeds; sentences like "바꿀 수 없어요" are NOT guessed into gaps', r.err.slice(-400));
   resetLog();
   const msgState = state({ messaging: { status: 'required', source: 'user_explicit', relevance: 'high', reason: 'chat between users' } });
-  r = await run('proj-gap-i3', '동네 사람들끼리 채팅하는 앱 바로 만들어줘', [finalize(undefined, 'Chat app.', '만들게요', undefined, msgState), 'nope']);
+  r = await run('proj-gap-i3', '동네 사람들끼리 채팅하는 앱 바로 만들어줘', [finalize(undefined, 'Chat app.', '만들게요', msgState), 'nope']);
   res = resultOf(r.out);
   check(res?.type === 'question' && !freeformRan() && res.gapChoices?.length === 3 && res.coreGaps?.[0]?.capability === 'messaging' && /사용자끼리/.test(res.question),
     'I: unusable twice but the structured state says messaging is required + highly relevant -> confirmation from the structured list, not built', r.err.slice(-400));
@@ -364,14 +394,14 @@ Module._load = function (request, parent, isMain) {
   await gate('proj-gap-l');
   fs.writeFileSync(gapFile('proj-gap-l'), '{"pending": {"asks": "x"}, "gaps": []');
   resetLog();
-  r = await run('proj-gap-l', '응', [finalize([], 'Cafe.', '만들게요', 'reduced'), gapsOnly([CAFE])]);
+  r = await run('proj-gap-l', '응', [finalize([], 'Cafe.', '만들게요'), gapsOnly([CAFE])]);
   res = resultOf(r.out);
   check(r.code === 0 && res?.type === 'question' && !freeformRan() && res.gapChoices?.length === 3 && analyzeCalls() === 2,
     'L: an unparsable state file -> no crash, the gaps are re-established by a re-check, a "reduced" typed in that turn does not count (acknowledgements were lost), asked again', `${r.code} ${r.err.slice(-300)}`);
   await gate('proj-gap-l2');
   fs.writeFileSync(gapFile('proj-gap-l2'), JSON.stringify({ version: 1, gaps: [], acknowledged: [], pending: { asks: 1 } }));
   resetLog();
-  r = await run('proj-gap-l2', '네', [question('음', [], 'unclear'), gapsOnly([CAFE])]);
+  r = await run('proj-gap-l2', '네', [question('음', []), gapsOnly([CAFE])]);
   res = resultOf(r.out);
   check(r.code === 0 && res?.type === 'question' && res.gapChoices?.length === 3 && !freeformRan(), 'L: valid JSON with a malformed pending (no gaps/state) -> same: closed, no TypeError', `${r.code} ${r.err.slice(-300)}`);
 
@@ -402,14 +432,14 @@ Module._load = function (request, parent, isMain) {
   // N1 end to end: a later "reduced" report of the same capability does not open the gate
   await gate('proj-gap-r');
   resetLog();
-  r = await run('proj-gap-r', '음 잘 모르겠어요', [finalize([{ ...CAFE, productChange: 'reduced' }], 'Cafe.', '만들게요', 'unclear')]);
+  r = await run('proj-gap-r', '음 잘 모르겠어요', [finalize([{ ...CAFE, productChange: 'reduced' }], 'Cafe.', '만들게요')]);
   res = resultOf(r.out);
   check(r.code === 0 && res?.type === 'question' && !freeformRan() && res.gapChoices?.length === 3 && res.coreGaps?.some((g) => g.productChange === 'different_product'),
     'N1: the model re-reports the stored different_product gap as "reduced" and finalizes -> still gated, choices kept, no error', `${r.code} ${r.err.slice(-300)}`);
 
   // N4: a typed message that looks like the flag is just a message
   resetLog();
-  r = await run('proj-gap-r', '--gap-choice=reduced', [question('무슨 말씀인지 잘 모르겠어요.', [], 'unclear')]);
+  r = await run('proj-gap-r', '--gap-choice=reduced', [question('무슨 말씀인지 잘 모르겠어요.', [])]);
   res = resultOf(r.out);
   check(r.code === 0 && res?.type === 'question' && !freeformRan() && gapStateOf('proj-gap-r')?.pending, 'N4: a typed "--gap-choice=reduced" is not the structured choice', `${r.code} ${r.err.slice(-300)}`);
 
