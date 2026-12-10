@@ -30,14 +30,21 @@ const path = require('path');
 const { Client } = require('pg');
 const { setProgress } = require('./lib/progress');
 const { userRequestSection } = require('./lib/user-request');
+const { NOTE_RULE, plainNote } = require('./lib/user-note');
 const { resolveModelPath, filterPlatformFiles, installDeviceLib, hasDeviceLib, syncAndroidPermissions, syncPlatformSetup, raiseSignInModeForLogin } = require('./lib/scaffold');
 const { assertValidSlug } = require('./lib/slug');
 const { ENV_CONSTRAINTS } = require('./lib/env-constraints');
+const { uiKitPromptSection } = require('./lib/ui-kit');
 const { PAYMENT_MODIFY_RULE } = require('./lib/payment-policy');
 const coreGaps = require('./lib/core-gaps');
 const { DEVICE_BUILD_RULE, DEVICE_MODIFY_DECLINE_RULE, usesDeviceFeed } = require('./lib/device-feed');
 const { appLanguageRules } = require('./lib/app-language');
 const { DB_RULES, perUserTableExample } = require('./lib/db-rules');
+// Shared-data apps (lib/shared-data): the data spec is frozen, code changes only.
+const sharedData = require('./lib/shared-data');
+let frozenSharedDir = null;
+// Set when the app's code imports the platform UI kit ('@/ui'): the prompt then describes the kit.
+let usesUiKit = false;
 const { validateBuild, publishPreview } = require('./lib/build-validate');
 const { cleanStart, guardModification, restoreLastCommit, commitModification } = require('./lib/modification-guard');
 const { validateWithRepair, buildRepairPrompt } = require('./lib/auto-repair');
@@ -116,15 +123,15 @@ RULES FOR THE CHANGE
 - NEVER delete an existing feature to make a change easier.
 - Only "create table" / "alter table ... enable row level security" / "create policy" / "create index" and the "add column" form above are accepted in newTablesSql. Anything else is rejected automatically and the change is not made.
 
-${DB_RULES.replaceAll('<PREFIX>', tablePrefix)}
+${frozenSharedDir ? sharedData.modifyRules(frozenSharedDir) : `${DB_RULES.replaceAll('<PREFIX>', tablePrefix)}
 
 The required shape for a per-user table:
-${perUserTableExample(tablePrefix)}
+${perUserTableExample(tablePrefix)}`}
 
 ${appLanguageRules()}
 
 ${ENV_CONSTRAINTS}
-${deviceFeed ? `
+${usesUiKit ? `\n${uiKitPromptSection()}\n` : ''}${deviceFeed ? `
 ${DEVICE_BUILD_RULE}
 ` : ''}
 Respond with ONLY a single JSON object (no markdown fences, no commentary):
@@ -132,7 +139,7 @@ Respond with ONLY a single JSON object (no markdown fences, no commentary):
   "supported": true or false,
   "declineReason": "<if unsupported: one or two sentences in the same language as the request, in the teammate tone above, saying plainly what cannot be done yet and why>",
   "coreGap": null or the object described under CORE GAP CHECK,
-  "note": "<if supported: a sentence in the same language as the request, same tone, describing what changed>",
+  "note": "<if supported: what changed, for the user. ${NOTE_RULE}>",
   "files": {
     "<relative path, e.g. src/app/index.tsx>": "<full new file content>"
   },
@@ -151,6 +158,8 @@ function readSourceFiles(projectDir) {
       if (SKIP_DIRS.has(entry.name)) continue;
       const rel = path.join(relDir, entry.name);
       if (entry.isDirectory()) {
+        // The platform UI kit is not the app's code: described in the prompt, never shown or rewritten.
+        if (rel.split(path.sep).join('/') === 'src/ui') continue;
         walk(rel);
         continue;
       }
@@ -272,11 +281,13 @@ async function main() {
   if (startState !== 'clean') console.log(`  working tree: ${startState}`);
 
   const tablePrefix = slug.replace(/-/g, '_');
+  if (sharedData.isSharedDataProject(projectDir)) frozenSharedDir = projectDir;
 
   console.log(`[1/4] Asking ${model.displayName} to plan the change: "${request}"...`);
   await setProgress(slug, '요청을 분석하고 있어요...');
 
   const currentFiles = readSourceFiles(projectDir);
+  usesUiKit = Object.values(currentFiles).some((code) => /from\s*['"]@\/ui['"]/.test(code));
   if (Object.keys(currentFiles).length === 0) {
     console.error('No source files found to modify.');
     process.exit(1);
@@ -346,6 +357,12 @@ User's modification request: "${request}"`;
   if (result.supported && modifyGap && modifyGap.productChange === 'different_product') {
     result.supported = false;
     result.declineReason = coreGaps.modifyDeclineText(modifyGap, request);
+  }
+
+  // Shared data is frozen: a change that brings SQL is declined in plain words, never applied.
+  if (frozenSharedDir && result.supported && result.newTablesSql) {
+    result.supported = false;
+    result.declineReason = sharedData.FROZEN_DECLINE_KO;
   }
 
   if (!result.supported) {
@@ -475,7 +492,7 @@ User's modification request: "${request}"`;
   commitModification(projectDir, `Modification: ${request}`);
   publishPreview(projectDir);
 
-  const note = [result.note || '수정이 적용됐습니다.', modifyGap ? `${/[가-힣]/.test(request) ? '참고로 ' : 'Note: '}${modifyGap.feature} - ${modifyGap.whatYouGetInstead}` : ''].filter(Boolean).join(' ');
+  const note = [plainNote(result.note, '수정이 적용됐어요.'), modifyGap ? `${/[가-힣]/.test(request) ? '참고로 ' : 'Note: '}${modifyGap.feature} - ${modifyGap.whatYouGetInstead}` : ''].filter(Boolean).join(' ');
   if (asJson) {
     console.log('RESULT_JSON:' + JSON.stringify({ type: 'applied', note, loadCheck: repairOutcome.loadCheck || 'not run', llmUsage: llmUsage() }));
   } else {

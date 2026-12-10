@@ -38,7 +38,11 @@ create role supabase_auth_admin nologin noinherit createrole;
 
 -- The platform's admin role: what APPS_DATABASE_URL logs in as.
 create role postgres login createrole bypassrls nosuperuser inherit;
-grant anon, authenticated, service_role to postgres;
+grant anon, authenticated, service_role to postgres with admin option;   -- Supabase lets the dashboard role run ALTER ROLE authenticated SET ... (its "timeouts" guide); the platform migration relies on it for default_transaction_isolation
+-- R6: trusted platform paths open their transactions SERIALIZABLE (the compiled guards refuse anything else): the harness's admin roles default to it,
+-- the way the platform pipeline sets default_transaction_isolation on its admin connection. anon / authenticated / authenticator / service_role do not.
+alter role postgres set default_transaction_isolation = 'serializable';
+alter role supabase_admin set default_transaction_isolation = 'serializable';
 alter database postgres owner to postgres;
 
 -- auth -----------------------------------------------------------------------

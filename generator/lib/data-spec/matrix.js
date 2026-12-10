@@ -85,6 +85,9 @@ const WINDOW_SECONDS = { hour: 3600, day: 86400, week: 604800, month: 2592000 };
 const refillAt = (spec, t, c) => (spec.derived || []).find((d) => d.kind === 'time_refill' && d.table === t.name && d.at === c.name);
 
 function validValue(spec, t, c, ctx) {
+  // a column an invariant reads must start in a state that satisfies it: empty for "= calculated value", a large cap for "<= cap"
+  const inv = (spec.invariants || []).find((x) => x.table === t.name && x.column === c.name);
+  if (inv) { const r = checksOf(t, c.name).find((k) => k.kind === 'range'); return inv.op === '=' ? null : (r && r.max !== undefined ? r.max : 1000000); }
   switch (c.type) {
     case 'text': return `seed ${c.name}`.slice(0, c.max || 2000);
     case 'int': case 'money': case 'numeric': {
@@ -165,11 +168,27 @@ function createCandidates(t, c, base, authorId, seed, uidOf) {
 // A membership table of a group (unique key, a user column that is not its owner: book + member) gets a second row per author in which that column is the
 // author too, so the author is a member of their own book and every rule that needs membership can be exercised by the author.
 const selfRowsOf = (t, spec) => (t.unique || []).length > 0 && (spec.tables || []).some((x) => x.group && x.group.membersTable === t.name) && !(t.checks || []).some((c) => c.kind === 'compare' && [c.left, c.right].includes(t.owner)) && t.columns.some((c) => c.type === 'user' && !c.serverSet && c.name !== t.owner);
-function statesOf(t, spec) {
-  if ((t.unique || []).length) return selfRowsOf(t, spec) ? 2 : 1;
+const restrictReferenced = (t, spec) => (spec.tables || []).some((x) => x.columns.some((c) => c.type === 'ref' && c.ref.table === t.name && c.ref.onDelete === 'restrict'));
+function parentStatesOf(t, spec, seen = new Set()) {
+  seen.add(t.name);
+  return Math.max(1, ...t.columns.filter((c) => c.type === 'ref' && !seen.has(c.ref.table))
+    .map((c) => statesOf((spec.tables || []).find((x) => x.name === c.ref.table), spec, new Set(seen))));
+}
+function statesOf(t, spec, seen = new Set()) {
+  // N-D: a row also takes part in every state of its parents, owned by the author and by somebody else (a rating under a chat that is done and one
+  // that is not, an entry in a private and a public account), so a rule that only differs on such a parent state is exercised too.
+  // With P parent states a table gets 2P states: (own, p0), (other, p0), (own, p1), (other, p1) ... (see buildSeed)
+  const P = parentStatesOf(t, spec, new Set(seen));
+  const cross = P > 1 ? Math.min(MAX_STATES + 2, 2 * P) : 1;
+  if ((t.unique || []).length) {
+    const keyRef = (t.unique || []).flat().some((cn) => (t.columns.find((c) => c.name === cn) || {}).type === 'ref');
+    return Math.max(selfRowsOf(t, spec) ? 2 : 1, keyRef ? cross : 1);
+  }
   const sizes = t.columns.filter((c) => c.type === 'enum').map((c) => c.values.length);
   if (t.columns.some((c) => c.type === 'bool')) sizes.push(2);
-  return Math.min(MAX_STATES, Math.max(1, ...sizes));
+  const split = t.columns.some((c) => c.type === 'ref') && t.columns.some((c) => c.type === 'bool') ? 4 : 1;      // (own, flag off), (other, flag off), (own, flag on), (other, flag on)
+  const spare = restrictReferenced(t, spec) ? 1 : 0;      // one row nothing points at, so that a delete rule is visible (a delete of a row a child restricts fails either way)
+  return Math.max(cross, split, Math.min(MAX_STATES, Math.max(1, ...sizes))) + spare;
 }
 
 const limitOf = (spec, tn) => (spec.limits || []).find((l) => l.table === tn);
@@ -190,13 +209,14 @@ function buildSeed(spec, actors, uidOf, newId, now) {
     const lim = limitOf(spec, t.name);
     if (lim && lim.per === 'ever') throw new Error(`matrix: a limit per "ever" cannot be seeded (table ${t.name}); use hour, day, week or month`);
     const states = statesOf(t, spec);
+    const crossT = parentStatesOf(t, spec) > 1 || (!(t.unique || []).length && t.columns.some((c) => c.type === 'ref') && t.columns.some((c) => c.type === 'bool'));           // N-D: a flag flips with the PARENT choice, not with who owns the parent (otherwise "done" and "the seller is the other member" always go together)
     authors.forEach((actor, index) => {
       for (let k = 0; k < states; k++) {
         const nextActor = authors[(index + 1) % authors.length];
         // odd states point at the NEXT author's parent rows (a chat between two people, an account in someone else's book), even ones at the author's own
         const own = selfRowsOf(t, spec) && k === 1;
-        const ctx = { authorUid: uidOf(actor.id), nextUid: uidOf(own ? actor.id : nextActor.id), index: index + k, state: k, now,
-          parentId: (pt) => { const list = byAuthor.get(`${pt}|${k % 2 === 1 && !own ? nextActor.id : actor.id}`); return list[k % list.length].id; } };
+        const ctx = { authorUid: uidOf(actor.id), nextUid: uidOf(own ? actor.id : nextActor.id), index: index + k, state: crossT ? k >> 1 : k, now,
+          parentId: (pt) => { const list = byAuthor.get(`${pt}|${k % 2 === 1 && !own ? nextActor.id : actor.id}`); const usable = list.length > 1 && restrictReferenced(tables.get(pt), spec) ? list.length - 1 : list.length; return list[(list.length > 1 ? k >> 1 : k) % usable].id; } };
         const values = {};
         for (const c of t.columns) {
           if (c.type === 'geo') { values[`${c.name}_lat`] = 37.5; values[`${c.name}_lng`] = 127.0; continue; }
@@ -207,6 +227,8 @@ function buildSeed(spec, actors, uidOf, newId, now) {
           const pr = rowsById.get(`${c.serverSet.from.table}|${values[c.serverSet.from.via]}`);
           values[c.name] = pr ? pr.values[c.serverSet.from.column] : null;
         }
+        // a state whose values break a `<>` check of the table (a copied column that turned out to be the author) is not a row anybody could hold: skipped
+        if ((t.checks || []).some((c) => c.kind === 'compare' && c.op === '<>' && values[c.left] !== undefined && values[c.left] === values[c.right])) continue;
         // rows of a limited table are older than any window, so the limit starts at zero for everyone (the limit cells add rows inside it)
         const createdAt = lim ? new Date(now - WINDOW_SECONDS[lim.per] * 1500 * (k + 1)) : new Date(now);
         const row = { table: t.name, id: newId(), author: actor.id, state: k, values: { ...values }, createdAt };
@@ -231,6 +253,8 @@ function buildSeed(spec, actors, uidOf, newId, now) {
     const gcol = gm[1] || gm[2];
     const groups = new Map();
     for (const r of rows.filter((x) => x.table === tn && !x.extra)) {
+      // a row the aggregate's `where` filters out cannot be the prototype: its copies would be filtered out as well (the extra rows must count)
+      if (d.where && !whichEval(d.where, { tables, table: t, row: { id: r.id, created_at: r.createdAt.toISOString(), ...r.values }, uid: uidOf(r.author), lookup: () => undefined, scan: () => [] })) continue;
       const key = gcol === 'created_at' ? r.createdAt.toISOString().slice(0, 10) : String(r.values[gcol]);
       if (!groups.has(key)) groups.set(key, r);
     }
@@ -238,8 +262,9 @@ function buildSeed(spec, actors, uidOf, newId, now) {
     for (const proto of groups.values()) {
       for (let n = 1; n <= 2; n++) {
         const values = { ...proto.values };
-        let v = proto.values[cn] + 2 * n;
-        if (rg && rg.max !== undefined && v > rg.max) v = Math.max(rg.min !== undefined ? rg.min : 0, proto.values[cn] - n);
+        // an aggregated column an invariant keeps empty in the seed (null) gets 100 and 300: sum 400, avg 200, min 100, max 300, count 2
+        let v = proto.values[cn] === null || proto.values[cn] === undefined ? 200 * n - 100 : proto.values[cn] + 2 * n;
+        if (rg && rg.max !== undefined && v > rg.max) v = Math.max(rg.min !== undefined ? rg.min : 0, (proto.values[cn] ?? 0) - n);
         values[cn] = v;
         let author = proto.author;
         const uniq = (t.unique || [])[0];
@@ -326,7 +351,7 @@ function makeOracle(spec, seed, uidOf) {
     return !!src && canRead(f.table, actor, src);
   });
   const transitionOk = (t, actor, old, nw) => governedOf(t).every((cn) => old[cn] === nw[cn]
-    || (spec.transitions || []).some((x) => x.table === t.name && x.column === cn && (x.from === '*' || x.from === old[cn]) && x.to === nw[cn] && x.who.some((w) => whoApplies(w, actor))));
+    || (spec.transitions || []).some((x) => x.table === t.name && x.column === cn && (x.from === '*' || x.from === old[cn]) && x.to === nw[cn] && (x.who || []).some((w) => whoApplies(w, actor))));
   const aggregate = (kind, nums) => {
     if (kind === 'count') return nums.length;
     if (kind === 'sum') return nums.reduce((a, b) => a + b, 0);
@@ -463,7 +488,7 @@ function buildPlan(spec, uidOf, newId, { dedicated = false, now = Date.now() } =
       // changing one column at a time never reaches a collision that the access rules would also allow
       if ((t.unique || []).length && !actor.anon) {
         for (const [who, sid] of [['own', actor.id], ['other', otherAuthor(actor)]]) {
-          const sr = seed.byKey.get(`${tn}|${sid}`);
+          const sr = (seed.byAuthor.get(`${tn}|${sid}`) || [])[0];
           if (!sr) continue;
           const dup = {};
           for (const c of t.columns) if (!c.serverSet) for (const pn of physical(c)) dup[pn] = sr.values[pn];
@@ -521,6 +546,41 @@ function buildPlan(spec, uidOf, newId, { dedicated = false, now = Date.now() } =
           cells.push({ ...c, variant: `${c.variant || 'base'} (own parents)`, values: nv, forced, expected: oracle.canCreate(tn, actor, forced), expectColumn, newId: c.newId ? newId() : undefined });
         }
       }
+      // N-D: where neither the other author's nor the actor's own first parent row lets the actor create (a rule such as "buyer of a chat that is
+      // done"), look through EVERY seed row of the parent tables for a combination the oracle allows, and repeat the cells that the check constraints,
+      // field rules and forgery cells live in under it: otherwise a check or a server-set rule behind such a rule is never reached
+      if (refCols.length && !actor.anon) {
+        const base0 = cells.find((x) => x.actor === actor.id && x.table === tn && x.op === 'create' && !x.variant && x.forced);
+        if (base0 && !oracle.canCreate(tn, actor, base0.forced) && !cells.some((x) => x.actor === actor.id && x.table === tn && x.op === 'create' && x.expected === true && x.forced && !x.freeKey)) {
+          const pools = refCols.map((rc) => seed.rows.filter((r) => r.table === rc.ref.table && !r.extra));
+          const idx = refCols.map(() => 0);
+          let found = null;
+          for (let tries = 0; tries < 200 && !found; tries++) {
+            const nv = { ...base0.values };
+            refCols.forEach((rc, i) => { if (pools[i].length) nv[rc.name] = pools[i][idx[i]].id; });
+            if (oracle.canCreate(tn, actor, oracle.forcedRow(t, nv, uidOf(authorId)))) found = nv;
+            let k = 0;
+            while (k < idx.length) { idx[k]++; if (idx[k] < Math.max(1, pools[k].length)) break; idx[k] = 0; k++; }
+            if (k === idx.length) break;
+          }
+          if (found) {
+            for (const c of cells.filter((x) => x.actor === actor.id && x.table === tn && x.op === 'create' && x.forced && !/same key|\(own parents\)|\(allowed parents\)/.test(x.variant || ''))) {
+              const nv = { ...c.values };
+              let changed = false;
+              for (const rc of refCols) if (nv[rc.name] !== undefined && nv[rc.name] !== found[rc.name]) { nv[rc.name] = found[rc.name]; changed = true; }
+              if (!changed) continue;
+              const forced = oracle.forcedRow(t, nv, uidOf(authorId));
+              let expectColumn = c.expectColumn;
+              if (expectColumn && /\(copied\)/.test(c.variant)) {
+                const f = t.columns.find((x) => x.name === expectColumn.name).serverSet.from;
+                const src = oracle.lookup(f.table, nv[f.via]);
+                expectColumn = { name: expectColumn.name, equals: src ? src[f.column] : null };
+              }
+              cells.push({ ...c, variant: `${c.variant || 'base'} (allowed parents)`, values: nv, forced, expected: oracle.canCreate(tn, actor, forced), expectColumn, newId: c.newId ? newId() : undefined });
+            }
+          }
+        }
+      }
       // a table with a unique key: its author's own seed row makes every create collide, which hides the rules behind it. The same create cells
       // again with that author's seed rows removed first (the runner deletes them as the superuser inside the rolled-back transaction)
       if ((t.unique || []).length && !actor.anon) {
@@ -559,7 +619,7 @@ function buildPlan(spec, uidOf, newId, { dedicated = false, now = Date.now() } =
   // the app's owner role (what an elevated action runs as) writes straight to a table: NOT NULL, checks and unique keys hold for it as well,
   // even where no client can reach the column (coins, hearts: only actions write them). Open state only; rolled back after each cell.
   for (const t of spec.tables) {
-    const sr = seed.byKey.get(`${t.name}|member_a`);
+    const sr = (seed.byAuthor.get(`${t.name}|member_a`) || [])[0];       // the first row member_a holds (a state whose values break a check is not seeded)
     if (!sr) continue;
     const old = oracle.rowObj(sr);
     const nums = (c) => {
@@ -575,7 +635,15 @@ function buildPlan(spec, uidOf, newId, { dedicated = false, now = Date.now() } =
       const values = [...nums(c)];
       if (c.required) values.push(null);
       for (const ck of t.checks || []) if (ck.kind === 'compare' && ck.left === c.name && t.columns.some((x) => x.name === ck.right)) values.push(old[ck.right]);
-      for (const value of values) cells.push({ actor: 'member_a', table: t.name, op: 'owner', rowId: sr.id, column: c.name, value, expected: oracle.ownerOk(t.name, { ...old, [c.name]: value }, sr.id) });
+      for (const value of values) cells.push({ actor: 'member_a', table: t.name, op: 'owner', rowId: sr.id, column: c.name, value, expected: oracle.ownerOk(t.name, c.serverSet && c.serverSet.kind === 'copy' ? old : { ...old, [c.name]: value }, sr.id) });   // R8-A1: the platform re-derives a copy column for every writer, the owner role included
+    }
+    // the owner role writing with an acting member set (an elevated action): trg_bu pins created_at, and a `by`-only move of a governed column needs the action marker
+    cells.push({ actor: 'member_a', table: t.name, op: 'owner_acting', variant: 'created_at', rowId: sr.id, createdAt: sr.createdAt });
+    for (const cn of new Set((spec.transitions || []).filter((x) => x.table === t.name).map((x) => x.column))) {
+      const tr = spec.transitions.filter((x) => x.table === t.name && x.column === cn);
+      const gc = t.columns.find((x) => x.name === cn);
+      const other = gc && gc.values && gc.values.find((v) => v !== old[cn]);
+      if (tr.every((x) => Array.isArray(x.by) && x.by.length && !x.who) && other !== undefined) cells.push({ actor: 'member_a', table: t.name, op: 'owner_acting', variant: `move ${cn} without the action`, rowId: sr.id, column: cn, value: other });
     }
     // deleting a parent as the owner role: the foreign keys decide (restrict refuses, cascade removes the children, set null keeps them)
     const children = spec.tables.flatMap((t2) => t2.columns.filter((c) => c.type === 'ref' && c.ref.table === t.name)

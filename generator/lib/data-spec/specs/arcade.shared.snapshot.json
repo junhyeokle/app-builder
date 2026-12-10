@@ -66,7 +66,30 @@
    "leakproof": false,
    "volatility": "v",
    "acl_default": false,
-   "definition_md5": "634a64aaf2bc63251922f5cc0628e3ee"
+   "definition_md5": "a1f80080dd571afb3bb5eebaab8163c4"
+  },
+  "arcade.trg_scores_bu()": {
+   "acl": [
+    [
+     "app_arcade_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_arcade_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "da30423d1fc933354531f874d913ba61"
   },
   "arcade.trg_wallet_bi()": {
    "acl": [
@@ -89,7 +112,7 @@
    "leakproof": false,
    "volatility": "v",
    "acl_default": false,
-   "definition_md5": "c1fefbc34056da32f2db3367f249c035"
+   "definition_md5": "e401cebad262d7fc3c0afa456e59e277"
   },
   "arcade.trg_wallet_bu()": {
    "acl": [
@@ -112,7 +135,7 @@
    "leakproof": false,
    "volatility": "v",
    "acl_default": false,
-   "definition_md5": "da59a52c5cfca51839fad1d6cd6fc093"
+   "definition_md5": "c7e07396fca53ab43201d8e4f33ac6c2"
   },
   "arcade.trg_scores_lim()": {
    "acl": [
@@ -135,7 +158,7 @@
    "leakproof": false,
    "volatility": "v",
    "acl_default": false,
-   "definition_md5": "5b38c0e67877135d5e18b0a4dd1d6c34"
+   "definition_md5": "1dc4597e326154509d1f45c40c1809a9"
   },
   "public.arcade__claim_bonus()": {
    "acl": [
@@ -163,7 +186,7 @@
    "leakproof": false,
    "volatility": "v",
    "acl_default": false,
-   "definition_md5": "69a0105874c934f5dc52b9e51181257b"
+   "definition_md5": "87502e0cf482e2ff45eb67320f0d2780"
   },
   "public.arcade__spend_heart()": {
    "acl": [
@@ -191,7 +214,7 @@
    "leakproof": false,
    "volatility": "v",
    "acl_default": false,
-   "definition_md5": "91c3f246dd74fa237ed27b689e465790"
+   "definition_md5": "5ced8479493d139782c6ba70b9a84cd3"
   },
   "public.arcade__start_game(text)": {
    "acl": [
@@ -219,7 +242,7 @@
    "leakproof": false,
    "volatility": "v",
    "acl_default": false,
-   "definition_md5": "70716f9e97b1e49edf8d667f1c3b4d84"
+   "definition_md5": "609fa49ea2c447f59cb8660c87abf41d"
   },
   "public.arcade__spend_coins(integer)": {
    "acl": [
@@ -247,7 +270,7 @@
    "leakproof": false,
    "volatility": "v",
    "acl_default": false,
-   "definition_md5": "f70d5019b9e3dd8e5f3aabdd2e2bce63"
+   "definition_md5": "6a75559c69b762a086d65d7527c5ed9a"
   },
   "arcade.cnt_scores_1(uuid, timestamp with time zone)": {
    "acl": [
@@ -562,6 +585,36 @@
      null
     ],
     [
+     "app_builder_serial_d",
+     "d",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.is_serializable() AS is_serializable)",
+     null
+    ],
+    [
+     "app_builder_serial_i",
+     "a",
+     false,
+     [
+      "public"
+     ],
+     null,
+     "( SELECT app_builder.is_serializable() AS is_serializable)"
+    ],
+    [
+     "app_builder_serial_u",
+     "w",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.is_serializable() AS is_serializable)",
+     "( SELECT app_builder.is_serializable() AS is_serializable)"
+    ],
+    [
      "app_builder_wall",
      "*",
      false,
@@ -610,6 +663,12 @@
      "arcade.trg_scores_bi"
     ],
     [
+     "trg_bu",
+     "O",
+     "CREATE TRIGGER trg_bu BEFORE UPDATE ON public.arcade__scores FOR EACH ROW EXECUTE FUNCTION arcade.trg_scores_bu()",
+     "arcade.trg_scores_bu"
+    ],
+    [
      "trg_lim",
      "O",
      "CREATE TRIGGER trg_lim BEFORE INSERT ON public.arcade__scores FOR EACH ROW EXECUTE FUNCTION arcade.trg_scores_lim()",
@@ -624,13 +683,13 @@
     [
      "arcade__scores_chk1",
      "c",
-     "CHECK (((points >= 0) AND (points <= 1000000)))",
+     "CHECK (COALESCE(((points >= 0) AND (points <= 1000000)), false))",
      true
     ],
     [
      "arcade__scores_chk2",
      "c",
-     "CHECK (((level >= 1) AND (level <= 99)))",
+     "CHECK (COALESCE(((level >= 1) AND (level <= 99)), false))",
      true
     ],
     [
@@ -761,7 +820,7 @@
     [
      "coins",
      "integer",
-     false,
+     true,
      "0",
      "",
      "",
@@ -770,7 +829,7 @@
     [
      "hearts_stored",
      "integer",
-     false,
+     true,
      "5",
      "",
      "",
@@ -843,6 +902,36 @@
      null
     ],
     [
+     "app_builder_serial_d",
+     "d",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.is_serializable() AS is_serializable)",
+     null
+    ],
+    [
+     "app_builder_serial_i",
+     "a",
+     false,
+     [
+      "public"
+     ],
+     null,
+     "( SELECT app_builder.is_serializable() AS is_serializable)"
+    ],
+    [
+     "app_builder_serial_u",
+     "w",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.is_serializable() AS is_serializable)",
+     "( SELECT app_builder.is_serializable() AS is_serializable)"
+    ],
+    [
      "app_builder_wall",
      "*",
      false,
@@ -903,15 +992,27 @@
    "acl_default": false,
    "constraints": [
     [
+     "arcade__wallet_bonus_at_check",
+     "c",
+     "CHECK (((bonus_at <> 'infinity'::timestamp with time zone) AND (bonus_at <> '-infinity'::timestamp with time zone)))",
+     true
+    ],
+    [
      "arcade__wallet_chk1",
      "c",
-     "CHECK ((coins >= 0))",
+     "CHECK (COALESCE((coins >= 0), false))",
      true
     ],
     [
      "arcade__wallet_chk2",
      "c",
-     "CHECK (((hearts_stored >= 0) AND (hearts_stored <= 5)))",
+     "CHECK (COALESCE(((hearts_stored >= 0) AND (hearts_stored <= 5)), false))",
+     true
+    ],
+    [
+     "arcade__wallet_hearts_at_check",
+     "c",
+     "CHECK (((hearts_at <> 'infinity'::timestamp with time zone) AND (hearts_at <> '-infinity'::timestamp with time zone)))",
      true
     ],
     [

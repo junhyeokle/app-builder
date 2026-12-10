@@ -1,0 +1,16 @@
+{
+  "name": "app-builder-relay",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Token exchange relay for shared-data generated apps (one service for the whole platform).",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "pg": "^8.13.1"
+  }
+}

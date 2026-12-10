@@ -61,6 +61,7 @@ const ENV_CONSTRAINTS = `Environment constraints (each of these has actually bro
 - NEVER call "useRef<T>()" with no argument when T does not include undefined - TypeScript requires an initial value here. Use "useRef<T | null>(null)" or pass a real initial value.
 - When applying a style conditionally inside a style array, make sure the condition is a real boolean, never a number that can be 0: use "count > 0 && {...}" or "!!count && {...}", never "count && {...}". A falsy 0 leaks into the array and fails the style type.
 - Only import packages already installed in this project. Do not add dependencies.
+- Files under src/ui/ are the platform's UI kit (imported from '@/ui'): import them, never write, copy or replace any file in that folder, and never create src/ui.tsx.
 - If the app has sign-up: the shared Supabase project requires e-mail confirmation, so supabase.auth.signUp() usually returns NO session. After a successful signUp with no session, tell the user (inline UI) that a confirmation e-mail was sent and they must open the link in it before logging in. Never say sign-up is complete, never say they can log in now, and never navigate as if they were signed in. Only treat them as signed in when signUp actually returned a session.
 
 
@@ -70,8 +71,9 @@ ${PAYMENT_BUILD_RULE}
 ${NO_DEVICE_FEED_RULE}`;
 
 // Applies ONLY to the template pipeline (generate.js / modify.js). Freeform
-// projects do not have these components at all - freeform.js excludes src/
-// from the scaffold and the model writes its own components from scratch.
+// projects do not have ThemedText - freeform.js excludes src/ from the
+// scaffold; their parts come from the platform UI kit (app-template/src/ui,
+// copied by lib/scaffold.js syncPlatformSetup, described by lib/ui-kit.js).
 const TEMPLATE_CONSTRAINTS = `- CRITICAL: the ONLY valid values for ThemedText's "type" prop are exactly: default, title, small, smallBold, subtitle, link, linkPrimary, code. This is NOT the stock Expo template's ThemedText (which has other names like "defaultSemiBold") - it is a custom component local to this project, and any other value fails TypeScript compilation. When unsure, omit the "type" prop entirely rather than guessing.`;
 
 module.exports = { ENV_CONSTRAINTS, TEMPLATE_CONSTRAINTS, PHONE_FEATURES_BUILD_RULE };

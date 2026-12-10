@@ -66,7 +66,7 @@
    "leakproof": false,
    "volatility": "v",
    "acl_default": false,
-   "definition_md5": "58d8f27cdb6eaebc32a0b10b5053aba5"
+   "definition_md5": "a4d77c38b870cce8d281245eb4cd9290"
   },
   "bazaar.trg_chats_bu()": {
    "acl": [
@@ -89,7 +89,7 @@
    "leakproof": false,
    "volatility": "v",
    "acl_default": false,
-   "definition_md5": "5436c8cefc5694129f4d616c16094621"
+   "definition_md5": "929a1fe2f75b0172a015a16510c21a42"
   },
   "bazaar.trg_blocks_bi()": {
    "acl": [
@@ -112,7 +112,30 @@
    "leakproof": false,
    "volatility": "v",
    "acl_default": false,
-   "definition_md5": "5df418be2a5181c557a816c16afa0dce"
+   "definition_md5": "615db500ff8c706335d864ba5c5721de"
+  },
+  "bazaar.trg_blocks_bu()": {
+   "acl": [
+    [
+     "app_bazaar_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_bazaar_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "fb45b1b0808e5e39b4ef8a7c38644278"
   },
   "bazaar.trg_ratings_bi()": {
    "acl": [
@@ -135,7 +158,30 @@
    "leakproof": false,
    "volatility": "v",
    "acl_default": false,
-   "definition_md5": "1224a3386f71445f9a4035c19c0cc0c0"
+   "definition_md5": "212a359c98402a04212e140866212c6a"
+  },
+  "bazaar.trg_ratings_bu()": {
+   "acl": [
+    [
+     "app_bazaar_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_bazaar_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "126d323ec7c0d345d43457c9e10ec4b4"
   },
   "bazaar.chk_chats_2(uuid)": {
    "acl": [
@@ -191,7 +237,35 @@
    "leakproof": false,
    "volatility": "s",
    "acl_default": false,
-   "definition_md5": "efedc62190c3073cd9255ea0bff0994b"
+   "definition_md5": "3dcd90b20f146f329129867acd902078"
+  },
+  "bazaar.cpy_chats_2(uuid)": {
+   "acl": [
+    [
+     "app_bazaar_owner",
+     "EXECUTE",
+     false
+    ],
+    [
+     "authenticated",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "sql",
+   "owner": "app_bazaar_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "uuid",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "s",
+   "acl_default": false,
+   "definition_md5": "f9954b4bddf56ad6fd55daf330026869"
   },
   "bazaar.trg_listings_bi()": {
    "acl": [
@@ -214,7 +288,7 @@
    "leakproof": false,
    "volatility": "v",
    "acl_default": false,
-   "definition_md5": "9b4d81cca5338cc7fbf3223cc952fc84"
+   "definition_md5": "7952aa5b0093088288361a6731d8201c"
   },
   "bazaar.trg_listings_bu()": {
    "acl": [
@@ -237,7 +311,7 @@
    "leakproof": false,
    "volatility": "v",
    "acl_default": false,
-   "definition_md5": "d0ee78eadb0b4b213bdeba04c8f3a886"
+   "definition_md5": "0a127a507b08addc99bffba9f2654dd7"
   },
   "bazaar.trg_messages_bi()": {
    "acl": [
@@ -260,7 +334,30 @@
    "leakproof": false,
    "volatility": "v",
    "acl_default": false,
-   "definition_md5": "ba3961d25e2f89944e1413e985d1cb82"
+   "definition_md5": "d8b2261772d12bdaa732ee721df8d763"
+  },
+  "bazaar.trg_messages_bu()": {
+   "acl": [
+    [
+     "app_bazaar_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_bazaar_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "a29316399cdaa95b572730e8fa1d9408"
   },
   "bazaar.trg_listings_lim()": {
    "acl": [
@@ -283,7 +380,7 @@
    "leakproof": false,
    "volatility": "v",
    "acl_default": false,
-   "definition_md5": "db9da498296b1725846aff54957c78f5"
+   "definition_md5": "85671f8d387a2d008b3d5d14db03c6cf"
   },
   "bazaar.chk_listings_1(uuid)": {
    "acl": [
@@ -691,6 +788,36 @@
      null
     ],
     [
+     "app_builder_serial_d",
+     "d",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.is_serializable() AS is_serializable)",
+     null
+    ],
+    [
+     "app_builder_serial_i",
+     "a",
+     false,
+     [
+      "public"
+     ],
+     null,
+     "( SELECT app_builder.is_serializable() AS is_serializable)"
+    ],
+    [
+     "app_builder_serial_u",
+     "w",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.is_serializable() AS is_serializable)",
+     "( SELECT app_builder.is_serializable() AS is_serializable)"
+    ],
+    [
      "app_builder_wall",
      "*",
      false,
@@ -936,6 +1063,36 @@
      null
     ],
     [
+     "app_builder_serial_d",
+     "d",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.is_serializable() AS is_serializable)",
+     null
+    ],
+    [
+     "app_builder_serial_i",
+     "a",
+     false,
+     [
+      "public"
+     ],
+     null,
+     "( SELECT app_builder.is_serializable() AS is_serializable)"
+    ],
+    [
+     "app_builder_serial_u",
+     "w",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.is_serializable() AS is_serializable)",
+     "( SELECT app_builder.is_serializable() AS is_serializable)"
+    ],
+    [
      "app_builder_wall",
      "*",
      false,
@@ -982,6 +1139,12 @@
      "O",
      "CREATE TRIGGER trg_bi BEFORE INSERT ON public.bazaar__blocks FOR EACH ROW EXECUTE FUNCTION bazaar.trg_blocks_bi()",
      "bazaar.trg_blocks_bi"
+    ],
+    [
+     "trg_bu",
+     "O",
+     "CREATE TRIGGER trg_bu BEFORE UPDATE ON public.bazaar__blocks FOR EACH ROW EXECUTE FUNCTION bazaar.trg_blocks_bu()",
+     "bazaar.trg_blocks_bu"
     ]
    ],
    "view_def": null,
@@ -1187,6 +1350,36 @@
      null
     ],
     [
+     "app_builder_serial_d",
+     "d",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.is_serializable() AS is_serializable)",
+     null
+    ],
+    [
+     "app_builder_serial_i",
+     "a",
+     false,
+     [
+      "public"
+     ],
+     null,
+     "( SELECT app_builder.is_serializable() AS is_serializable)"
+    ],
+    [
+     "app_builder_serial_u",
+     "w",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.is_serializable() AS is_serializable)",
+     "( SELECT app_builder.is_serializable() AS is_serializable)"
+    ],
+    [
      "app_builder_wall",
      "*",
      false,
@@ -1223,6 +1416,12 @@
      "O",
      "CREATE TRIGGER trg_bi BEFORE INSERT ON public.bazaar__ratings FOR EACH ROW EXECUTE FUNCTION bazaar.trg_ratings_bi()",
      "bazaar.trg_ratings_bi"
+    ],
+    [
+     "trg_bu",
+     "O",
+     "CREATE TRIGGER trg_bu BEFORE UPDATE ON public.bazaar__ratings FOR EACH ROW EXECUTE FUNCTION bazaar.trg_ratings_bu()",
+     "bazaar.trg_ratings_bu"
     ]
    ],
    "view_def": null,
@@ -1239,13 +1438,13 @@
     [
      "bazaar__ratings_chk1",
      "c",
-     "CHECK (((score >= 1) AND (score <= 5)))",
+     "CHECK (COALESCE(((score >= 1) AND (score <= 5)), false))",
      true
     ],
     [
      "bazaar__ratings_chk2",
      "c",
-     "CHECK ((rater <> ratee))",
+     "CHECK (COALESCE((rater <> ratee), false))",
      true
     ],
     [
@@ -1457,6 +1656,36 @@
      null
     ],
     [
+     "app_builder_serial_d",
+     "d",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.is_serializable() AS is_serializable)",
+     null
+    ],
+    [
+     "app_builder_serial_i",
+     "a",
+     false,
+     [
+      "public"
+     ],
+     null,
+     "( SELECT app_builder.is_serializable() AS is_serializable)"
+    ],
+    [
+     "app_builder_serial_u",
+     "w",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.is_serializable() AS is_serializable)",
+     "( SELECT app_builder.is_serializable() AS is_serializable)"
+    ],
+    [
      "app_builder_wall",
      "*",
      false,
@@ -1565,7 +1794,7 @@
     [
      "bazaar__listings_chk1",
      "c",
-     "CHECK ((price >= 0))",
+     "CHECK (COALESCE((price >= 0), false))",
      true
     ],
     [
@@ -1756,6 +1985,36 @@
      null
     ],
     [
+     "app_builder_serial_d",
+     "d",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.is_serializable() AS is_serializable)",
+     null
+    ],
+    [
+     "app_builder_serial_i",
+     "a",
+     false,
+     [
+      "public"
+     ],
+     null,
+     "( SELECT app_builder.is_serializable() AS is_serializable)"
+    ],
+    [
+     "app_builder_serial_u",
+     "w",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.is_serializable() AS is_serializable)",
+     "( SELECT app_builder.is_serializable() AS is_serializable)"
+    ],
+    [
      "app_builder_wall",
      "*",
      false,
@@ -1792,6 +2051,12 @@
      "O",
      "CREATE TRIGGER trg_bi BEFORE INSERT ON public.bazaar__messages FOR EACH ROW EXECUTE FUNCTION bazaar.trg_messages_bi()",
      "bazaar.trg_messages_bi"
+    ],
+    [
+     "trg_bu",
+     "O",
+     "CREATE TRIGGER trg_bu BEFORE UPDATE ON public.bazaar__messages FOR EACH ROW EXECUTE FUNCTION bazaar.trg_messages_bu()",
+     "bazaar.trg_messages_bu"
     ]
    ],
    "view_def": null,

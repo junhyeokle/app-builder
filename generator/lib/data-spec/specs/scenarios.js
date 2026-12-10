@@ -166,14 +166,15 @@ async function bazaar(env, ctx, T) {
   T((await k.attempt(C, `select * from ${k.rel('messages')}`)).rows.length === 0 && await k.refused(C, `insert into ${k.rel('messages')} (chat, body) values ($1, 'psst') returning id`, [chat.id]), 'bazaar: a third member neither reads nor writes in the chat');
   T((await k.attempt(C, `select * from ${k.rel('chats')}`)).rows.length === 0, 'bazaar: a third member does not see the chat');
   // ratings only after the seller closed the deal
-  T(await k.refused(B, `insert into ${k.rel('ratings')} (chat, ratee, score) values ($1, $2, 5) returning id`, [chat.id, k.uid(A)]) || await k.fails(B, `insert into ${k.rel('ratings')} (chat, ratee, score) values ($1, $2, 5) returning id`, [chat.id, k.uid(A)]), 'bazaar: no rating before the deal is done');
+  T(await k.refused(B, `insert into ${k.rel('ratings')} (chat, score) values ($1, 5) returning id`, [chat.id]) || await k.fails(B, `insert into ${k.rel('ratings')} (chat, score) values ($1, 5) returning id`, [chat.id]), 'bazaar: no rating before the deal is done');
   T(await k.refused(B, `update ${k.rel('chats')} set done = true where id = $1 returning id`, [chat.id]), 'bazaar: the buyer cannot close the deal');
   T((await k.attempt(A, `update ${k.rel('chats')} set done = true where id = $1 returning id`, [chat.id])).rowCount === 1, 'bazaar: the seller closes the deal');
-  T(await k.fails(B, `insert into ${k.rel('ratings')} (chat, ratee, score) values ($1, $2, 6) returning id`, [chat.id, k.uid(A)], /check/), 'bazaar: a score of 6 is refused');
-  T(await k.fails(B, `insert into ${k.rel('ratings')} (chat, ratee, score) values ($1, $2, 5) returning id`, [chat.id, k.uid(B)], /check/), 'bazaar: nobody rates themselves');
-  T(await k.fails(C, `insert into ${k.rel('ratings')} (chat, ratee, score) values ($1, $2, 5) returning id`, [chat.id, k.uid(A)]) || await k.refused(C, `insert into ${k.rel('ratings')} (chat, ratee, score) values ($1, $2, 5) returning id`, [chat.id, k.uid(A)]), 'bazaar: a stranger cannot rate');
-  const rate = await k.one(B, `insert into ${k.rel('ratings')} (chat, rater, ratee, score) values ($1, $2, $3, 5) returning rater`, [chat.id, k.uid(A), k.uid(A)]);
-  T(rate.rater === k.uid(B), 'bazaar: the rater is the caller (the client forged the seller)');
+  T(await k.fails(B, `insert into ${k.rel('ratings')} (chat, score) values ($1, 6) returning id`, [chat.id], /check/), 'bazaar: a score of 6 is refused');
+  T(await k.refused(A, `insert into ${k.rel('ratings')} (chat, score) values ($1, 5) returning id`, [chat.id]) || await k.fails(A, `insert into ${k.rel('ratings')} (chat, score) values ($1, 5) returning id`, [chat.id]), 'bazaar: the seller does not rate the buyer (only the buyer rates, so nobody rates themselves)');
+  T(await k.fails(C, `insert into ${k.rel('ratings')} (chat, score) values ($1, 5) returning id`, [chat.id]) || await k.refused(C, `insert into ${k.rel('ratings')} (chat, score) values ($1, 5) returning id`, [chat.id]), 'bazaar: a stranger cannot rate');
+  // N-F: the rated person is the chat's seller whatever the client writes (a third party cannot be rated through a chat they are not in)
+  const rate = await k.one(B, `insert into ${k.rel('ratings')} (chat, rater, ratee, score) values ($1, $2, $3, 5) returning rater, ratee`, [chat.id, k.uid(A), k.uid(C)]);
+  T(rate.rater === k.uid(B) && rate.ratee === k.uid(A), 'bazaar: the rater is the caller and the rated person is the chat\'s seller (the client forged a third member as ratee)', JSON.stringify(rate));
   T(await k.fails(B, `insert into ${k.rel('ratings')} (chat, ratee, score) values ($1, $2, 1) returning id`, [chat.id, k.uid(A)], /unique|duplicate/), 'bazaar: one rating per person per chat');
   const avg = await k.attempt(A, `select grp::text g, val::float8 v from public."${k.app}__manner_score"`);
   T(avg.ok && avg.rows.length === 1 && avg.rows[0].g === k.uid(A) && avg.rows[0].v === 5, 'bazaar: the seller\'s manner score is the average of their ratings (5)', JSON.stringify(avg.rows || avg.error));
@@ -319,7 +320,7 @@ async function arcade(env, ctx, T) {
 
 
 // Twelve requests at the same instant from one fresh player: exactly the limit may succeed. Run after the arcade scenario, and alone against an app
-// whose count helper was made STABLE (the probe requires that to fail: the advisory lock alone is not enough).
+// whose API roles run READ COMMITTED (the probe requires that to fail: the serializable setting is what closes the race, no lock does).
 async function race(env, ctx, T) {
   const k = kit(env, ctx);
   const clients = [];
@@ -330,7 +331,7 @@ async function race(env, ctx, T) {
   const results = await Promise.all(clients.map((c) => env.request(c, claims(raceUid, k.app), (q) => q(`insert into ${k.rel('scores')} (points, level) values (1, 1) returning id`)).then(() => 'ok', (e) => (/limit_reached/.test(e.message) ? 'limit' : `error ${e.message.slice(0, 50)}`))));
   const okCount = results.filter((x) => x === 'ok').length;
   const stored = Number((await k.su(`select count(*)::int c from ${k.rel('scores')} where player = $1`, [raceUid])).rows[0].c);
-  T(okCount === 5 && stored === 5 && results.every((x) => x === 'ok' || x === 'limit'), 'arcade: 12 simultaneous inserts of one player: exactly 5 succeed and 5 rows exist (advisory lock)', `${results.join(',')} stored ${stored}`);
+  T(okCount === 5 && stored === 5 && results.every((x) => x === 'ok' || x === 'limit'), 'arcade: 12 simultaneous inserts of one player: exactly 5 succeed and 5 rows exist (serializable)', `${results.join(',')} stored ${stored}`);
 }
 
 module.exports = { cafe, bazaar, ledger, arcade, race, kit };

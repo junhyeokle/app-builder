@@ -105,7 +105,10 @@ async function sendTurn(model, history, message) {
     model,
     role: 'chat',
     system: SYSTEM_PROMPT,
-    history,
+    // A copy: the Gemini SDK's chat session appends the turn to the array it
+    // is given, and this function appends it itself below - passing
+    // `history` stored every turn twice (seen 2026-12-10).
+    history: [...history],
     prompt: message,
     onRetry: (waitMs) => console.log(`  (busy, retrying in ${waitMs / 1000}s...)`),
   });

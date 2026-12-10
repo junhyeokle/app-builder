@@ -29,7 +29,7 @@ async function setup(env, spec, otherSpec, opts = {}) {
   const out = { app, other, users: new Map() };
   out.otherCode = opts.otherCode || await prepareOther(env, otherSpec);
   await env.provision(app);
-  if (opts.sql) await env.runAdmin(opts.sql); else await env.apply(compileFor(spec));
+  if (opts.sql) await env.runAdmin(opts.sql).catch((e) => { e.phase = 'apply'; throw e; }); else await env.apply(compileFor(spec));
   const code = await issue(env, app);
   out.code = code;
   const uidOf = (id) => out.users.get(id);
@@ -52,7 +52,7 @@ async function setup(env, spec, otherSpec, opts = {}) {
     }
     if (a.member === 'suspended') await env.admin.query(`select app_builder.admin_set_status($1, $2, 'suspended')`, [app, uid]);
   }
-  await seedRows(env, app, real);
+  await seedRows(env, app, real).catch((e) => { e.phase = 'seed'; throw e; });
   return out;
 }
 
@@ -62,11 +62,17 @@ async function seedRows(env, app, plan) {
   await env.admin.query('begin');
   try {
     await env.admin.query(`set local role ${q(ownerRole)}`);
+    // The seed is a FIXTURE for the access matrix (every cell is rolled back), not a state the app can reach: invariant checks (the deferred constraint
+    // triggers of spec.invariants) are switched off while it is loaded and on again before the commit. The invariants themselves are tested by the scenarios.
+    const inv = (await env.admin.query(`select c.relname, t.tgname from pg_catalog.pg_trigger t join pg_catalog.pg_class c on c.oid = t.tgrelid
+      where t.tgconstraint <> 0 and not t.tgisinternal and t.tgname like 'trg\\_inv\\_%' and c.relname like $1`, [`${app}\\_\\_%`])).rows;
+    for (const r of inv) await env.admin.query(`alter table public.${q(r.relname)} disable trigger ${q(r.tgname)}`);
     for (const row of plan.seed.rows) {
       const cols = Object.keys(row.values);
       const vals = cols.map((c) => row.values[c]);
       await env.admin.query(`insert into public.${q(`${app}__${row.table}`)} ("id", "created_at", ${cols.map(q).join(', ')}) values ($1, $2, ${cols.map((_, i) => `$${i + 3}`).join(', ')})`, [row.id, row.createdAt, ...vals]);
     }
+    for (const r of inv) await env.admin.query(`alter table public.${q(r.relname)} enable trigger ${q(r.tgname)}`);
     await env.admin.query('commit');
   } catch (e) { await env.admin.query('rollback').catch(() => {}); throw e; }
 }
@@ -76,7 +82,7 @@ async function seedRows(env, app, plan) {
 async function setupDedicated(env, spec, opts = {}) {
   const app = spec.app;
   const out = { app, users: new Map(), dedicated: true };
-  if (opts.sql) await env.runAdmin(opts.sql); else await env.apply(compileFor(spec, { target: 'dedicated' }));
+  if (opts.sql) await env.runAdmin(opts.sql).catch((e) => { e.phase = 'apply'; throw e; }); else await env.apply(compileFor(spec, { target: 'dedicated' }));
   const uidOf = (id) => out.users.get(id);
   for (const a of actorsFor(spec, { dedicated: true }).filter((x) => !x.anon)) out.users.set(a.id, await env.addUser(a.id, { anonymous: !!a.anonymousUser, confirmed: !a.unconfirmed }));
   const real = buildPlan(spec, uidOf, () => crypto.randomUUID(), { dedicated: true });
@@ -85,7 +91,7 @@ async function setupDedicated(env, spec, opts = {}) {
     if (['active', 'suspended', 'banned'].includes(a.member)) await env.admin.query(`insert into public.app_builder_app_members (app_prefix, user_id, status) values ($1, $2, $3)`, [app, uidOf(a.id), a.member]);
     for (const role of a.roles) await env.admin.query(`insert into public.app_builder_app_roles (app_prefix, user_id, role) values ($1, $2, $3)`, [app, uidOf(a.id), role]);
   }
-  await seedRows(env, app, real);
+  await seedRows(env, app, real).catch((e) => { e.phase = 'seed'; throw e; });
   return out;
 }
 
@@ -116,7 +122,7 @@ function expectedIn(cell, state) {
   if (cell.op === 'owner_delete' || cell.op === 'owner_defaults') return state === 'open' ? { limit: true } : { skip: true };
   if (cell.op === 'owner_dup') return state === 'open' ? { limit: true } : { skip: true };
   if (cell.op === 'blind_update' || cell.op === 'blind_delete') return { expectedCount: state === 'open' ? cell.expectedCount : 0 };
-  if (cell.op === 'limit' || cell.op === 'owner') return state === 'open' ? { limit: true } : { skip: true };                 // writes are refused outright in the other states
+  if (cell.op === 'limit' || cell.op === 'owner' || cell.op === 'owner_acting') return state === 'open' ? { limit: true } : { skip: true };                 // writes are refused outright in the other states
   if (cell.op === 'derived') return { expectedRows: state === 'closed' ? [] : cell.expectedRows };
   if (cell.op === 'action') return { denied: state !== 'open' || !cell.allowedOpen, assert: true };
   if (state === 'closed') return cell.op === 'list' ? { expectedCount: 0 } : { expected: false };
@@ -152,12 +158,16 @@ async function runLimit(env, ctx, cell) {
           await query(`insert into ${relName} (${seedCols.map(q).join(', ')}) values (${seedCols.map((_, j) => `$${j + 1}`).join(', ')})`, [...cols.map((c) => cell.values[c]), ownerUid, createdAt]);
         }
       };
+      // the fixture rows are placed platform-side (no acting member: the owner role's rules for an acting member, R9, do not apply); the actor's claims come back before it inserts
+      const claimsBefore = (await query(`select pg_catalog.current_setting('request.jwt.claims', true) c`)).rows[0].c;
+      await query(`select pg_catalog.set_config('request.jwt.claims', '', true)`);
       await query('reset role');
       await query(`set local role ${q(ownerRole)}`);
       if (cell.mode === 'full' || cell.mode === 'churn') await put(cell.max, cell.ownerUid, inWin);
       else if (cell.mode === 'room') { await put(cell.max - 1, cell.ownerUid, inWin); await put(3, cell.ownerUid, outWin); }
       else await put(cell.max, cell.otherUid, inWin);
       await query('reset role');
+      await query(`select pg_catalog.set_config('request.jwt.claims', $1, true)`, [claimsBefore || '']);
       await query('set local role authenticated');
       if (cell.mode === 'churn') await query(`delete from ${relName} where id = (select id from ${relName} where ${q(cell.ownerColumn)} = $1 limit 1)`, [cell.ownerUid]);
       for (let i = 0; i < want.length; i++) {
@@ -260,6 +270,25 @@ async function runCell(env, ctx, cell, state = 'open') {
     } catch (e) { allowed = false; }
     return { ok: allowed === cell.expected, got: allowed, want: cell.expected };
   }
+  if (cell.op === 'owner_acting') {
+    // the owner role writes while an acting member is set (what an elevated action does): trg_bu pins created_at and refuses a `by`-only transition made without the action marker
+    if (want.skip) return { ok: true, got: 'skipped', want: 'skipped' };
+    try {
+      return await env.asRolledBack(env.su, tok, async (query) => {
+        await query('reset role');
+        await query(`set local role ${q(`app_${ctx.app}_owner`)}`);
+        if (cell.variant === 'created_at') {
+          await query(`update ${rel} set "created_at" = '2001-01-01T00:00:00.000Z' where id = $1`, [cell.rowId]);
+          const got = (await query(`select created_at from ${rel} where id = $1`, [cell.rowId])).rows[0].created_at.toISOString();
+          return { ok: got === cell.createdAt.toISOString(), got, want: cell.createdAt.toISOString() };
+        }
+        await query('savepoint attempt');
+        let msg = null;
+        try { await query(`update ${rel} set ${q(cell.column)} = $1 where id = $2`, [cell.value, cell.rowId]); } catch (e) { msg = e.message; }
+        return { ok: msg !== null && /transition_not_allowed/.test(msg), got: msg === null ? 'moved' : msg.slice(0, 40), want: 'refused: transition_not_allowed' };
+      });
+    } catch (e) { return { ok: false, got: `error ${e.message.slice(0, 60)}`, want: 'acting-member rules held' }; }
+  }
   if (cell.op === 'derived') {
     const view = `public.${q(`${ctx.app}__${cell.table}`)}`;
     let rows;
@@ -306,15 +335,17 @@ async function runCell(env, ctx, cell, state = 'open') {
       }
       const allowed = (cell.op === 'read' ? r.rows.length : r.rowCount) === 1;
       let ok = allowed === want.expected;
+      let stored;
       // a server-set column supplied by the client must come back as the platform's value
       if (ok && allowed && cell.expectColumn) {
         await query('reset role');
         const back = await query(`select ${q(cell.expectColumn.name)} as v from ${rel} where id = $1`, [cell.newId]);
         const got = back.rows[0].v;
+        stored = got;
         const text = got instanceof Date ? got.toISOString() : String(got);
         ok = cell.expectColumn.equals !== undefined ? text === String(cell.expectColumn.equals) : !text.includes(cell.expectColumn.notContains);
       }
-      return { ok, got: allowed, want: want.expected };
+      return { ok, got: allowed, want: want.expected, stored };
     });
   } catch (e) {
     return { ok: cell.op === 'list' ? want.expectedCount === 0 : want.expected === false, got: false, want: cell.op === 'list' ? want.expectedCount : want.expected, err: `${e.code || ''} ${e.message}`.slice(0, 120) };
@@ -346,7 +377,7 @@ async function runMatrix(env, ctx, opts = {}) {
         const w = expectedIn(cell, state);
         if (state === 'open' && (w.expected === true || w.expectedCount > 0 || (w.expectedRows && w.expectedRows.length > 0) || (cell.op === 'limit') || (cell.op === 'action' && cell.allowedOpen))) allowedCells++;
         if (!res.ok) {
-          mismatches.push({ cell: `[${state}] ${label(cell)}`, got: res.got, want: res.want, err: res.err });
+          mismatches.push({ cell: `[${state}] ${label(cell)}`, got: res.got, want: res.want, err: res.err, stored: res.stored });
           if (opts.stopOnMismatch) { perState[state] = n; total += n; return { total, perState, allowedCells, deniedCells: total - allowedCells, mismatches }; }
         }
       }

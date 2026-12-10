@@ -17,8 +17,8 @@ function arcade(app = 'arcade') {
         columns: [
           { name: 'player', label: '플레이어', type: 'user', required: true, serverSet: { kind: 'uid' } },
           { name: 'nickname', label: '별명', type: 'text', max: 20 },
-          { name: 'coins', label: '코인', type: 'int', default: 0, serverSet: { kind: 'action_only' } },
-          { name: 'hearts_stored', label: '저장된 하트', type: 'int', default: 5, serverSet: { kind: 'action_only' } },
+          { name: 'coins', label: '코인', type: 'int', default: 0, required: true, serverSet: { kind: 'action_only' } },
+          { name: 'hearts_stored', label: '저장된 하트', type: 'int', default: 5, required: true, serverSet: { kind: 'action_only' } },
           { name: 'hearts_at', label: '하트 기준 시각', type: 'timestamp', serverSet: { kind: 'action_only' } },
           { name: 'bonus_at', label: '마지막 보너스', type: 'timestamp', serverSet: { kind: 'action_only' } },
         ] },

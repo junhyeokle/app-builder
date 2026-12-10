@@ -7,12 +7,12 @@
 // emit today is narrower (see compile.js `assertCompilable`); the rest is
 // rejected THERE with `not_compiled_yet`, never silently dropped.
 const { SQL_RESERVED, AUTO_COLUMNS, RESERVED_APPS, RESERVED_ROLE_WORDS } = require('./reserved');
-const { validateActionBody } = require('./action-validator');
+const { validateActionBody, unfrozenDerived, analyseWrites } = require('./action-validator');
 
 const { IDENT } = require('./names');
 const MAX = { tables: 40, columns: 40, access: 200, roles: 20, enumValues: 50, which: 3 };
 const COLUMN_TYPES = ['text', 'int', 'money', 'numeric', 'bool', 'date', 'timestamp', 'enum', 'user', 'ref', 'geo', 'file'];
-const TOP_KEYS = ['specVersion', 'app', 'roles', 'join', 'tables', 'access', 'transitions', 'limits', 'derived', 'actions', 'automations', 'schedules', 'realtime', 'files'];
+const TOP_KEYS = ['specVersion', 'app', 'roles', 'join', 'tables', 'access', 'transitions', 'limits', 'derived', 'invariants', 'actions', 'automations', 'schedules', 'realtime', 'files'];
 const COMMANDS = ['read', 'create', 'update', 'delete'];
 const ON_DELETE = ['cascade', 'set_null', 'restrict'];
 const CMP_OPS = ['<', '<=', '=', '<>', '>=', '>'];
@@ -168,7 +168,7 @@ function validateSpec(spec) {
         if (c.serverSet !== undefined) {
           const s = c.serverSet;
           if (!isObj(s) || typeof s.kind !== 'string') err(`${cp}.serverSet`, 'bad_server_set', 'serverSet needs a kind');
-          else if (s.kind === 'uid') { unknownKeys(s, ['kind'], `${cp}.serverSet`); if (c.type !== 'user') err(`${cp}.serverSet`, 'bad_server_set', 'uid only fits a user column'); }
+          else if (s.kind === 'uid') { unknownKeys(s, ['kind', 'forOthers'], `${cp}.serverSet`); if (c.type !== 'user') err(`${cp}.serverSet`, 'bad_server_set', 'uid only fits a user column'); if (s.forOthers !== undefined && typeof s.forOthers !== 'boolean') err(`${cp}.serverSet.forOthers`, 'bad_server_set', 'forOthers must be true or false'); }
           else if (s.kind === 'now' || s.kind === 'now_on_update') { unknownKeys(s, ['kind'], `${cp}.serverSet`); if (c.type !== 'timestamp') err(`${cp}.serverSet`, 'bad_server_set', `${s.kind} only fits a timestamp column`); }
           else if (s.kind === 'action_only') {
             unknownKeys(s, ['kind'], `${cp}.serverSet`);
@@ -224,6 +224,11 @@ function validateSpec(spec) {
             const col = (n) => cols.get(n);
             const numeric = (n) => col(n) && ['int', 'money', 'numeric'].includes(col(n).type);
             if (!isObj(c)) return err(kp, 'bad_check', 'a check must be an object');
+            // R12-1: an empty value passes a SQL CHECK; a column a check covers must always hold a value (an optional "is set" flag can sit next to it)
+            const mustHave = (n, what) => { const cc = typeof n === 'string' ? col(n) : undefined; if (cc && !cc.required) err(kp, 'check_column_optional', `${t.name}.${n} must be required: a ${what} check does not apply to an empty value, so the rule would not hold for a row that leaves it empty`); };
+            if (c.kind === 'range' || c.kind === 'not_negative') mustHave(c.column, c.kind);
+            if (c.kind === 'compare') { mustHave(c.left, 'compare'); if (typeof c.right === 'string' && col(c.right)) mustHave(c.right, 'compare'); }
+            if (c.kind === 'required_if' && isObj(c.when)) mustHave(c.when.column, 'required_if (its "when" column)');
             if (c.kind === 'range') {
               unknownKeys(c, ['kind', 'column', 'min', 'max'], kp);
               if (!numeric(c.column)) err(`${kp}.column`, 'bad_check', 'range needs an int, money or numeric column');
@@ -365,7 +370,7 @@ function validateSpec(spec) {
   }
 
   // ---- shapes of the sections that compile later (automations, schedules, realtime, files) --------------------------------------------
-  for (const k of ['transitions', 'limits', 'derived', 'actions', 'automations', 'schedules', 'realtime', 'files']) {
+  for (const k of ['transitions', 'limits', 'derived', 'invariants', 'actions', 'automations', 'schedules', 'realtime', 'files']) {
     if (spec[k] !== undefined && (!Array.isArray(spec[k]) || spec[k].length > 100)) err(`$.${k}`, 'bad_shape', `${k} must be an array of at most 100`);
   }
   const whoList = (list, path) => {
@@ -380,15 +385,17 @@ function validateSpec(spec) {
     spec.transitions.forEach((t, i) => {
       const p = `$.transitions[${i}]`;
       if (!isObj(t)) return err(p, 'bad_transition', 'a transition must be an object');
-      unknownKeys(t, ['table', 'column', 'from', 'to', 'who', 'set'], p);
+      unknownKeys(t, ['table', 'column', 'from', 'to', 'who', 'set', 'by'], p);
       const col = typeof t.table === 'string' ? colOf(t.table, t.column) : undefined;
       if (!col || col.type !== 'enum') return err(p, 'bad_transition', 'table and column must name an enum column of this spec');
       if (col.default === undefined) err(p, 'bad_transition', 'the column needs a default: it is the state every new row starts in (clients cannot insert another one)');
       if (col.serverSet) err(p, 'bad_transition', 'a column that the server sets cannot also be governed by transitions');
+      if (!col.required) err(p, 'bad_transition', 'a column governed by transitions must be required: an empty state would match no transition and could be moved anywhere');
       if (!(t.from === '*' || col.values.includes(t.from))) err(`${p}.from`, 'bad_transition', 'from must be "*" or a value of the column');
       if (!col.values.includes(t.to)) err(`${p}.to`, 'bad_transition', 'to must be a value of the column');
       if (t.from === t.to) err(p, 'bad_transition', 'from and to are the same');
-      whoList(t.who, `${p}.who`);
+      if (t.who === undefined && t.by !== undefined) { /* an action-only move: no member may make it through the table API */ } else whoList(t.who, `${p}.who`);
+      if (t.by !== undefined && (!Array.isArray(t.by) || t.by.length < 1 || t.by.some((n) => typeof n !== 'string' || !Array.isArray(spec.actions) || !spec.actions.some((a) => isObj(a) && a.name === n)))) err(`${p}.by`, 'bad_transition', 'by lists the names of actions of this spec that may make this move');
       if (t.set !== undefined && !isObj(t.set)) err(`${p}.set`, 'bad_transition', 'set must be an object');
       const key = `${t.table}|${t.column}|${t.from}|${t.to}`;
       if (seenT.has(key)) err(p, 'duplicate', 'the same transition twice'); seenT.add(key);
@@ -457,30 +464,174 @@ function validateSpec(spec) {
     });
   }
 
+  // ---- invariants (R5): a condition that must hold after every transaction, checked by the database at commit ----------------------------------
+  // "for every row P of <table>: <count | sum of the rows of <of.table> whose <via> is P> <op> <P.column | value>" (no rows: 0), where P.column null
+  // means no condition. With a column the op is = (the column must then be optional: null is "not calculated yet") or <= (a cap). Deliberately this narrow: one parent table, one child table linked by a ref column, an aggregate of one column (or of the product of
+  // two), an optional single field-equals filter. The compiler turns each into a DEFERRED constraint trigger on both tables.
+  const coveredColumns = new Set();
+  const equalityInvariants = new Set();                 // table.column of an invariant `aggregate = column`: the only form that pins what an action stored there
+  if (Array.isArray(spec.invariants)) {
+    const NUMC = ['int', 'money', 'numeric'];
+    const names = new Set();
+    spec.invariants.forEach((inv, i) => {
+      const p = `$.invariants[${i}]`;
+      if (!isObj(inv)) return err(p, 'bad_invariant', 'an invariant must be an object');
+      unknownKeys(inv, ['name', 'table', 'column', 'value', 'op', 'of'], p);
+      if (ident(inv.name, `${p}.name`, 'invariant name', { max: 24 })) {
+        if (names.has(inv.name)) err(`${p}.name`, 'duplicate', 'duplicate invariant name');
+        names.add(inv.name);
+      }
+      const t = typeof inv.table === 'string' ? tables.get(inv.table) : undefined;
+      if (!t) return err(`${p}.table`, 'unknown_table', 'the invariant names a table that is not in this spec');
+      if ((inv.column === undefined) === (inv.value === undefined)) err(p, 'bad_invariant', 'give exactly one of column (a number column of the table) and value (a number)');
+      if (inv.column !== undefined) {
+        const c = colOf(inv.table, inv.column);
+        if (!c || !NUMC.includes(c.type)) err(`${p}.column`, 'bad_invariant', 'column must be an int, money or numeric column of the table');
+        else { coveredColumns.add(`${inv.table}.${inv.column}`); if (inv.op === '=') equalityInvariants.add(`${inv.table}.${inv.column}`); }
+      } else if (typeof inv.value !== 'number' || !Number.isFinite(inv.value) || Math.abs(inv.value) > 1e12) err(`${p}.value`, 'bad_invariant', 'value must be a number');
+      if (!['<', '<=', '=', '>=', '>'].includes(inv.op) || (inv.column !== undefined && !['=', '<='].includes(inv.op))) err(`${p}.op`, 'bad_invariant', 'op must be <, <=, =, >= or >; against a column only = or <=');
+      if (inv.column !== undefined && inv.op === '=' && colOf(inv.table, inv.column) && colOf(inv.table, inv.column).required) err(`${p}.column`, 'bad_invariant', 'a column that must always equal a calculated value has to be optional (empty until it is calculated)');
+      const o = inv.of;
+      if (!isObj(o)) return err(`${p}.of`, 'bad_invariant', 'of must be an object');
+      unknownKeys(o, ['table', 'via', 'count', 'sum', 'where'], `${p}.of`);
+      const ct = typeof o.table === 'string' ? tables.get(o.table) : undefined;
+      if (!ct) return err(`${p}.of.table`, 'unknown_table', 'of.table is not a table of this spec');
+      const via = colOf(o.table, o.via);
+      if (!via || via.type !== 'ref' || via.ref.table !== inv.table) err(`${p}.of.via`, 'bad_invariant', `via must be a ref column of ${o.table} that points at ${inv.table}`);
+      if ((o.count === undefined) === (o.sum === undefined)) err(`${p}.of`, 'bad_invariant', 'give exactly one of count (true) and sum');
+      if (o.count !== undefined && o.count !== true) err(`${p}.of.count`, 'bad_invariant', 'count must be true');
+      if (o.sum !== undefined) {
+        const s1 = typeof o.sum === 'string' ? o.sum : isObj(o.sum) ? o.sum.column : undefined;
+        if (isObj(o.sum)) unknownKeys(o.sum, ['column', 'times'], `${p}.of.sum`);
+        const cols = [s1, ...(isObj(o.sum) && o.sum.times !== undefined ? [o.sum.times] : [])];
+        if (cols.some((cn) => { const c = typeof cn === 'string' ? colOf(o.table, cn) : undefined; return !c || !NUMC.includes(c.type); })) err(`${p}.of.sum`, 'bad_invariant', 'sum is a number column of of.table, or {column, times} of two such columns');
+      }
+      // R12-1/R12-2: every column an invariant reads must always hold a value (sum skips NULL rows, a NULL cap is no cap)
+      const needReq = (tn, cn, what) => { const cc = typeof cn === 'string' ? colOf(tn, cn) : undefined; if (cc && !cc.required) err(`${p}.of`, 'invariant_input_optional', `${tn}.${cn} must be required: ${what}, and an empty value would drop the row out of the rule`); };
+      if (typeof o.via === 'string') needReq(o.table, o.via, 'it links the rows to their parent');
+      if (o.sum !== undefined) { needReq(o.table, typeof o.sum === 'string' ? o.sum : isObj(o.sum) ? o.sum.column : undefined, 'it is summed'); if (isObj(o.sum) && o.sum.times !== undefined) needReq(o.table, o.sum.times, 'it is multiplied in'); }
+      if (isObj(o.where)) needReq(o.table, o.where.field, 'it filters the rows');
+      if (inv.column !== undefined && inv.op === '<=') needReq(inv.table, inv.column, 'it is the cap (an empty cap would mean no cap)');
+      if (o.where !== undefined) {
+        const w = o.where;
+        const wc = isObj(w) ? colOf(o.table, w.field) : undefined;
+        if (!isObj(w) || Object.keys(w).some((k) => !['field', 'equals'].includes(k)) || !wc || ['geo', 'file'].includes(wc.type) || !isLiteral(w.equals) || w.equals === null || w.equals === '$me') err(`${p}.of.where`, 'bad_invariant', 'where is {field, equals}: one column of of.table equal to one fixed value');
+      }
+    });
+  }
+
   // ---- actions (A-6) ----------------------------------------------------------------------------------------------------------------------
   if (Array.isArray(spec.actions)) {
     const tableNames = [...tables.keys()];
     const seen = new Set();
+    // R7 (column-level taint over ALL actions of the spec). foreignFed: a column some action writes from another table's column (a bare copy
+    // counts) or from another foreignFed column. cwFed: a column some action fills from a column the members write directly through the table API
+    // (or from another cwFed column). Arguments and literals do not taint (the client chooses an argument anyway: see the design doc, what this check cannot see).
+    const analysed = spec.actions.map((a) => {
+      if (!isObj(a) || typeof a.body !== 'string') return { computed: [], flows: [] };
+      try { return analyseWrites({ app: spec.app, tables: (spec.tables || []).filter(isObj), body: a.body, args: Array.isArray(a.args) ? a.args.filter(isObj) : [] }); } catch (e) { return { computed: [{ table: '*', column: '*' }], flows: [] }; }
+    });
+    const key = (x) => `${x.table}.${x.column}`;
+    const cwDirect = (tn, cn) => {
+      const c = colOf(tn, cn);
+      if (!c || c.serverSet) return false;
+      return (Array.isArray(spec.access) ? spec.access : []).some((l) => isObj(l) && l.what === tn && l.who !== 'nobody' && Array.isArray(l.can) && (l.can.includes('create') || (l.can.includes('update') && (!Array.isArray(l.fields) || l.fields.includes(cn)))));
+    };
+    const foreignFed = new Set();
+    const cwFed = new Set();
+    for (let changed = true; changed;) {
+      changed = false;
+      for (const { flows } of analysed) {
+        for (const f of flows) {
+          const dk = key(f.dst);
+          if (!foreignFed.has(dk) && f.srcs.some((x) => x.unknown || x.table !== f.dst.table || foreignFed.has(key(x)))) { foreignFed.add(dk); changed = true; }
+          if (!cwFed.has(dk) && f.srcs.some((x) => !x.unknown && (cwDirect(x.table, x.column) || cwFed.has(key(x))))) { cwFed.add(dk); changed = true; }
+        }
+      }
+    }
+    // a column only an action should set: action_only, copy, or an invariant column that is a cap. A column pinned by an "= aggregate" invariant is exempt: the database refuses a wrong value at commit
+    const serverOnly = (tn, cn) => { const c = colOf(tn, cn); return !!c && !equalityInvariants.has(`${tn}.${cn}`) && ((isObj(c.serverSet) && ['action_only', 'copy'].includes(c.serverSet.kind)) || coveredColumns.has(`${tn}.${cn}`)); };
     spec.actions.forEach((a, i) => {
       const p = `$.actions[${i}]`;
       if (!isObj(a)) return err(p, 'bad_action', 'an action must be an object');
-      unknownKeys(a, ['name', 'args', 'who', 'elevated', 'body', 'returns', 'text', 'serialize'], p);
+      unknownKeys(a, ['name', 'args', 'who', 'elevated', 'body', 'returns', 'text'], p);
       if (ident(a.name, `${p}.name`, 'action name')) {
         if (seen.has(a.name)) err(`${p}.name`, 'duplicate', 'duplicate action');
         if (tables.has(a.name)) err(`${p}.name`, 'duplicate', 'an action cannot have the name of a table');
         seen.add(a.name);
       }
       if (typeof a.elevated !== 'boolean') err(`${p}.elevated`, 'bad_flag', 'elevated must be true or false');
-      if (a.serialize !== undefined && a.serialize !== 'actor' && a.serialize !== 'app') err(`${p}.serialize`, 'bad_serialize', "serialize must be 'actor' (default: one person's calls run one after another) or 'app' (every call of the app does)");
       whoList(a.who, `${p}.who`);
       if (typeof a.text !== 'string' || a.text.length < 1) err(`${p}.text`, 'bad_text', 'text is required');
       // an argument that shares a column's name would be shadowed inside the body: arguments are p_<name>
       if (Array.isArray(a.args) && a.args.some((x) => isObj(x) && typeof x.name === 'string' && !/^p_[a-z0-9_]+$/.test(x.name))) err(`${p}.args`, 'bad_args', 'argument names start with p_ (so a column of the same name can never shadow them)');
       const r = validateActionBody({ app: spec.app, tables: tableNames, args: a.args, body: a.body, returns: a.returns, refColumns: [...new Set((spec.tables || []).flatMap((t) => (isObj(t) && Array.isArray(t.columns) ? t.columns : []).filter((c) => isObj(c) && c.type === 'ref').map((c) => c.name)))] });
       if (!r.ok) r.errors.forEach((e) => err(`${p}.body`, e.code, e.message));
+      else if (isObj(a) && typeof a.body === 'string') {
+        unfrozenDerived({ app: spec.app, tables: (spec.tables || []).filter(isObj), access: spec.access, body: a.body, covered: equalityInvariants }).forEach((m) => err(`${p}.body`, 'derived_value_not_frozen', m));
+        // R6 (default-deny): a column whose value is not provably plain must be covered by an invariant "column = aggregate" on that very table.column
+        const an = analysed[i];
+        // R9-1: a uid column (the row's owner) is the caller; only a column declared forOthers may be another member's, and then only copied from a row the statement reads
+        an.flows.forEach((f) => {
+          const c = colOf(f.dst.table, f.dst.column);
+          if (!c || !isObj(c.serverSet) || c.serverSet.kind !== 'uid') return;
+          const bare = f.srcs.length === 1 && !f.srcs[0].calc && !f.srcs[0].unknown;
+          const same = bare && f.srcs[0].table === f.dst.table && f.srcs[0].column === f.dst.column;
+          if (f.uidCall || same) return;
+          if (c.serverSet.forOthers === true && bare) return;
+          err(`${p}.body`, 'uid_column_not_caller', `the action sets ${key(f.dst)} (the row's owner) from ${c.serverSet.forOthers === true ? 'something other than a column of a row it reads' : 'something other than app_builder.uid()'}: ${c.serverSet.forOthers === true ? 'a forOthers column may only be copied from a row the statement reads' : 'rows are created in the caller\'s name (declare serverSet.forOthers on the column if an action really acts for another member)'}`);
+        });
+        // R9-2: an action may assign a state column only a literal that some declared transition leads to, and that transition must name this action (by) or be allowed for real members (checked for the caller at run time)
+        an.flows.forEach((f) => {
+          if (f.op === 'insert') return;
+          const trs = (spec.transitions || []).filter((x) => isObj(x) && x.table === f.dst.table && x.column === f.dst.column);
+          if (!trs.length) return;
+          // R10-1: the run-time check is the guarantee (the action's name marker, or the caller's who and row scope); this is the early, friendly version
+          const covers = (trWho) => Array.isArray(trWho) && (Array.isArray(a.who) ? a.who : []).every((w) => trWho.some((x) => x === 'member' || x === 'anyone' || (isObj(x) && isObj(w) && x.role === w.role)));
+          const ok = f.lit !== undefined && trs.some((x) => x.to === f.lit && ((Array.isArray(x.by) && x.by.includes(a.name)) || covers(x.who)));
+          if (!ok) err(`${p}.body`, 'state_change_not_declared', `the action sets ${key(f.dst)} (a governed state) ${f.lit === undefined ? 'from something other than a fixed value' : `to "${f.lit}", which no declared transition lets this action or its callers do`}: declare the transition (with by: ["${a.name}"] for an action-only move) in spec.transitions`);
+        });
+        // R8-A1: a copy column belongs to the row: the platform refreshes it from its source, an action may not assign it
+        an.flows.forEach((f) => { const c = colOf(f.dst.table, f.dst.column); if (c && isObj(c.serverSet) && c.serverSet.kind === 'copy') err(`${p}.body`, 'copy_column_written', `the action assigns ${key(f.dst)}, a copy column: the platform keeps it equal to its source (change ${c.serverSet.from.via} instead)`); });
+        // R7-2: a server-only column must not be filled from a column the members write directly (the action text says what it does, but the number is the client's)
+        an.flows.forEach((f) => {
+          if (!serverOnly(f.dst.table, f.dst.column)) return;
+          const bad = f.srcs.find((x) => !x.unknown && (cwDirect(x.table, x.column) || cwFed.has(key(x))));
+          if (bad) err(`${p}.body`, 'server_value_from_client_column', `the action fills ${key(f.dst)} (a column only the server should set) from ${key(bad)}, ${cwDirect(bad.table, bad.column) ? 'which members write directly through an access line' : 'which is itself filled from a column members write directly'}: the stored value would be whatever the client typed there; read it from a column no member can write, or let the platform compute it`);
+        });
+        // R7-1: arithmetic, CASE, COALESCE or a function over a column that another table feeds is a calculated value, even when the column is the row's own
+        const calculated = [...an.computed];
+        an.flows.forEach((f) => {
+          const via = f.srcs.find((x) => !x.unknown && x.calc && foreignFed.has(key(x)));
+          if (via && !calculated.some((x) => x.table === f.dst.table && x.column === f.dst.column)) calculated.push({ ...f.dst, via: key(via) });
+        });
+        calculated
+          .filter((x) => !(x.column !== '*' && equalityInvariants.has(`${x.table}.${x.column}`)))
+          .forEach((x) => {
+            const what = (x.table === '*' ? 'a value this check cannot read' : `${x.table}.${x.column === '*' ? '(no column list)' : x.column}`) + (x.via ? ` (calculated from ${x.via}, a column that another table fills)` : '');
+            const canDescribe = x.column !== '*' && (spec.tables || []).some((ct) => isObj(ct) && Array.isArray(ct.columns) && ct.columns.some((c) => isObj(c) && c.type === 'ref' && c.ref && c.ref.table === x.table));
+            if (canDescribe) err(`${p}.body`, 'computed_value_needs_invariant', `the action writes ${what} with a value that is calculated (not an argument, a literal, the caller, now() or a plain copy of one row): declare an invariant on that column (spec.invariants, {table: "${x.table}", column: "${x.column}", op: "=", of: ...}) that says what it must always equal, so the database checks it at commit`);
+            else err(`${p}.body`, 'computed_value_unguarded', `the action writes ${what} with a value that is calculated (not an argument, a literal, the caller, now() or a plain copy of one row) and no invariant can describe it (an invariant needs a child table that points at ${x.table === '*' ? 'the written table' : x.table}): this app cannot be built yet; compute the value from plain parts or keep it out of the stored data`);
+          });
+      }
     });
   }
-  return { ok: errors.length === 0, errors };
+  // R13-2 (warning only): a unique key over a column other members cannot read tells any member whether a value exists (the duplicate-key error is the answer)
+  const warnings = [];
+  if (tableList && Array.isArray(spec.access)) {
+    tableList.forEach((t, i) => {
+      if (!isObj(t) || !Array.isArray(t.unique) || !Array.isArray(t.columns)) return;
+      const seen = new Set();
+      t.unique.forEach((u) => (Array.isArray(u) ? u : []).forEach((n) => {
+        const c = t.columns.find((x) => isObj(x) && x.name === n);
+        if (!c || c.type === 'user' || seen.has(n)) return;
+        const everyone = spec.access.some((a) => isObj(a) && a.what === t.name && (a.who === 'anyone' || a.who === 'member') && Array.isArray(a.can) && a.can.includes('read')
+          && isObj(a.which) && a.which.all === true && (!Array.isArray(a.fields) || a.fields.includes(n)));
+        if (!everyone) { seen.add(n); warnings.push({ path: `$.tables[${i}].unique`, code: 'unique_existence_oracle', message: `${t.name}.${n} is unique but other members cannot read it: any member can test whether a value is already registered (the duplicate-key refusal answers). Scope the key per owner, or accept that the value's existence is public.` }); }
+      }));
+    });
+  }
+  return { ok: errors.length === 0, errors, warnings };
 }
 
 module.exports = { validateSpec, IDENT, MAX };

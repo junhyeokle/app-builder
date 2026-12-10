@@ -47,7 +47,8 @@ async function bootEnv({ log = () => {} } = {}) {
     async asRolledBack(client, tokenClaims, fn) {
       const role = tokenClaims && tokenClaims.role === 'authenticated' ? 'authenticated' : 'anon';
       const jwt = JSON.stringify(tokenClaims || { role: 'anon' });
-      await client.query('begin');
+      const iso = await h.isolationOf(client, role);
+      await client.query(iso ? `begin isolation level ${iso}` : 'begin');
       try {
         await client.query(`select set_config('role', $1, true), set_config('request.jwt.claims', $2, true)`, [role, jwt]);
         return await fn((text, values) => client.query(text, values));
