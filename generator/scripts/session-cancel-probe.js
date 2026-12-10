@@ -109,7 +109,8 @@ function run(script, env, { when = null, signal = 'SIGTERM' } = {}) {
     const child = spawn(process.execPath, ['-r', PRELOAD, script, SLUG, '사용자 메시지', '--json'], {
       cwd: GENERATOR,
       detached: true,
-      env: { ...process.env, APP_BUILDER_STATE_DIR: STATE, ...env },
+      // The generator has no default models: this probe fakes Gemini, so it names Gemini models itself.
+      env: { ...process.env, APP_BUILDER_CHAT_MODEL: 'gemini-3.1-flash-lite', APP_BUILDER_GENERATION_MODEL: process.env.APP_BUILDER_GENERATION_MODEL || 'gemini-3.1-pro-preview', APP_BUILDER_STATE_DIR: STATE, ...env },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let out = '';

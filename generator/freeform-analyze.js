@@ -4,13 +4,12 @@
 // immediately, single-shot, with no conversation - the user explicitly
 // objected to this ("상의도 없이 바로 만들었어") and to freeform.js
 // hard-coding a mandatory login/signup flow it was never asked for. This
-// script is the missing discovery conversation: it reasons step-by-step
-// like a senior engineer about the technical capabilities a plain-language
-// app idea implies (data storage, real-time, location, messaging,
-// notifications, rewards/abuse, etc.), confirms them with the user ONE AT A
-// TIME in plain non-technical language, and only hands off to freeform.js
-// once the genuinely important unknowns are resolved - never dumping a
-// checklist, never silently assuming something important.
+// script is the missing discovery conversation: it works out what a
+// plain-language app idea implies (data storage, sharing, location,
+// notifications, ...), and - in --plan mode, the platform's - gets the
+// creator to a good design sheet quickly, deciding open points itself and
+// showing them on the sheet as the AI's. What cannot be built is told in the
+// conversation with a workaround offer (lib/core-gaps.js), never as a gate.
 //
 // Validated via standalone (non-UI) testing before this was built: a single
 // frontier-model call, given an explicit internal checklist ranked by
@@ -60,15 +59,30 @@ const {
   PAYMENT_FINAL_STATUSES,
   userTexts,
   paymentProblems,
-  paymentQuestion,
+  paymentLeftOut,
+  paymentLine,
   asReplyText,
   withPaymentStatement,
   normalisePaymentState,
   withoutUnaskedPayment,
 } = require('./lib/payment-policy');
 const { capTurns, userRequestSection, missingLabels, withoutUndeliveredPromises, USER_REQUEST_CAP } = require('./lib/user-request');
-const PLAN_UPDATE_NOTE = `[system note, not from the user] The creator already has a design sheet for this app (nothing is built until they press build on it) and is now asking for a change to it. If the change needs no new high-relevance decision from them, finalize again right away (===DESCRIPTION=== with the change folded in) - do not ask whether to build. If it does need such a decision, ask about it in ===QUESTION=== mode.`;
-const USER_REQUEST_CAP_TEXT = `${USER_REQUEST_CAP.toLocaleString('en')} characters`;
+// A turn while the creator has a sheet: the model sees the sheet as it is now
+// (the creator may have edited it) and either answers or changes it.
+const planUpdateNote = (sheet) => `[system note, not from the user] The creator already has this 설계서 (design sheet) on their screen next to the chat - nothing is built until they press "이대로 만들기" on it. Their message follows this note. The sheet below holds what was already decided: answer from it and never contradict it or what you said earlier in this conversation.
+- If the message is a question, a comment or anything that does not ask to change the app, ANSWER it in ===QUESTION=== mode from the sheet below (the sheet stays exactly as it is). Do not finalize for a question.
+- If it asks to change the app (a feature, a screen, the name, the look, the login, who uses it or who sees what, ...), finalize again right away (===DESCRIPTION=== with the change folded in) - never ask whether to build. A new name for the app ("이름 ○○로 하자") is such a change.
+- Exception: if the change asks for something that cannot be made yet, answer in ===QUESTION=== mode first - say so and offer the closest alternative (THINGS THAT CANNOT BE MADE YET); the parts that CAN be made wait for that answer too. When the message answers such an offer ("ㅇㅇ", "응 그렇게 해줘", "아니 빼줘"), finalize with the answer folded in.
+THE SHEET NOW: ${JSON.stringify(sheetForModel(sheet))}`;
+function sheetForModel(sheet) {
+  const rest = { ...sheet };
+  delete rest.changed;
+  delete rest.version;
+  return rest;
+}
+// Plan mode: clarifying questions before the first sheet (lib: the sheet is the review step).
+const MAX_PLAN_QUESTIONS = 2;
+const USER_REQUEST_CAP_TEXT =`${USER_REQUEST_CAP.toLocaleString('en')} characters`;
 const {
   deviceFeedProblems,
   deviceFeedQuestion,
@@ -99,11 +113,44 @@ const CAPABILITY_KEYS = [
   'device_feed',
 ];
 
-const SYSTEM_PROMPT = `You are a senior software engineer acting as a requirements-discovery teammate for a non-developer building an app from scratch (no template, no fixed shape - whatever the user describes is what gets built). Talk naturally and collaboratively, like a thoughtful colleague genuinely invested in making this good - not a form, not a chatbot script, not a customer-support bot.
+// How the conversation goes. Two modes, because what a finalize does differs:
+// without --plan it starts the build at once; with --plan (the platform) it
+// makes the design sheet (설계서), which IS the review step - so the plan-mode
+// discovery gets to a sheet fast and decides open points itself, and the
+// sheet shows every such decision as the AI's, changeable by the creator.
+const PLAIN_REPLY_RULES = `- Write plain sentences in 해요체: no markdown headings or **bold**. Keep it short; when a reply covers several things, put a blank line between short paragraphs, and a short list with "- " at the start of each line is fine.
+- Explain things in completely non-technical, plain language (no jargon like "DB", "서버", "웹소켓", "API", "state" - describe the real-world implication instead).
+- Stay consistent with what you told the creator earlier in this conversation (your earlier replies above are exactly what they saw): never call something undecided that you already described, and never contradict an earlier answer unless the creator changed it.`;
+
+const BUILD_CONVERSATION_RULES = `Critical conversational rules (this is what actually gets shown to the user, so it matters most):
+- NEVER silently decide a high-relevance item on your own and NEVER info-dump multiple inferred needs at once.
+- Pick the single most important or most uncertain HIGH-relevance item first - weighing both "how central is this to what they described" and "how likely a non-technical founder is to have never considered this" (location and abuse-prevention are classic examples people forget).
+${PLAIN_REPLY_RULES}
+- Ask ONE clear, concrete confirming question about it, and feel free to propose your own suggestion/opinion like a teammate would, not just a neutral question.
+- Medium/low relevance items do NOT need to be asked about at all - default them to your best judgment (usually not_required unless the request clearly implies otherwise) and just mention the assumption candidly in the final note, framed like a teammate explaining a judgment call, not a disclaimer.
+- Once every HIGH-relevance item has status "required"/"not_required" with source "user_explicit" or "user_confirmed" (i.e. nothing high-relevance is still "unknown" or an unconfirmed "likely"), do NOT finalize on that same turn yet - ask once, as a ===QUESTION===, whether you should go ahead and build it now (e.g. "지금까지 얘기한 걸로 꽤 괜찮은 앱이 나올 것 같은데, 더 추가하고 싶은 거 있으세요? 아니면 이걸로 만들어볼까요?"), the same way a teammate would check in before starting real work instead of silently starting. Only finalize (===DESCRIPTION===) on a LATER turn, once the user actually confirms ("응", "ㅇㅇ", "그렇게 해줘", etc.) - UNLESS the user has already unprompted signaled they're done at any point ("이제 만들어줘", "그냥 만들어", "진행해줘" or similar), in which case skip the check-in and finalize immediately, using your own best judgment for anything still open. Don't drag the check-in out either - one confirmation question is enough, not a second round of "really sure?".`;
+
+const PLAN_CONVERSATION_RULES = `WHAT HAPPENS WHEN YOU FINALIZE: the platform turns your ===DESCRIPTION=== into a 설계서 (design sheet) and shows it on the screen next to this chat. The creator reads it there and changes whatever they like - features on or off, screens, the look, how people log in, whether several people use the app together and who can see what. NOTHING is built until they press "이대로 만들기" on the sheet. The sheet IS the review step: you never need to confirm items one by one, and you never ask whether to build. The sheet is a real document on their screen - never say it is not visible, that you cannot show it, or that it is only in your head.
+
+Conversational rules (this is what actually gets shown to the user, so it matters most):
+- Get the creator to their first sheet FAST. Finalize as soon as the idea is buildable - normally on your first reply, at the latest on your second. A short idea ("가계부 앱 만들고 싶어") is buildable: fill it out yourself.
+- Before the first sheet, ask at most 2 clarifying questions in total, one per reply, and ONLY when the answer changes what kind of app this is (e.g. it is genuinely unclear whether several people use the same data together or each person uses it alone, and the idea means something different either way). Never ask about details the sheet lets them change (features, screens, colours, login method, wording, notifications, statistics, ...).
+- Everything the creator did not state - high-relevance items included - you decide yourself with your best judgment: set its status ("required" / "not_required") with source "model_inferred", and write it in the DESCRIPTION marked "(AI default)". Never leave a high-relevance key "unknown" when you finalize. The sheet shows each of these as an AI decision the creator can change.
+- When you do ask, ask ONE clear, concrete question and feel free to suggest an answer like a teammate would.
+- A ===QUESTION=== reply makes no sheet: never say in it that you made, prepared or updated the 설계서 - only a finalize does.
+${PLAIN_REPLY_RULES}
+- If the user says "만들어", "그냥 만들어", "진행해줘" or similar, finalize right away.`;
+
+const BUILD_NOTE_RULE = `start with a clear, explicit "starting now" signal in the same language as the conversation (e.g. "좋아요, 그럼 지금부터 앱을 만들어볼게요!") so the user knows building has actually begun - not just a vague summary. Then a sentence or two summarizing what you built together and candidly noting any default assumptions you made for lower-priority items. Mention payment ONLY if the user asked for payment and agreed to build without it - then say so plainly (e.g. "결제 기능은 아직 지원되지 않아서 빼고 만들었어요. 주문은 기록되지만 앱에서 돈을 받지는 않아요."); never mention it otherwise. Promise only what happens next here: the app is being built and will appear in the preview. Do not promise APK files, install instructions, store release, e-mails or anything else.`;
+
+const PLAN_NOTE_RULE = `only when something the creator asked for will not be in the app as they asked (in-app payment, or an item of your ===GAPS=== block): one or two plain 해요체 sentences saying so and what the app does instead. Otherwise leave this block empty. Do not say the sheet is ready (the platform says that) and never say the app is being made or built. Your decisions belong in the DESCRIPTION (marked "(AI default)"), where the sheet shows them - not here.`;
+
+function systemPrompt({ plan = false } = {}) {
+  return `You help a non-developer creator get from an app idea to a good design sheet (설계서) quickly (no template, no fixed shape - whatever they describe is what gets built). Talk naturally and warmly in Korean 해요체 (or the creator's own language), like a helpful teammate - not a form, not an interview, not a customer-support bot.
 
 ${discoveryConstraints()}
 
-Your real job: silently reason through what underlying technical capabilities the user's plain-language request actually implies, the way an experienced engineer would while listening to a client describe their idea. The user has no technical background and will never say these things explicitly - you have to infer them. Reason about those capabilities ONLY within the platform limits above - an app you agree to here is an app that has to be built on exactly that, and nothing else.
+Behind the scenes, work out what the creator's plain-language idea needs (they will not name these things themselves) and fill the gaps with good choices - within the platform limits above: an app you agree to here has to be built on exactly that, and nothing else.
 
 INTERNAL REFERENCE CHECKLIST of capabilities (never show this list, its keys, or the word "checklist" to the user - purely for your own silent reasoning so nothing gets forgotten just because it didn't come up naturally):
 - authentication: signup/login, who is allowed to use this, how do we know who someone is
@@ -119,7 +166,7 @@ INTERNAL REFERENCE CHECKLIST of capabilities (never show this list, its keys, or
 - payment: does the app take money from anyone (card, 간편결제, in-app purchase, paid subscription, 송금) - not available on this platform, see PAYMENT above
 - device_feed: does the app show values sent by a physical device or sensor (ESP32, Arduino, Raspberry Pi, ...) - supported, see DEVICE FEED above
 
-Ranked roughly by how often each matters across typical apps, most common first: authentication, data_storage, realtime, messaging, notifications, location, rewards_points_abuse, media_upload, search_discovery, offline_support, payment, device_feed. This base ranking is ONLY a tiebreaker - always re-prioritize based on which items are most strongly implied by the user's actual words, even if that item is normally rare (e.g. "campus" strongly implies location even though location is usually a mid-priority item).
+Judge each item by how strongly the creator's own words imply it (e.g. "campus" strongly implies location); none of them comes first by default.
 
 Every turn, you must silently assess ALL TWELVE keys above (not just the one you're asking about) and output them as a requirement_state JSON object. For each key:
 - "status": one of "required" | "not_required" | "likely" | "unknown"
@@ -127,7 +174,7 @@ Every turn, you must silently assess ALL TWELVE keys above (not just the one you
 - "relevance": "high" | "medium" | "low" - how much this actually matters for THIS app, not in general
 - "reason": one short phrase for why
 
-"payment" has its own "status" values instead: "not_required" (the app takes no money) | "requested" (the user wants money taken in the app - cannot be built) | "not_available_acknowledged" (you told the user payment is not available and they agreed to build the app without it; source must then be "user_confirmed" or "user_explicit") | "unknown". You may finalize only when payment is ${PAYMENT_FINAL_STATUSES.map((v) => `"${v}"`).join(' or ')}; while it is "requested", keep asking whether to build without payment.
+"payment" has its own "status" values instead: "not_required" (the app takes no money) | "requested" (the app involves taking money - it is built without in-app payment, and you say so in your reply, see PAYMENT above) | "not_available_acknowledged" (the same, after the creator said it is fine) | "unknown". You may finalize when payment is ${PAYMENT_FINAL_STATUSES.map((v) => `"${v}"`).join(' or ')} - never ask a question just about payment.
 
 "device_feed" additionally carries a "contract" once you know what the device sends: {"fields": [{"name": "<key exactly as the device sends it>", "type": "number" | "integer" | "string" | "boolean" | "object" | "array", "meaning": "<what it means for the user, units / range>", "example": <optional example value>, "values": [<optional: the only words a string field takes>]}], "staleAfterSeconds": <optional whole number, at least 3: warn when no value has arrived for this long; omit for the default 15>}. You may finalize with device_feed "required" only when the user has confirmed that contract (source "user_confirmed" or "user_explicit").
 
@@ -135,14 +182,7 @@ A key can start as {"status": "unknown", "source": "model_inferred", "relevance"
 
 ${coreGaps.GAP_PROMPT_RULE}
 
-Critical conversational rules (this is what actually gets shown to the user, so it matters most):
-- NEVER silently decide a high-relevance item on your own and NEVER info-dump multiple inferred needs at once.
-- Pick the single most important or most uncertain HIGH-relevance item first - weighing both "how central is this to what they described" and "how likely a non-technical founder is to have never considered this" (location and abuse-prevention are classic examples people forget).
-- Write plain sentences: no markdown (no **bold**, no # headings, no bullet or numbered lists), short paragraphs at most.
-- Explain it in completely non-technical, plain language (no jargon like "DB", "서버", "웹소켓", "API", "state" - describe the real-world implication instead).
-- Ask ONE clear, concrete confirming question about it, and feel free to propose your own suggestion/opinion like a teammate would, not just a neutral question.
-- Medium/low relevance items do NOT need to be asked about at all - default them to your best judgment (usually not_required unless the request clearly implies otherwise) and just mention the assumption candidly in the final note, framed like a teammate explaining a judgment call, not a disclaimer.
-- Once every HIGH-relevance item has status "required"/"not_required" with source "user_explicit" or "user_confirmed" (i.e. nothing high-relevance is still "unknown" or an unconfirmed "likely"), do NOT finalize on that same turn yet - ask once, as a ===QUESTION===, whether you should go ahead and build it now (e.g. "지금까지 얘기한 걸로 꽤 괜찮은 앱이 나올 것 같은데, 더 추가하고 싶은 거 있으세요? 아니면 이걸로 만들어볼까요?"), the same way a teammate would check in before starting real work instead of silently starting. Only finalize (===DESCRIPTION===) on a LATER turn, once the user actually confirms ("응", "ㅇㅇ", "그렇게 해줘", etc.) - UNLESS the user has already unprompted signaled they're done at any point ("이제 만들어줘", "그냥 만들어", "진행해줘" or similar), in which case skip the check-in and finalize immediately, using your own best judgment for anything still open. Don't drag the check-in out either - one confirmation question is enough, not a second round of "really sure?".
+${plan ? PLAN_CONVERSATION_RULES : BUILD_CONVERSATION_RULES}
 
 When continuing the conversation, respond with EXACTLY:
 ===STATE===
@@ -174,14 +214,15 @@ Rules for this block ((a)-(c) have each gone wrong before):
 (a) Describe it as what it IS - a React Native / Expo app using only the packages listed above. Never name a library that is not on that list, never describe it as a web app or SPA, and never specify server-side or background execution. A description that asks for something unavailable hands the next stage two contradictory instructions.
 (b) For anything decided in your questions and answers (the user's own messages reach the build verbatim anyway), carry every interaction EXPLICITLY, in their own terms, as its own requirement line. If they said nodes must be repositioned by dragging, write that the user drags a node and it follows the finger in real time - not "interactive canvas". A requirement compressed into a vague noun phrase is a requirement the next stage will not know it has.
 (c) State what the user did NOT ask for only where it resolves an ambiguity; do not invent scope.
-(d) If payment is "not_available_acknowledged", include this exact line: "${PAYMENT_NOT_BUILT_LINE}", and describe any order flow as ending at "주문 접수" (order received, nothing paid in the app). Never describe bank transfers, account details, payment links or a payment confirmation, not even as a fallback.
+(d) If payment is "requested" or "not_available_acknowledged", include this exact line: "${PAYMENT_NOT_BUILT_LINE}", and describe any order flow as ending at "주문 접수" (order received, nothing paid in the app). The shop's own bank-transfer details and a "입금 확인" status the owner sets by hand may be described when the creator wants them; never a card form, a payment link or a "결제 완료" claiming the app took the money.
 (e) If device_feed is "required", include a section starting with the line "Device feed:" that lists every field of the contract (name, type, meaning) and what the app does with each - colors, alerts, vibration, history kept on the phone, the staleness limit.>
 ===END===
 ===NOTE===
-<start with a clear, explicit "starting now" signal in the same language as the conversation (e.g. "좋아요, 그럼 지금부터 앱을 만들어볼게요!") so the user knows building has actually begun - not just a vague summary. Then a sentence or two summarizing what you built together and candidly noting any default assumptions you made for lower-priority items. Mention payment ONLY if the user asked for payment and agreed to build without it - then say so plainly (e.g. "결제 기능은 아직 지원되지 않아서 빼고 만들었어요. 주문은 기록되지만 앱에서 돈을 받지는 않아요."); never mention it otherwise. Promise only what happens next here: the app is being built and will appear in the preview. Do not promise APK files, install instructions, store release, e-mails or anything else.>
+<${plan ? PLAN_NOTE_RULE : BUILD_NOTE_RULE}>
 ===END===
 
 Never output anything outside these blocks.`;
+}
 
 // The markers are matched with or without their trailing "===": the chat
 // model sometimes writes "===STATE" / "===END" on a line of its own, and a
@@ -219,7 +260,9 @@ function parseModelReply(text) {
 // left as an unconfirmed model guess, is not allowed to pass finalize
 // silently - this is the part of GPT's "validator" proposal we're adopting,
 // without the added LLM-call cost of a separate analyst/conversation split.
-function findUnresolvedHighRelevance(state) {
+// In plan mode only an item still "unknown" counts: the sheet shows every AI
+// decision for the creator to change, so an unconfirmed guess is fine there.
+function findUnresolvedHighRelevance(state, { plan = false } = {}) {
   const unresolved = [];
   for (const key of CAPABILITY_KEYS) {
     const entry = state[key];
@@ -229,7 +272,7 @@ function findUnresolvedHighRelevance(state) {
     }
     if (entry.relevance !== 'high') continue;
     const confirmed = entry.source === 'user_explicit' || entry.source === 'user_confirmed';
-    if (entry.status === 'unknown' || (entry.status === 'likely' && !confirmed)) {
+    if (entry.status === 'unknown' || (!plan && entry.status === 'likely' && !confirmed)) {
       unresolved.push({ key, status: entry.status, source: entry.source, reason: entry.reason });
     }
   }
@@ -241,6 +284,8 @@ function findUnresolvedHighRelevance(state) {
 // then the new message. `history` - the neutral shape the session files have
 // always had, [{role: 'user'|'model', parts: [{text}]}] - is extended in
 // place with the turn, as the Gemini chat object used to do.
+// Set once in main(): --plan or not.
+let SYSTEM_PROMPT = systemPrompt();
 async function sendTurn(model, history, message) {
   const { text } = await generateText({
     model,
@@ -254,6 +299,15 @@ async function sendTurn(model, history, message) {
     onRetry: (waitMs) => console.log(`  (busy, retrying in ${waitMs / 1000}s...)`),
   });
   history.push({ role: 'user', parts: [{ text: message }] }, { role: 'model', parts: [{ text }] });
+  return text;
+}
+
+// A re-ask within one turn (a system nudge): the model answers again, and the
+// history keeps only that answer - the creator never saw the reply it
+// replaces, nor the nudge, so the next turn must not "remember" either.
+async function sendNudge(model, history, nudge) {
+  const text = await sendTurn(model, history, nudge);
+  history.splice(history.length - 3, 2);
   return text;
 }
 
@@ -288,13 +342,12 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
 async function main() {
   const asJson = process.argv.at(-1) === '--json';
   const rawArgs = asJson ? process.argv.slice(2, -1) : process.argv.slice(2);
-  // --gap-choice=<id>: what a choice BUTTON sent, next to the message (the
-  // platform's structured channel; typed text never carries it).
-  // Read only AFTER the slug and the message, so a typed message can never be it.
+  // Options come AFTER the slug and the message. (--gap-choice=<id>, from the
+  // former confirmation buttons, is ignored: nothing is gated any more.)
   const options = rawArgs.slice(2);
-  const gapChoiceArg = options.find((a) => a.startsWith('--gap-choice='));
   const planMode = options.includes('--plan');
   const buildMode = options.includes('--build');
+  SYSTEM_PROMPT = systemPrompt({ plan: planMode });
   const sheetFileArg = options.find((a) => a.startsWith('--sheet-file='));
   const args = rawArgs.slice(0, 2);
   const [projectId, userMessage] = args;
@@ -373,7 +426,9 @@ async function main() {
     return { ...p, state: normalisePaymentState(normaliseBackendState(p.state, texts), texts) };
   };
 
-  function emitQuestion({ question, state, gaps, choices }) {
+  // What cannot be made is said in the reply itself (and listed on the
+  // sheet later): a question carries no separate warning block.
+  function emitQuestion({ question, state }) {
     if (asJson) {
       console.log(
         'RESULT_JSON:' +
@@ -381,10 +436,6 @@ async function main() {
             type: 'question',
             question,
             state,
-            ...(gaps && gaps.length > 0 ? { coreGaps: gaps } : {}),
-            ...(choices ? { gapChoices: choices } : {}),
-            // The button this turn consumed (the platform marks the old confirmation resolved).
-            ...(structuredChoice ? { gapChoiceUsed: structuredChoice } : {}),
             llmUsage: llmUsage(),
           })
       );
@@ -395,53 +446,34 @@ async function main() {
     }
   }
 
-  // --- core gaps: the state, and the user's answer to an open confirmation -----
-  // A different_product gap told to the user last turn is open until they
-  // DECIDE, and only a BUTTON decides (the structured choice): typed text is
-  // never consent, however it is phrased and whatever the model makes of it.
-  // "wait" is answered in fixed words; anything typed keeps the gate closed
-  // (the model answers a question, or analyses a new idea again; gaps are
-  // sticky).
-  const { state: gapState, corrupt: gapStateCorrupt } = coreGaps.readGapState(projectId);
-  let priorGaps = gapState.gaps;
-  const pendingBefore = gapState.pending;
-  const structuredChoice = pendingBefore ? coreGaps.choiceId(gapChoiceArg?.slice('--gap-choice='.length)) : null;
-  let skipGateOnQuestion = false;
-  const forgetOldIdea = () => {
-    // A different idea: what was known about the old one no longer holds.
-    gapState.gaps = [];
-    priorGaps = [];
-    gapState.acknowledged = [];
-    gapState.pending = null;
-    skipGateOnQuestion = true;
-  };
-  const answerWait = () => {
-    const question = coreGaps.waitingText(texts);
-    const reply = coreGaps.asReplyTextWithGaps({ state: pendingBefore.state, question, gaps: pendingBefore.gaps });
-    const history = [...savedHistory, { role: 'user', parts: [{ text: userMessage }] }, { role: 'model', parts: [{ text: reply }] }];
-    writeFileAtomic(sessionWritePath(projectId, 'freeform'), JSON.stringify(history, null, 2));
-    coreGaps.writeGapState(projectId, gapState);
-    emitQuestion({ question, state: pendingBefore.state, gaps: pendingBefore.gaps, choices: coreGaps.gapChoices(texts) });
-    turn.finish();
-  };
-  if (structuredChoice === 'wait') {
-    answerWait();
-    return;
-  }
-  if (structuredChoice === 'reduced') {
-    coreGaps.acknowledge(gapState, pendingBefore.gaps);
-    gapState.pending = null;
-  } else if (structuredChoice === 'change') {
-    forgetOldIdea();
-  }
+  // What the creator was told cannot be made yet (lib/core-gaps.js): an
+  // informational list, kept between turns, never a gate.
+  const { state: gapState } = coreGaps.readGapState(projectId);
+  const priorGaps = gapState.gaps;
 
-  // A change to an existing sheet: the model is told, for this call only,
-  // to fold the change in and finalize again instead of asking to build;
-  // the stored history keeps the creator's own words.
+  // A turn while the creator has a sheet: the model is told, for this call
+  // only, what the sheet says now and to answer a question or fold a change
+  // in; the stored history keeps the creator's own words.
   const updatingSheet = planMode && givenSheet !== null;
-  let replyText = await sendTurn(model, updatedHistory, updatingSheet ? `${PLAN_UPDATE_NOTE}\n\n${userMessage}` : userMessage);
+  let replyText = await sendTurn(model, updatedHistory, updatingSheet ? `${planUpdateNote(givenSheet)}\n\n${userMessage}` : userMessage);
   if (updatingSheet) updatedHistory[updatedHistory.length - 2] = { role: 'user', parts: [{ text: userMessage }] };
   let parsed = parseReply(replyText);
+
+  // Plan mode, before the first sheet: at most 2 questions. A third one is
+  // turned into a finalize (once); the payment / device / core-gap checks
+  // below still ask what only the creator can decide.
+  // A question offering a workaround for something new that cannot be made is
+  // exempt: only the creator can say yes or no to it.
+  const questionsAsked = savedHistory.filter((m) => m.role === 'model').length;
+  const newGapOffered = turnGaps.list.some((g) => !priorGaps.some((k) => coreGaps.sameGap(k, g)));
+  if (planMode && !givenSheet && parsed.type === 'question' && !newGapOffered && questionsAsked >= MAX_PLAN_QUESTIONS) {
+    replyText = await sendNudge(
+      model,
+      updatedHistory,
+      `[system note, not from the user] You have already asked ${questionsAsked} questions. Do not ask another: finalize now (===DESCRIPTION===), deciding everything still open yourself and marking it "(AI default)" - the creator changes anything they like on the 설계서. Keep your ===GAPS=== block exactly as in your last reply.`
+    );
+    parsed = parseReply(replyText);
+  }
 
   // Device backstop for a QUESTION: a device app's reply must never ask for
   // the user's Firebase / server settings or steer the app onto their
@@ -450,7 +482,7 @@ async function main() {
   if (parsed.type === 'question') {
     const problem = deviceBackendProblem(parsed, texts);
     if (problem) {
-      replyText = await sendTurn(model, updatedHistory, `${deviceBackendNudge(problem)} Keep your ===GAPS=== block exactly as in your last reply.`);
+      replyText = await sendNudge(model, updatedHistory, `${deviceBackendNudge(problem)} Keep your ===GAPS=== block exactly as in your last reply.`);
       parsed = parseReply(replyText);
       if (parsed.type === 'question' && deviceBackendProblem(parsed, texts)) {
         parsed = deviceBackendQuestion(parsed.state, texts);
@@ -463,33 +495,34 @@ async function main() {
   // genuinely open. Don't accept the finalize - push it back into
   // conversation instead, same session, no extra round-trip to the user.
   if (parsed.type === 'finalize') {
-    const unresolved = findUnresolvedHighRelevance(parsed.state);
+    const unresolved = findUnresolvedHighRelevance(parsed.state, { plan: planMode });
     const payment = paymentProblems(parsed, texts);
     const device = deviceFeedProblems(parsed, texts);
     const extra = [...payment.hard, ...payment.soft, ...device.hard, ...device.soft];
     if (unresolved.length > 0 || extra.length > 0) {
       const issues = [];
-      if (unresolved.length > 0) issues.push(`these high-relevance items are still unresolved: ${JSON.stringify(unresolved)}`);
+      if (unresolved.length > 0) issues.push(`these high-relevance items are still ${planMode ? '"unknown"' : 'unresolved'}: ${JSON.stringify(unresolved)}`);
       for (const p of extra) issues.push(p);
-      const nudge = `[system note, not from the user] You tried to finalize, but ${issues.join('; ')}. If any of this still needs the user's decision, do not finalize yet - go back to ===QUESTION=== mode and ask about the single most important one next; otherwise finalize again with it corrected. Keep your ===GAPS=== block exactly as in your last reply.`;
-      replyText = await sendTurn(model, updatedHistory, nudge);
+      // Plan mode: an "unknown" item is decided by the model (the sheet shows
+      // it); only an app that cannot be described without the answer goes
+      // back to a question.
+      const unknownPart = planMode && unresolved.length > 0
+        ? ' Decide every "unknown" item yourself (status "required" or "not_required", source "model_inferred", marked "(AI default)" in the DESCRIPTION) and finalize again - go back to ===QUESTION=== for one only if the app genuinely cannot be described without the creator\'s answer.'
+        : '';
+      const nudge = planMode && extra.length === 0
+        ? `[system note, not from the user] You tried to finalize, but ${issues.join('; ')}.${unknownPart} Keep your ===GAPS=== block exactly as in your last reply.`
+        : `[system note, not from the user] You tried to finalize, but ${issues.join('; ')}.${unknownPart} If any of this still needs the user's decision, do not finalize yet - go back to ===QUESTION=== mode and ask about the single most important one next; otherwise finalize again with it corrected. Keep your ===GAPS=== block exactly as in your last reply.`;
+      replyText = await sendNudge(model, updatedHistory, nudge);
       parsed = parseReply(replyText);
     }
   }
 
-  // Payment backstop, deterministic: a finalize that still treats payment as
-  // wanted (or as agreed to without the user) does not go through - the user
-  // is asked, in fixed words, whether to build without payment. The stored
-  // history gets that question as the model's reply, so the next turn sees
-  // the conversation the user saw.
-  // The device feed the same way: a feed without a usable, user-confirmed
-  // payload contract cannot be built, so the user is asked for it.
+  // Payment is told, never asked (lib/payment-policy.js): a finalize gets the
+  // payment statement when the app involves money. The device feed still
+  // needs a usable, user-confirmed payload contract, so the user is asked for it.
   let deviceContract = null;
   if (parsed.type === 'finalize') {
-    if (paymentProblems(parsed, texts).hard.length > 0) {
-      parsed = paymentQuestion(parsed.state, texts);
-      updatedHistory[updatedHistory.length - 1] = { role: 'model', parts: [{ text: asReplyText(parsed) }] };
-    } else if (deviceFeedProblems(parsed, texts).hard.length > 0) {
+    if (deviceFeedProblems(parsed, texts).hard.length > 0) {
       parsed = deviceFeedQuestion(parsed.state, texts);
       updatedHistory[updatedHistory.length - 1] = { role: 'model', parts: [{ text: asReplyText(parsed) }] };
     } else {
@@ -499,56 +532,14 @@ async function main() {
     }
   }
 
-  // Core gaps, enforced in code.
-  // 1. The gap report must be usable: when the final reply left the block out
-  //    (or it was malformed), or the saved state was unreadable, the model is
-  //    asked ONCE for just the block (history untouched). If that is unusable
-  //    too, nothing is guessed from prose: the structured discovery state
-  //    decides (lib/core-gaps.js stateEvidenceGaps) - a required, highly
-  //    relevant capability the platform does not have means confirmation.
-  if (turnGaps.lastStatus !== 'ok' || gapStateCorrupt) {
-    const { text } = await generateText({
-      model,
-      role: 'chat',
-      system: SYSTEM_PROMPT,
-      // A copy, as in sendTurn: this re-check must leave the history alone.
-      history: [...updatedHistory],
-      prompt: coreGaps.RECHECK_PROMPT,
-      onRetry: (waitMs) => console.log(`  (busy, retrying in ${waitMs / 1000}s...)`),
-    });
-    const again = coreGaps.readGaps(text);
-    turnGaps.list = coreGaps.mergeGaps(turnGaps.list, again.status === 'ok' ? again.gaps : coreGaps.stateEvidenceGaps(parsed.state));
-  }
-  // 2. Sticky: nothing is ever removed from the known gaps by a later reply;
-  //    an unconfirmed different_product gap stays until a button decides.
-  const reportedNow = skipGateOnQuestion && parsed.type === 'question' ? turnGaps.list.filter((g) => g.productChange === 'reduced') : turnGaps.list;
-  gapState.gaps = coreGaps.mergeGaps(gapState.gaps, reportedNow);
-  // 3. An open different_product gap stops everything: whatever the model
-  //    answered (a question or a finalize) is replaced, and the state is kept
-  //    so the next process still knows. A question the user asked about the
-  //    gap is answered by the model (its text stays, the choices come back).
-  //    Gaps that are only 'reduced' never block anything.
-  const dpOpen = coreGaps.unacknowledgedDifferentProduct(gapState);
-  let shownGaps = gapState.gaps.filter((g) => g.productChange === 'reduced' && !priorGaps.some((k) => coreGaps.sameGap(k, g)));
-  let gapChoices = null;
-  if (dpOpen.length > 0 && !(skipGateOnQuestion && parsed.type === 'question')) {
-    shownGaps = gapState.gaps.filter((g) => g.productChange === 'reduced' || !coreGaps.isAcknowledged(gapState, g));
-    gapChoices = coreGaps.gapChoices(texts);
-    const asks = gapState.pending ? gapState.pending.asks + 1 : 1;
-    let question = gapState.pending && parsed.type === 'question' ? parsed.question : coreGaps.confirmationText(shownGaps, texts, { asks });
-    if (asks >= 3) question = `${question}\n\n${coreGaps.notApprovedLine(texts)}`;
-    parsed = { type: 'question', state: parsed.state, question };
-    updatedHistory[updatedHistory.length - 1] = {
-      role: 'model',
-      parts: [{ text: coreGaps.asReplyTextWithGaps({ state: parsed.state, question, gaps: shownGaps }) }],
-    };
-    gapState.pending = { asks, notApproved: asks >= 3, gaps: shownGaps, state: parsed.state };
-  }
+  // What the creator was told cannot be made: merged into the kept list
+  // (a reply that leaves the block out removes nothing).
+  gapState.gaps = coreGaps.mergeGaps(gapState.gaps, turnGaps.list);
 
   if (parsed.type === 'question') {
     writeFileAtomic(sessionWritePath(projectId, 'freeform'), JSON.stringify(updatedHistory, null, 2));
     coreGaps.writeGapState(projectId, gapState);
-    emitQuestion({ question: parsed.question, state: parsed.state, gaps: shownGaps, choices: gapChoices });
+    emitQuestion({ question: parsed.question, state: parsed.state });
     turn.finish();
     return;
   }
@@ -567,7 +558,8 @@ async function main() {
       previousSheet: givenSheet,
       latestMessage: userMessage,
       history: updatedHistory,
-      structuredChoice,
+      // Something not possible was reported or its answer changed this turn: the model's NOTE about it is passed on.
+      gapNews: turnGaps.list.some((g) => !priorGaps.some((k) => coreGaps.sameGap(k, g) && k.whatYouGetInstead === g.whatYouGetInstead)),
     });
     return;
   }
@@ -586,27 +578,38 @@ async function main() {
     console.log(parsed.description);
     console.log('\n이제 freeform.js로 실제 생성을 진행합니다...\n');
   }
-  await buildAndReport({ projectId, asJson, parsed, gapState, texts, deviceContract, structuredChoice, sheet: null });
+  await buildAndReport({ projectId, asJson, parsed, gapState, texts, deviceContract, sheet: null });
 }
 
 // What the platform's chat shows after a plan turn (fixed words: nothing has
 // been built, and the model's NOTE block announces a build).
 const PLAN_NOTE = '이야기한 내용으로 설계서를 만들었어요. 설계서를 보고 고칠 곳은 바로 고친 뒤 "이대로 만들기"를 눌러 주세요. 누르기 전에는 아무것도 만들지 않아요.';
-const PLAN_UPDATED_NOTE = '설계서를 고쳤어요. 바뀐 곳에 "바뀜" 표시를 해 뒀어요.';
+// A change asked for in the chat that left the sheet as it was.
+const PLAN_UNCHANGED_NOTE = '설계서에서 바뀐 곳이 없어요. 어떤 부분을 어떻게 바꾸고 싶은지 조금 더 알려 주세요.';
 // After a build from the sheet, when the build reported no note of its own.
 const BUILT_FROM_SHEET_NOTE = '설계서대로 앱을 만들었어요. 미리보기에서 확인해 보세요.';
-// A finalize with payment declined: shown on the sheet with the core gaps
-// (the user already agreed, in the conversation, to build without it).
+// An app that involves taking money: listed under "아직 안 되는 것" (the
+// reply said it too; lib/payment-policy.js).
 const PAYMENT_LIMIT = {
-  feature: '앱 안에서 결제하기',
-  whyMissing: '아직 앱 안에서 돈을 받는 기능을 지원하지 않아요',
-  whatYouGetInstead: '결제 화면 없이 만들어요. 앱에서 돈을 받지는 않아요',
+  feature: '앱 안에서 카드로 결제받기',
+  whyMissing: '앱 안에서 돈을 받는 기능은 아직 지원하지 않아요',
+  whatYouGetInstead: '주문은 앱으로 받고, 원하시면 가게 계좌 안내와 사장님이 직접 표시하는 "입금 확인"으로 대신해요',
   productChange: 'reduced',
   confirmedByUser: true,
 };
 
+/** A finalize reply as stored in the session: its NOTE block replaced by what the creator was shown. */
+function withShownNote(replyText, shown) {
+  const noteBlock = `===NOTE===\n${shown}\n===END===`;
+  const closed = /===NOTE(?:===)?[\s\S]*?===END(?:===)?/;
+  if (closed.test(replyText)) return replyText.replace(closed, () => noteBlock);
+  const open = /===NOTE(?:===)?[\s\S]*$/;
+  if (open.test(replyText)) return replyText.replace(open, () => noteBlock);
+  return `${replyText.trimEnd()}\n${noteBlock}`;
+}
+
 /** The sheet from one chat-model call (a second one only when the first answer is unusable). */
-async function writeSheet(model, moods, input) {
+async function writeSheet(model, moods, input, { onPhoneLogin = () => {} } = {}) {
   const system = designSheet.sheetSystemPrompt(moods);
   let prompt = designSheet.sheetUserPrompt(input);
   let problem = '';
@@ -626,10 +629,17 @@ async function writeSheet(model, moods, input) {
       problem = err.message;
     }
     if (raw) {
-      // Unasked extras come in switched off (lib/design-sheet.js).
-      const off = designSheet.offUnaskedExtras(raw);
-      if (off > 0) console.error(`  design sheet: ${off} unasked extra(s) switched off`);
-      const { sheet, errors, repairs } = designSheet.validateSheet(raw, { moods });
+      // What the AI added comes in ON; a storage pseudo-feature is dropped (lib/design-sheet.js).
+      const { dropped } = designSheet.prepareModelSheet(raw, { previous: input.previousSheet });
+      if (dropped.length > 0) console.error(`  design sheet: storage pseudo-feature(s) dropped: ${dropped.join(', ')}`);
+      // Phone verification is not offered: sign-up without confirmation instead, said under the limits (makePlan).
+      if (designSheet.phoneLoginToSimple(raw)) {
+        console.error('  design sheet: phone login asked for, not supported -> simple');
+        onPhoneLogin();
+      }
+      // Who uses the app and how people get in: always on a new sheet (the build follows both).
+      designSheet.withSharingAndLogin(raw, { sharedAvailable: designSheet.sharedDataAvailable(), previous: input.previousSheet });
+      const { sheet, errors, repairs, notices } = designSheet.validateSheet(raw, { moods });
       if (repairs.length > 0) console.error(`  design sheet repaired: ${repairs.join('; ')}`);
       if (sheet) {
         // 해요체 in code; what cannot be rewritten is asked once more, and
@@ -638,7 +648,7 @@ async function writeSheet(model, moods, input) {
         if (polished.rewritten > 0) console.error(`  design sheet: ${polished.rewritten} text(s) rewritten to 해요체`);
         if (polished.left.length === 0 || attempt === 2) {
           if (polished.left.length > 0) console.error(`  design sheet: not 해요체 and not rewritable: ${polished.left.join(' | ')}`);
-          return polished.sheet;
+          return { sheet: polished.sheet, notices };
         }
         problem = `these sentences are not 해요체: ${polished.left.join(' | ')}`;
       } else {
@@ -652,25 +662,67 @@ async function writeSheet(model, moods, input) {
 
 // --plan: the finalize becomes a design sheet. Nothing is built; the session,
 // the gap state and the agreed plan are kept for the next turn or for --build.
-async function makePlan({ projectId, asJson, model, moods, parsed, gapState, texts, deviceContract, previousSheet, latestMessage, history, structuredChoice }) {
-  coreGaps.assertBuildAllowed(gapState);
+async function makePlan({ projectId, asJson, model, moods, parsed, gapState, texts, deviceContract, previousSheet, latestMessage, history, gapNews = false }) {
   await setProgress(projectId, '설계서를 정리하고 있어요...');
-  const recordedGaps = gapState.gaps.map((g) => ({ ...g, confirmedByUser: coreGaps.isAcknowledged(gapState, g) }));
-  const limits = parsed.state?.payment?.status === 'not_available_acknowledged' ? [...recordedGaps, PAYMENT_LIMIT] : recordedGaps;
+  // Told in the conversation: informational, never blocking.
+  const recordedGaps = gapState.gaps.map((g) => ({ ...g, confirmedByUser: true }));
+  const limits = paymentLeftOut(parsed.state) ? [...recordedGaps, PAYMENT_LIMIT] : recordedGaps;
+  // A phone login asked for earlier stays listed as not supported.
+  let phoneLogin = (previousSheet?.limits ?? []).some((g) => g.feature === designSheet.PHONE_LOGIN_LIMIT.feature);
+  const allLimits = () => (phoneLogin ? [...limits, designSheet.PHONE_LOGIN_LIMIT] : limits);
 
-  const written = designSheet.keepDroppedItems(
-    previousSheet,
-    await writeSheet(model, moods, { texts, description: parsed.description, state: parsed.state, previousSheet, latestMessage })
+  const made = await writeSheet(
+    model,
+    moods,
+    { texts, description: parsed.description, state: parsed.state, previousSheet, latestMessage, limits },
+    { onPhoneLogin: () => { phoneLogin = true; } }
   );
-  const { sheet, errors } = designSheet.validateSheet({ ...written, limits, changed: designSheet.changedRefs(previousSheet, written) }, { moods });
+  // Nothing lost from the previous sheet; nothing listed both as a feature and as not possible; no contradicting "answered" line.
+  const written = designSheet.consistentSheet(designSheet.keepDroppedItems(previousSheet, made.sheet), allLimits());
+  const changed = designSheet.changedRefs(previousSheet, written);
+  const { sheet, errors } = designSheet.validateSheet({ ...written, limits: allLimits(), changed }, { moods });
   if (!sheet) throw new Error(`Design sheet could not be made: ${errors.join('; ')}`);
 
-  writeFileAtomic(planPath(projectId), JSON.stringify({ version: 1, description: parsed.description, state: parsed.state, deviceContract }, null, 2));
+  // What the creator is told: a first sheet, what changed, or that nothing
+  // did - with what the model said cannot be made as asked (its NOTE, empty
+  // otherwise; the payment line only the first time) and anything the sheet
+  // had to cut or replace.
+  // The model's NOTE only says what will not be as asked; on an update it is
+  // passed on only when that is news this turn (otherwise it repeats the
+  // change note).
+  const alreadyToldPayment = (previousSheet?.limits ?? []).some((g) => g.feature === PAYMENT_LIMIT.feature);
+  const paymentNews = paymentLeftOut(parsed.state) && !alreadyToldPayment;
+  let modelNote = typeof parsed.note === 'string' ? parsed.note.trim() : '';
+  if (alreadyToldPayment) modelNote = modelNote.split(paymentLine(texts)).join('').trim();
+  if (previousSheet && !gapNews && !paymentNews) modelNote = '';
+  // A first-sheet NOTE that only announces the sheet repeats PLAN_NOTE.
+  if (!previousSheet && /설계서/.test(modelNote) && !gapNews && !paymentNews) modelNote = '';
+  const unchanged = previousSheet && changed.length === 0;
+  const parts = !previousSheet
+    ? [modelNote, PLAN_NOTE]
+    : unchanged
+      ? [modelNote || PLAN_UNCHANGED_NOTE]
+      : [designSheet.changeNote(previousSheet, sheet, changed), modelNote];
+  const note = [...parts, ...made.notices].filter(Boolean).join('\n\n');
+  // The session keeps what the creator saw: the model's own NOTE never
+  // reached them (and must not be "remembered" as said).
+  history[history.length - 1] = { role: 'model', parts: [{ text: withShownNote(history[history.length - 1]?.parts?.[0]?.text ?? '', note) }] };
+
+  // Nothing changed: the sheet (and the plan it was made from) stay as they
+  // are, and the turn is an answer, not a new sheet.
+  if (!unchanged) writeFileAtomic(planPath(projectId), JSON.stringify({ version: 1, description: parsed.description, state: parsed.state, deviceContract }, null, 2));
   writeFileAtomic(sessionWritePath(projectId, 'freeform'), JSON.stringify(history, null, 2));
   coreGaps.writeGapState(projectId, gapState);
   turn.finish();
 
-  const note = previousSheet ? PLAN_UPDATED_NOTE : PLAN_NOTE;
+  if (unchanged) {
+    if (!asJson) {
+      console.log(`AI: ${note}`);
+      return;
+    }
+    console.log('RESULT_JSON:' + JSON.stringify({ type: 'question', question: note, state: parsed.state, llmUsage: llmUsage() }));
+    return;
+  }
   if (!asJson) {
     console.log(`AI: ${note}\n`);
     console.log(JSON.stringify(sheet, null, 2));
@@ -688,7 +740,6 @@ async function makePlan({ projectId, asJson, model, moods, parsed, gapState, tex
         requirementState: parsed.state,
         userRequest: capTurns(texts),
         coreGaps: recordedGaps,
-        ...(structuredChoice ? { gapChoiceUsed: structuredChoice } : {}),
         deviceFeed: deviceContract ? { contract: deviceContract } : null,
         llmUsage: llmUsage(),
       })
@@ -710,8 +761,8 @@ async function buildFromPlan({ projectId, asJson, sheet }) {
   }
   const savedSession = sessionReadPath(projectId, 'freeform');
   const history = savedSession ? JSON.parse(fs.readFileSync(savedSession, 'utf8')) : [];
-  const { state: gapState, corrupt } = coreGaps.readGapState(projectId);
-  if (corrupt) throw new Error('Refusing to build: the confirmation state could not be read');
+  // The list of what cannot be made is informational: unreadable, it is empty.
+  const { state: gapState } = coreGaps.readGapState(projectId);
   turn = beginTurn(projectId, 'freeform');
   await buildAndReport({
     projectId,
@@ -720,19 +771,16 @@ async function buildFromPlan({ projectId, asJson, sheet }) {
     gapState,
     texts: userTexts(history, null),
     deviceContract: plan.deviceContract ?? null,
-    structuredChoice: null,
     sheet,
   });
 }
 
-async function buildAndReport({ projectId, asJson, parsed, gapState, texts, deviceContract, structuredChoice, sheet }) {
+async function buildAndReport({ projectId, asJson, parsed, gapState, texts, deviceContract, sheet }) {
   // The gaps go into the DESCRIPTION so the build constructs exactly the
-  // scope the user was told about (and a later modification finds it there),
-  // and the last check before freeform.js: no open different_product gap.
+  // scope the user was told about (and a later modification finds it there).
   if (gapState.gaps.length > 0) parsed = { ...parsed, description: `${parsed.description}\n\n${coreGaps.descriptionSection(gapState.gaps)}` };
-  coreGaps.assertBuildAllowed(gapState);
   coreGaps.writeGapState(projectId, gapState);
-  const recordedGaps = gapState.gaps.map((g) => ({ ...g, confirmedByUser: coreGaps.isAcknowledged(gapState, g) }));
+  const recordedGaps = gapState.gaps.map((g) => ({ ...g, confirmedByUser: true }));
 
   await setProgress(projectId, '지금까지 얘기한 내용을 정리하고 있어요...');
 
@@ -768,7 +816,7 @@ async function buildAndReport({ projectId, asJson, parsed, gapState, texts, devi
     // section of the prompt.
     const look = sheet?.look;
     const designArgs = look
-      ? [`--ui-design=${JSON.stringify({ mood: look.mood, scheme: look.scheme === 'system' ? 'auto' : look.scheme, ...(look.primary ? { accent: look.primary } : {}) })}`]
+      ? [`--ui-design=${JSON.stringify({ mood: look.mood, scheme: look.scheme === 'system' ? 'auto' : look.scheme, ...(look.primary ? { accent: look.primary } : {}), ...(look.colors ? { colors: look.colors } : {}) })}`]
       : [];
     const sheetArgs = sheetFile ? [`--sheet-file=${sheetFile}`, ...designArgs] : [];
     const output = execFileSync('node', ['freeform.js', projectId, parsed.description, ...feedArgs, `--user-request-file=${requestFile}`, ...sheetArgs, '--json'], {
@@ -841,7 +889,6 @@ async function buildAndReport({ projectId, asJson, parsed, gapState, texts, devi
           // the platform to keep in the spec and show: a later modification and
           // a later "this is possible now" upgrade start from it.
           coreGaps: recordedGaps,
-          ...(structuredChoice ? { gapChoiceUsed: structuredChoice } : {}),
           // The agreed device payload contract (lib/device-feed.js), or null:
           // the platform provisions the device and shows the guide from it.
           deviceFeed: deviceContract ? { contract: deviceContract } : null,

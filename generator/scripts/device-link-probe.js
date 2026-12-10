@@ -16,6 +16,8 @@
 //   9. freeform-analyze.js -> freeform.js -> freeform-modify.js end to end
 //
 // Usage: node scripts/device-link-probe.js
+// The generator refuses to write an app without a named model; these probes run on the faked Gemini provider.
+process.env.APP_BUILDER_GENERATION_MODEL = process.env.APP_BUILDER_GENERATION_MODEL || 'gemini-3.1-pro-preview';
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -1590,7 +1592,7 @@ Module._load = function (request, parent, isMain) {
 };
 `
   );
-  const env = { NODE_OPTIONS: `--require ${PRELOAD}`, GENERATED_PROJECTS_DIR: PROJECTS, APP_BUILDER_STATE_DIR: STATE, GEMINI_API_KEY: 'probe-key-not-real' };
+  const env = { APP_BUILDER_GENERATION_MODEL: process.env.APP_BUILDER_GENERATION_MODEL, APP_BUILDER_CHAT_MODEL: 'gemini-3.1-flash-lite', NODE_OPTIONS: `--require ${PRELOAD}`, GENERATED_PROJECTS_DIR: PROJECTS, APP_BUILDER_STATE_DIR: STATE, GEMINI_API_KEY: 'probe-key-not-real' };
   const prompts = () => (fs.existsSync(LOG) ? fs.readFileSync(LOG, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
   const resetLog = () => fs.rmSync(LOG, { force: true });
   const OTHER = ['authentication', 'data_storage', 'realtime', 'location', 'messaging', 'notifications', 'rewards_points_abuse', 'media_upload', 'search_discovery', 'offline_support'];

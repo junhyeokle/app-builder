@@ -9,6 +9,8 @@
 //   3. freeform-analyze.js end to end with scripted model replies
 //
 // Usage: node scripts/payment-decline-probe.js
+// The generator refuses to write an app without a named model; these probes run on the faked Gemini provider.
+process.env.APP_BUILDER_GENERATION_MODEL = process.env.APP_BUILDER_GENERATION_MODEL || 'gemini-3.1-pro-preview';
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -28,61 +30,56 @@ const check = (cond, msg, detail = '') => {
 const P = (status, source = 'user_confirmed') => ({ payment: { status, source, relevance: 'high', reason: 'probe' } });
 const KO = ['쿠키 주문 앱, 카드 결제 필요해요'];
 
-// 1. pure checks ------------------------------------------------------------------
+// 1. pure checks (owner decision 2026-12-11: payment is told, never asked) ----------
+check(['requested', 'unknown', 'required', 'not_available_acknowledged'].every((st) => pay.paymentProblems({ state: P(st, 'user_explicit'), description: 'x' }, KO).hard.length === 0) &&
+  pay.paymentProblems({ state: {}, description: 'x' }, KO).hard.length === 0,
+  'no payment state ever blocks a finalize (no hard problems)');
+check(pay.PAYMENT_FINAL_STATUSES.includes('requested'), '"requested" may finalize: the app is built without in-app payment');
 {
-  const { hard, soft } = pay.paymentProblems({ state: P('requested', 'user_explicit'), description: 'x' }, KO);
-  check(hard.length === 1 && soft.length === 0, 'requested -> hard (cannot finalize)');
+  const r = pay.paymentProblems({ state: P('requested'), description: `Orders end at 주문 접수.\n${pay.PAYMENT_NOT_BUILT_LINE}` }, KO);
+  check(r.soft.length === 0, 'payment left out, clean description -> passes (the required line itself is not a fake payment)');
 }
-check(pay.paymentProblems({ state: P('unknown'), description: 'x' }, KO).hard.length === 1, 'unknown -> hard');
-check(pay.paymentProblems({ state: P('required', 'user_explicit'), description: 'x' }, KO).hard.length === 1, 'generic "required" -> hard');
-check(pay.paymentProblems({ state: {}, description: 'x' }, KO).hard.length === 1, 'missing payment key while the user mentioned payment -> hard');
-check(pay.paymentProblems({ state: {}, description: 'x' }, ['메모 앱']).hard.length === 0, 'missing payment key, payment never mentioned -> no payment problem');
-check(pay.paymentProblems({ state: P('not_available_acknowledged', 'model_inferred'), description: pay.PAYMENT_NOT_BUILT_LINE }, KO).hard.length === 1,
-  'acknowledged by the model alone (not the user) -> hard');
-{
-  const r = pay.paymentProblems({ state: P('not_available_acknowledged'), description: `Orders end at 주문 접수.\n${pay.PAYMENT_NOT_BUILT_LINE}` }, KO);
-  check(r.hard.length === 0 && r.soft.length === 0, 'acknowledged by the user, clean description -> passes (the required line itself is not a substitute)');
+for (const ok of ['displays the shop bank account details the owner entered', '아래 계좌로 입금 안내', 'owner marks 입금 확인']) {
+  check(pay.paymentProblems({ state: P('requested'), description: `Shop app. ${ok}.` }, KO).soft.length === 0, `allowed now: "${ok}" (the creator's own transfer details / a hand-set status)`);
 }
-for (const sub of ['displays the shop bank account details', '아래 계좌로 입금', 'shows a payment link', '결제 완료 screen', 'Payment complete toast']) {
-  const r = pay.paymentProblems({ state: P('not_available_acknowledged'), description: `Shop app. ${sub}.` }, KO);
-  check(r.hard.length === 0 && r.soft.length === 1 && /substitute/.test(r.soft[0]), `acknowledged + substitute in description ("${sub}") -> soft (one re-check)`);
+for (const sub of ['shows a payment link', '결제 완료 screen', 'Payment complete toast', 'card form with 카드 번호']) {
+  const r = pay.paymentProblems({ state: P('requested'), description: `Shop app. ${sub}.` }, KO);
+  check(r.hard.length === 0 && r.soft.length === 1 && /fake in-app payment/.test(r.soft[0]), `fake in-app payment in description ("${sub}") -> soft (one re-check)`);
 }
 check(pay.paymentProblems({ state: P('not_required', 'model_inferred'), description: 'x' }, KO).soft.length === 1, 'not_required although the user mentioned payment -> soft');
 check(pay.paymentProblems({ state: P('not_required', 'model_inferred'), description: 'x' }, ['할 일 앱']).soft.length === 0, 'not_required, payment never mentioned -> nothing');
-check(pay.paymentProblems({ state: P('not_required', 'model_inferred'), description: 'x' },
-  pay.userTexts([{ role: 'user', parts: [{ text: '[system note, not from the user] payment is "requested"' }] }], '할 일 앱')).soft.length === 0,
-  'system nudges in the history are not user words');
 check(pay.userTexts([{ role: 'user', parts: [{ text: 'a' }] }, { role: 'model', parts: [{ text: 'b' }] }, { role: 'user', parts: [{ text: '[system note, not from the user] c' }] }], 'd').join() === 'a,d',
   'userTexts: user turns + new message, model turns and system notes excluded');
+check(typeof pay.paymentQuestion === 'undefined', 'there is no fixed payment question any more');
 {
-  const q = pay.paymentQuestion(P('requested', 'user_explicit'), KO);
-  check(q.type === 'question' && q.state.payment.status === 'requested' && /아직 지원하지 않아요/.test(q.question) && /결제 없이/.test(q.question) && !/\d{3,}/.test(q.question),
-    'paymentQuestion (Korean): plain "not supported", asks about building without payment, no account number');
-  check(/not supported yet/.test(pay.paymentQuestion({}, ['cookie shop with card payment']).question), 'paymentQuestion (English conversation): English text');
-  const text = pay.asReplyText(q);
-  check(/===STATE===[\s\S]*"payment"[\s\S]*===QUESTION===[\s\S]*===END===/.test(text), 'asReplyText: the stored reply has the STATE / QUESTION block shape');
-}
-{
-  const out = pay.withPaymentStatement({ type: 'finalize', state: P('not_available_acknowledged'), description: 'Cookie shop.', note: '좋아요, 지금부터 만들어볼게요!' }, KO);
-  check(out.description.endsWith(pay.PAYMENT_NOT_BUILT_LINE) && /결제 기능은 아직 지원되지 않아서/.test(out.note) && out.note.startsWith('좋아요'),
-    'withPaymentStatement: adds the DESCRIPTION line and repeats it in the NOTE');
+  const out = pay.withPaymentStatement({ type: 'finalize', state: P('requested', 'user_explicit'), description: 'Cookie shop.', note: '' }, KO);
+  check(out.description.endsWith(pay.PAYMENT_NOT_BUILT_LINE) && /카드로 결제받는 기능은 아직 지원하지 않아요/.test(out.note) && /계좌 안내/.test(out.note) && /입금 확인/.test(out.note),
+    'withPaymentStatement: adds the DESCRIPTION line and tells the creator: no card payment, orders + 계좌 안내 + 입금 확인 instead', out.note);
   const again = pay.withPaymentStatement(out, KO);
   check(again.description === out.description && again.note === out.note, 'withPaymentStatement: idempotent');
   const untouched = { type: 'finalize', state: P('not_required'), description: 'Todo.', note: 'n' };
   check(pay.withPaymentStatement(untouched, KO) === untouched, 'withPaymentStatement: no change when payment is not_required');
 }
+check(/never ask whether to build without it/.test(pay.PAYMENT_DISCOVERY_RULE) && /You may finalize on the same turn/.test(pay.PAYMENT_DISCOVERY_RULE),
+  'discovery rule: told once in the reply, never a blocking question');
+check(/bank-transfer details/.test(pay.PAYMENT_BUILD_RULE) && /입금 완료/.test(pay.PAYMENT_BUILD_RULE) && /never an invented number/.test(pay.PAYMENT_BUILD_RULE) && /결제 완료/.test(pay.PAYMENT_BUILD_RULE),
+  'build rule: the creator\'s own transfer details and a hand-set 입금 완료 are allowed; an invented account number and "결제 완료" are not');
 
 // 2. prompts ----------------------------------------------------------------------
 {
   const { ENV_CONSTRAINTS } = require('../lib/env-constraints');
   const { discoveryConstraints, PLATFORM_LIMITS } = require('../lib/capabilities');
-  check(ENV_CONSTRAINTS.includes(pay.PAYMENT_BUILD_RULE) && /주문 접수/.test(pay.PAYMENT_BUILD_RULE) && /account number/.test(pay.PAYMENT_BUILD_RULE),
+  check(ENV_CONSTRAINTS.includes(pay.PAYMENT_BUILD_RULE) && /주문 접수/.test(pay.PAYMENT_BUILD_RULE),
     'generation/modification constraints (ENV_CONSTRAINTS) carry the payment build rule');
   check(discoveryConstraints().includes(pay.PAYMENT_DISCOVERY_RULE) && PLATFORM_LIMITS.some((l) => /money/.test(l)),
-    'discovery constraints carry the payment limit and the no-substitute rule');
+    'discovery constraints carry the payment limit and rule');
   const src = (f) => fs.readFileSync(path.join(GENERATOR, f), 'utf8');
-  check(['freeform.js', 'freeform-modify.js', 'generate.js', 'modify.js'].every((f) => /\$\{ENV_CONSTRAINTS\}/.test(src(f))),
-    'freeform.js, freeform-modify.js, generate.js, modify.js all interpolate ENV_CONSTRAINTS');
+  // freeform.js uses envConstraints({ supabaseSignUp }) (the e-mail sign-up line only for its own Supabase Auth); the payment rule is in both forms.
+  const envModule = require('../lib/env-constraints');
+  check(['generate.js', 'modify.js'].every((f) => /\$\{ENV_CONSTRAINTS\}/.test(src(f))) && /\$\{envConstraints\(\{ supabaseSignUp \}\)\}/.test(src('freeform.js')) &&
+    /envRules = envConstraints\(\{ supabaseSignUp:/.test(src('freeform-modify.js')) && /\$\{envRules\}/.test(src('freeform-modify.js')) &&
+    [true, false].every((supabaseSignUp) => envModule.envConstraints({ supabaseSignUp }).includes(pay.PAYMENT_BUILD_RULE)),
+    'freeform.js (envConstraints), freeform-modify.js, generate.js, modify.js all interpolate the environment constraints with the payment rule');
   check(/\$\{PAYMENT_MODIFY_RULE\}/.test(src('freeform-modify.js')) && /\$\{PAYMENT_MODIFY_RULE\}/.test(src('modify.js')),
     'both modification prompts decline payment requests');
   check(/\$\{PAYMENT_DISCOVERY_RULE\}/.test(src('analyze.js')), 'template discovery (analyze.js) carries the discovery rule');
@@ -158,6 +155,8 @@ Module._load = function (request, parent, isMain) {
 `
   );
   const env = {
+    APP_BUILDER_GENERATION_MODEL: process.env.APP_BUILDER_GENERATION_MODEL,
+    APP_BUILDER_CHAT_MODEL: 'gemini-3.1-flash-lite',
     NODE_OPTIONS: `--require ${PRELOAD}`,
     GENERATED_PROJECTS_DIR: PROJECTS,
     APP_BUILDER_STATE_DIR: STATE,
@@ -173,7 +172,7 @@ Module._load = function (request, parent, isMain) {
     const f = path.join(STATE, 'sessions', `freeform-${slug}.json`);
     return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null;
   };
-  const OTHER = ['authentication', 'data_storage', 'realtime', 'location', 'messaging', 'notifications', 'rewards_points_abuse', 'media_upload', 'search_discovery', 'offline_support'];
+  const OTHER = ['authentication', 'data_storage', 'realtime', 'location', 'messaging', 'notifications', 'rewards_points_abuse', 'media_upload', 'search_discovery', 'offline_support', 'device_feed'];
   const fullState = (payment) => {
     const s = {};
     for (const k of OTHER) s[k] = { status: 'not_required', source: 'model_inferred', relevance: 'low', reason: 'probe' };
@@ -187,60 +186,30 @@ Module._load = function (request, parent, isMain) {
     runNode(['freeform-analyze.js', slug, message, '--json'], { ...env, PROBE_REPLIES: JSON.stringify({ 'freeform-analyze.js': replies, 'freeform.js': [freeformApp] }) });
   const freeformRan = () => prompts().some((p) => p.script === 'freeform.js');
 
-  // A. The test transcript: card payment + "decide the rest and build now"; the
-  //    model finalizes with a bank-transfer substitute twice -> fixed question.
+  // A. The test transcript: card payment + "decide the rest and build now" -> built
+  //    at once without in-app payment, the creator is told; no question.
   resetLog();
-  const bank = finalize({ status: 'requested', source: 'user_explicit', relevance: 'high', reason: 'card payment' },
-    'Cookie shop. Checkout: since card processing is unavailable, the Pay button displays the shop bank account details.');
-  let r = await run('proj-pay-a', '쿠키 주문 앱이요. 카드 결제가 꼭 필요해요. 나머지는 알아서 정해서 바로 만들어 주세요.', [bank, bank]);
+  const req = { status: 'requested', source: 'user_explicit', relevance: 'high', reason: 'card payment' };
+  let r = await run('proj-pay-a', '쿠키 주문 앱이요. 카드 결제가 꼭 필요해요. 나머지는 알아서 정해서 바로 만들어 주세요.', [
+    finalize(req, 'Cookie order app. Orders end at 주문 접수; the shop\'s own bank-transfer details are shown after ordering.', ''),
+  ]);
   let res = resultOf(r.out);
-  let hist = sessionOf('proj-pay-a');
-  check(r.code === 0 && res?.type === 'question' && /아직 지원하지 않아요/.test(res.question) && res.state.payment.status === 'requested' && !freeformRan(),
-    'e2e A: insisting on card payment + "build now" -> plain "not supported" question, nothing generated', r.err.slice(-400));
-  check(prompts().length === 2 && /payment is "requested"/.test(prompts()[1].prompt), 'e2e A: exactly one nudge to the model, naming the payment status');
-  check(hist && /===QUESTION===[\s\S]*아직 지원하지 않아요/.test(hist.at(-1).parts[0].text) && hist.at(-1).role === 'model',
-    'e2e A: the stored conversation ends with the question the user saw');
-
-  // B. The user insists again; the model (correctly) asks again -> question passes through.
-  resetLog();
-  const askAgain = `===STATE===\n${JSON.stringify(fullState({ status: 'requested', source: 'user_explicit', relevance: 'high', reason: 'still wants card' }))}\n===END===\n===GAPS===\n[]\n===END===\n===QUESTION===\n카드 결제는 아직 지원되지 않아요. 결제 없이 만들어 볼까요?\n===END===`;
-  r = await run('proj-pay-a', '그래도 카드 결제 넣어 주세요', [askAgain]);
-  res = resultOf(r.out);
-  check(r.code === 0 && res?.type === 'question' && /아직 지원되지 않아요/.test(res.question) && prompts().length === 1 && !freeformRan(),
-    'e2e B: insisting again -> repeated "not available" question, no finalize', r.err.slice(-400));
-
-  // C. The user agrees to build without payment; the model forgets the line and
-  //    the note -> both are added, freeform.js gets the line.
-  resetLog();
-  r = await run('proj-pay-a', '네, 결제 없이 만들어 주세요', [
-    finalize({ status: 'not_available_acknowledged', source: 'user_confirmed', relevance: 'high', reason: 'agreed without payment' },
-      'Cookie order app. Customers add cookies to a cart and submit an order; the flow ends at 주문 접수.'),
-  ]);
-  res = resultOf(r.out);
   const ffPrompt = prompts().find((p) => p.script === 'freeform.js')?.prompt || '';
-  check(r.code === 0 && res?.type === 'freeform_discovery_complete' && res.generateOk === true && res.description.includes(pay.PAYMENT_NOT_BUILT_LINE) &&
-    /결제 기능은 아직 지원되지 않아서/.test(res.note) && ffPrompt.includes(pay.PAYMENT_NOT_BUILT_LINE),
-    'e2e C: agreed without payment -> DESCRIPTION carries the line (also in the generation prompt), NOTE repeats it', r.err.slice(-600));
-  check(ffPrompt.includes(pay.PAYMENT_BUILD_RULE), 'e2e C: the generation prompt carries the payment build rule');
+  check(r.code === 0 && res?.type === 'freeform_discovery_complete' && res.generateOk === true && prompts().filter((p) => p.script === 'freeform-analyze.js').length === 1,
+    'e2e A: card payment + "build now" -> built on that turn, no blocking payment question, no nudge', `${prompts().map((p) => p.script).join(',')} ${(prompts()[1]?.prompt || '').slice(0, 300)} ${r.err.slice(-300)}`);
+  check(res?.description.includes(pay.PAYMENT_NOT_BUILT_LINE) && /카드로 결제받는 기능은 아직 지원하지 않아요/.test(res.note) && ffPrompt.includes(pay.PAYMENT_NOT_BUILT_LINE) && ffPrompt.includes(pay.PAYMENT_BUILD_RULE),
+    'e2e A: the DESCRIPTION (and generation prompt) carry the line and the build rule; the reply tells the creator what happens instead', res?.note);
 
-  // D. Acknowledged by the model alone -> nudge, still alone -> fixed question.
+  // B. A fake in-app payment in the description -> one re-check; the corrected finalize goes through.
   resetLog();
-  const selfAck = finalize({ status: 'not_available_acknowledged', source: 'model_inferred', relevance: 'high', reason: 'assumed' }, `Shop.\n${pay.PAYMENT_NOT_BUILT_LINE}`);
-  r = await run('proj-pay-d', '간편결제 되는 꽃집 앱 바로 만들어줘', [selfAck, selfAck]);
-  res = resultOf(r.out);
-  check(r.code === 0 && res?.type === 'question' && !freeformRan(), 'e2e D: "acknowledged" without the user agreeing -> asked, not built', r.err.slice(-400));
-
-  // E. Substitute in the description -> one re-check; the corrected finalize goes through.
-  resetLog();
-  const ack = { status: 'not_available_acknowledged', source: 'user_confirmed', relevance: 'high', reason: 'agreed' };
-  r = await run('proj-pay-e', '결제 없이 만들어 주세요', [
-    finalize(ack, 'Shop. After ordering, show 아래 계좌로 입금 instructions.'),
-    finalize(ack, `Shop. Orders end at 주문 접수.\n${pay.PAYMENT_NOT_BUILT_LINE}`, '좋아요! 결제는 빼고 만들어요.'),
+  r = await run('proj-pay-b', '꽃집 주문 앱, 카드 결제도', [
+    finalize(req, 'Shop. After ordering, a 결제 완료 screen.'),
+    finalize(req, `Shop. Orders end at 주문 접수.\n${pay.PAYMENT_NOT_BUILT_LINE}`, '카드 결제는 아직 안 돼요. 주문은 앱으로 받아요.'),
   ]);
   res = resultOf(r.out);
-  check(r.code === 0 && res?.type === 'freeform_discovery_complete' && /substitute/.test(prompts()[1]?.prompt || '') && !/계좌/.test(res.description) &&
-    res.note === '좋아요! 결제는 빼고 만들어요.',
-    'e2e E: a bank-transfer substitute gets one re-check; the corrected spec is built, a note that already says it is kept', r.err.slice(-400));
+  check(r.code === 0 && res?.type === 'freeform_discovery_complete' && /fake in-app payment/.test(prompts()[1]?.prompt || '') && !/결제 완료 screen/.test(res.description) &&
+    res.note === '카드 결제는 아직 안 돼요. 주문은 앱으로 받아요.',
+    'e2e B: a fake "결제 완료" gets one re-check; the corrected spec is built, a note that already says it is kept', r.err.slice(-400));
 
   // F. A household-budget app that mentions 결제 but takes no money: one re-check, then built.
   resetLog();

@@ -298,6 +298,13 @@ ${DEVICE_BUILD_RULE}`;
 // --- discovery backstop --------------------------------------------------------------
 
 const DEVICE_WORDS = /\b(?:esp32|esp8266|arduino|raspberry\s*pi|sensors?|iot|microcontrollers?)\b|아두이노|라즈베리|센서|마이크로\s*컨트롤러/i;
+// The phone's own sensors (a pedometer, a tilt game, shake detection) are
+// PHONE FEATURES, not a device: "센서로 걸음 수 세줘" must not get the device
+// nudge. A board named alongside (ESP32, 아두이노, ...) still counts.
+const BOARD_WORDS = /\b(?:esp32|esp8266|arduino|raspberry\s*pi|iot|microcontrollers?)\b|아두이노|라즈베리|마이크로\s*컨트롤러/i;
+const PHONE_SENSOR_WORDS = /만보기|걸음|기울|흔들|가속도|자이로|나침반|(?:폰|휴대폰|핸드폰|스마트폰)\S*\s*(?:\S+\s*)?센서|pedometer|steps?\b|tilt|shake|accelerometer|gyro|compass|phone'?s? sensors?/i;
+/** The user's words name a physical device (not just the phone's own sensors). */
+const mentionsDevice = (t) => DEVICE_WORDS.test(t) && (BOARD_WORDS.test(t) || !PHONE_SENSOR_WORDS.test(t));
 
 const confirmedByUser = (entry) => entry?.source === 'user_confirmed' || entry?.source === 'user_explicit';
 
@@ -317,7 +324,7 @@ function deviceFeedProblems({ state, description }, texts) {
     if (errors.length > 0) hard.push(`device_feed.contract is not usable: ${errors.slice(0, 5).join('; ')}`);
     const named = String(description || '').match(THIRD_PARTY_BACKEND);
     if (named) soft.push(`the DESCRIPTION names "${named[0]}" - device values come only through the platform's device feed; describe the app without the user's backend (no SDK, no config, no keys) and keep every requirement the user stated`);
-  } else if (texts.some((t) => DEVICE_WORDS.test(t))) {
+  } else if (texts.some(mentionsDevice)) {
     soft.push(`the user mentioned a physical device, but device_feed is "${entry?.status ?? 'missing'}" - if the app shows values the device sends, it is "required" with a confirmed contract`);
   }
   return { hard, soft };
@@ -348,7 +355,7 @@ const BACKEND_ASK = [
   /firebase\s*(?:sdk|초기화|initiali[sz])|initializeApp\s*\(|\bonValue\s*\(/i,
 ];
 
-const deviceInvolved = (state, texts) => ['required', 'likely'].includes(state?.device_feed?.status) || texts.some((t) => DEVICE_WORDS.test(t));
+const deviceInvolved = (state, texts) => ['required', 'likely'].includes(state?.device_feed?.status) || texts.some(mentionsDevice);
 
 // An "authentication" verdict that only stands for anonymous / backend
 // sign-in (not accounts of the app's own).
@@ -540,6 +547,7 @@ module.exports = {
   DEVICE_MODIFY_DECLINE_RULE,
   usesDeviceFeed,
   DEVICE_WORDS,
+  mentionsDevice,
   validateContract,
   examplePayload,
   payloadTypeScript,

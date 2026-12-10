@@ -33,7 +33,11 @@ const { userRequestSection } = require('./lib/user-request');
 const { NOTE_RULE, plainNote } = require('./lib/user-note');
 const { resolveModelPath, filterPlatformFiles, installDeviceLib, hasDeviceLib, syncAndroidPermissions, syncPlatformSetup, raiseSignInModeForLogin } = require('./lib/scaffold');
 const { assertValidSlug } = require('./lib/slug');
-const { ENV_CONSTRAINTS } = require('./lib/env-constraints');
+const { envConstraints } = require('./lib/env-constraints');
+// The environment rules for THIS app (set in main once its spec is read): the
+// e-mail-confirmation rule only for an app that signs up through Supabase
+// Auth itself (not on the platform's data service, and e-mail or unknown login).
+let envRules = envConstraints();
 const { uiKitPromptSection } = require('./lib/ui-kit');
 const { PAYMENT_MODIFY_RULE } = require('./lib/payment-policy');
 const coreGaps = require('./lib/core-gaps');
@@ -47,10 +51,12 @@ let frozenSharedDir = null;
 let usesUiKit = false;
 const { validateBuild, publishPreview } = require('./lib/build-validate');
 const { cleanStart, guardModification, restoreLastCommit, commitModification } = require('./lib/modification-guard');
-const { validateWithRepair, buildRepairPrompt } = require('./lib/auto-repair');
+const { validateWithRepair, buildRepairPrompt, filesNamedInErrors, repairFormat, readRepairAnswer, repairProgressText } = require('./lib/auto-repair');
 const { assertSafeGeneratedSql, applyStatementsAtomically, assertSafeWithExistingPolicies } = require('./lib/sql-guard');
 const { generateText, resolveModel, reportUsageOnExit, llmUsage } = require('./lib/llm');
 const { generationEffort } = require('./lib/effort-override');
+const { createBlockParser } = require('./lib/file-stream');
+const { readHistoryFile, conversationSection } = require('./lib/chat-history');
 
 // Keep this run's usage for RESULT_JSON and print LLM_USAGE_JSON on exit.
 reportUsageOnExit();
@@ -96,7 +102,7 @@ function writeChangedFiles(projectDir, files, { log } = {}) {
 }
 
 function buildSystemPrompt(tablePrefix, deviceFeed = false) {
-  return `You are a teammate who helped build this app and the user is now asking for a change. Talk like a colleague who owns this code - not a ticket system. When something can't be done yet, level with them the way a teammate would ("아 그건 아직 이 버전에서는..."), not as a rejection notice. When it works, own it ("그 부분 반영했어요!"), not "요청이 처리되었습니다."
+  return `You are a teammate who helped build this app and the user is now asking for a change. Talk like a colleague who owns this code - not a ticket system. When something can't be done yet, level with them the way a teammate would ("아 그건 아직 이 버전에서는...") and offer the closest thing that is possible, not a rejection notice. Claim only what your FILE blocks actually change.
 
 This app was generated freeform: its structure is whatever fit the idea, so there is no fixed file layout. You are given every source file; decide for yourself which ones the change actually touches and return only those.
 
@@ -112,13 +118,18 @@ WHAT YOU CAN DO
 WHAT YOU MUST REFUSE (set "supported": false and explain in declineReason)
 - Removing, renaming or changing the type of an existing column, dropping a table, or making an existing column required. These rewrite or lose data the user already has.
 - Removing data the user already has, or anything else destructive.
-- Rewriting the app into something different from what was asked for.
 - ${PAYMENT_MODIFY_RULE}
 ${deviceFeed ? '' : `- ${DEVICE_MODIFY_DECLINE_RULE}
 `}
 ${coreGaps.GAP_MODIFY_RULE}
 
 RULES FOR THE CHANGE
+- Change only what was asked. If doing it properly needs something else touched, keep that minimal and say so in the NOTE.
+- The NOTE always says concretely what changed (which screen, which button, what it does now) - never just "반영했어요". When the request had several parts, say which parts were done and, for any that were not, why.
+- Never delete, reset or overwrite the data people already saved in the app (no clearing storage, no new storage key that orphans the old one, no wiped tables).
+- "원래대로" / "되돌려 줘" for a part: restore exactly how that part was before the change that altered it (as the conversation describes it), not a new version of it.
+- Something this platform cannot do: say so plainly in 해요체 and offer the closest thing that is possible as a question (see CORE GAP CHECK); do not build a silent partial version.
+- A phone ability that the app did not declare when it was first built (microphone, background audio, exact alarms, screen rotation) cannot be added by a change: say so plainly and suggest making a new project for it.
 - Change ONLY what the request requires. Preserve everything else exactly, including code style, structure and existing features.
 - NEVER delete an existing feature to make a change easier.
 - Only "create table" / "alter table ... enable row level security" / "create policy" / "create index" and the "add column" form above are accepted in newTablesSql. Anything else is rejected automatically and the change is not made.
@@ -130,24 +141,105 @@ ${perUserTableExample(tablePrefix)}`}
 
 ${appLanguageRules()}
 
-${ENV_CONSTRAINTS}
+${envRules}
 ${usesUiKit ? `\n${uiKitPromptSection()}\n` : ''}${deviceFeed ? `
 ${DEVICE_BUILD_RULE}
 ` : ''}
-Respond with ONLY a single JSON object (no markdown fences, no commentary):
-{
-  "supported": true or false,
-  "declineReason": "<if unsupported: one or two sentences in the same language as the request, in the teammate tone above, saying plainly what cannot be done yet and why>",
-  "coreGap": null or the object described under CORE GAP CHECK,
-  "note": "<if supported: what changed, for the user. ${NOTE_RULE}>",
-  "files": {
-    "<relative path, e.g. src/app/index.tsx>": "<full new file content>"
-  },
-  "newTablesSql": "<only if the change needs a new table or a new column; otherwise omit entirely>"
+How to answer: in the blocks described under OUTPUT FORMAT at the end of the request. Your decision ("supported", "declineReason", "coreGap") goes in the MANIFEST block, the SQL for a new table or column in the SCHEMA block, each changed file in its own FILE block, and what changed, for the user, in the NOTE block.`;
 }
 
-Omit "files" if supported is false. Include a file in "files" only if it actually changed - full contents, not a diff.`;
+// How the model answers a modification. Blocks with a boundary token that is
+// random per run (lib/file-stream.js reads them), as freeform.js builds do,
+// and no longer one JSON object: whole files inside JSON strings broke on a
+// single mis-escaped quote in JSX (weight=\\\"bold\\\"), and the run then
+// failed with nothing but the generic error (2026-12-11, proj-c3sxfmih3fxm,
+// three of seven turns). In the request, not the system prompt, so the
+// cached system prompt stays the same from run to run.
+const outputFormat = (token) => `OUTPUT FORMAT - answer with ONLY these blocks, in this order, with no markdown fences and no commentary between or outside them. This answer's boundary token is ${token}: every marker line is exactly as shown below, with that token in it, on a line of its own.
+
+===${token}:MANIFEST===
+{"supported": true or false, "declineReason": "<if unsupported: one or two sentences in the same language as the request, in the teammate tone above, saying plainly what cannot be done yet and why>", "coreGap": null or the object described under CORE GAP CHECK}
+===${token}:END===
+===${token}:SCHEMA===
+<only if the change needs a new table or a new column: the SQL; otherwise leave this block empty>
+===${token}:END===
+===${token}:FILE: src/app/index.tsx===
+<the full new content of the file, written exactly as it is - no escaping>
+===${token}:END src/app/index.tsx===
+===${token}:NOTE===
+<if supported: what changed, for the user. ${NOTE_RULE}>
+===${token}:END===
+
+- One FILE block for each file that actually changed, with its COMPLETE content - never a diff, never "rest unchanged". A file's end line names that file.
+- If supported is false, write the MANIFEST block only.`;
+
+// A repair answers in blocks too (lib/auto-repair.js repairFormat / readRepairAnswer).
+
+/**
+ * The model's modification answer: { ok: true, result } with result shaped
+ * { supported, declineReason, coreGap, note, files, newTablesSql }, or
+ * { ok: false, reason } when it cannot be used as a whole. Blocks first; an
+ * answer in the old single-JSON shape is still accepted.
+ */
+function readModifyAnswer(text, token) {
+  const blocks = [];
+  const parser = createBlockParser((b) => blocks.push(b), token);
+  parser.push(String(text));
+  parser.finish();
+  if (blocks.length === 0) {
+    try {
+      const old = parseJsonResponse(String(text));
+      if (old && typeof old === 'object' && typeof old.supported === 'boolean') return { ok: true, result: old };
+    } catch (err) {
+      return { ok: false, reason: `no answer blocks, and not readable as JSON either (${err.message})` };
+    }
+    return { ok: false, reason: 'no answer blocks' };
+  }
+  const cut = blocks.find((b) => b.unterminated);
+  if (cut) return { ok: false, reason: `the ${cut.kind}${cut.path ? ` ${cut.path}` : ''} block was cut off` };
+  const manifest = blocks.find((b) => b.kind === 'manifest');
+  if (!manifest) return { ok: false, reason: 'no MANIFEST block' };
+  let decision;
+  try {
+    decision = parseJsonResponse(manifest.content);
+  } catch (err) {
+    return { ok: false, reason: `MANIFEST is not readable (${err.message})` };
+  }
+  if (!decision || typeof decision.supported !== 'boolean') return { ok: false, reason: 'MANIFEST has no "supported"' };
+  const files = {};
+  for (const b of blocks) if (b.kind === 'file' && b.path) files[b.path] = b.content;
+  const sql = blocks.find((b) => b.kind === 'schema')?.content?.trim() || null;
+  const note = blocks.find((b) => b.kind === 'note')?.content?.trim() || '';
+  return {
+    ok: true,
+    result: {
+      supported: decision.supported,
+      declineReason: decision.declineReason,
+      // Left undefined when missing: the core-gap field is then asked for once more.
+      ...('coreGap' in decision ? { coreGap: decision.coreGap } : {}),
+      note,
+      files,
+      ...(sql ? { newTablesSql: sql } : {}),
+    },
+  };
 }
+
+// What the user reads when a change could not be made. Plain words, what
+// kind of failure it was, and that the app is as it was.
+const FAILURE_KO = {
+  unreadable:
+    'AI가 보낸 수정 내용이 중간에 깨져 있어서 적용하지 못했어요. 한 번 더 받아 봤지만 마찬가지였어요. 앱은 바뀐 것 없이 그대로예요. 같은 요청을 다시 보내 주시면 한 번 더 해 볼게요.',
+  build:
+    '바꾼 앱을 미리 실행해 보니 오류가 나서, 자동으로 고쳐 보려 했지만 해결하지 못했어요. 그래서 바꾼 내용은 모두 되돌렸고 앱은 그대로예요. 요청을 한 가지씩 나눠서 보내 주시면 성공할 가능성이 높아요.',
+  database:
+    '데이터를 담는 곳을 바꾸는 단계에서 실패해서, 바꾼 화면과 기능도 함께 되돌렸어요. 앱은 그대로예요. 잠시 후 같은 요청을 다시 보내 주세요.',
+};
+const FAILURE_EN = {
+  unreadable: "The AI's answer for this change came back broken twice, so nothing was applied. The app is unchanged. Please send the same request again.",
+  build: 'The changed app failed to run and could not be fixed automatically, so every change was undone. The app is unchanged. Sending one change at a time usually works.',
+  database: 'Changing how the app stores its data failed, so the screen changes were undone too. The app is unchanged. Please try again in a moment.',
+};
+const failureText = (kind, request) => (/[가-힣]/.test(request) ? FAILURE_KO : FAILURE_EN)[kind];
 
 function readSourceFiles(projectDir) {
   const files = {};
@@ -253,6 +345,9 @@ async function main() {
   const asJson = process.argv.at(-1) === '--json';
   const args = asJson ? process.argv.slice(2, -1) : process.argv.slice(2);
   const [slug, request] = args;
+  // The recent conversation (platform/lib/chat-turns.ts), so "다시 해줘" has
+  // something to refer to.
+  const history = readHistoryFile(args.slice(2));
 
   if (!slug || !request) {
     console.error('Usage: node freeform-modify.js <slug> "<modification request>" [--json]');
@@ -293,6 +388,8 @@ async function main() {
     process.exit(1);
   }
   const spec = await loadFreeformSpec(slug);
+  const login = spec?.sheet?.login?.method ?? null;
+  envRules = envConstraints({ supabaseSignUp: !frozenSharedDir && (login === 'email' || login === null) });
 
   // The user's own messages from when the app was created (lib/user-request.js),
   // when the platform kept them: what they asked for still holds unless this
@@ -312,11 +409,32 @@ ${Object.entries(currentFiles)
   .map(([p, c]) => `---FILE: ${p}---\n${c}`)
   .join('\n\n')}
 
-User's modification request: "${request}"`;
+${conversationSection(history)}User's modification request: "${request}"`;
 
   const deviceFeed = hasDeviceLib(projectDir);
-  const raw = await callModel(model, prompt, buildSystemPrompt(tablePrefix, deviceFeed));
-  const result = parseJsonResponse(raw);
+  const token = require('crypto').randomBytes(5).toString('hex');
+  // An answer that cannot be read as a whole (a block cut off, no decision)
+  // is asked for once more, then reported as what it is - nothing written.
+  let read = readModifyAnswer(await callModel(model, `${prompt}\n\n${outputFormat(token)}`, buildSystemPrompt(tablePrefix, deviceFeed)), token);
+  if (!read.ok) {
+    console.log(`  answer not usable (${read.reason}) - asking once more...`);
+    read = readModifyAnswer(
+      await callModel(
+        model,
+        `${prompt}\n\n${outputFormat(token)}\n\n[system note] Your previous answer to this request could not be used (${read.reason}). Answer again, exactly in the OUTPUT FORMAT above, with every block complete.`,
+        buildSystemPrompt(tablePrefix, deviceFeed)
+      ),
+      token
+    );
+  }
+  if (!read.ok) {
+    console.error(`Modification answer unusable twice: ${read.reason}`);
+    const message = failureText('unreadable', request);
+    if (asJson) console.log('RESULT_JSON:' + JSON.stringify({ type: 'rolled_back', message, detail: `FAILED_STAGE: write\nanswer unusable: ${read.reason}`, llmUsage: llmUsage() }));
+    else console.log(message);
+    return;
+  }
+  const result = read.result;
 
   // Backstop for the decline rule: code that uses the device connection in a
   // project without one would fail the build (no src/lib/device.ts) or read
@@ -359,21 +477,42 @@ User's modification request: "${request}"`;
     result.declineReason = coreGaps.modifyDeclineText(modifyGap, request);
   }
 
-  // Shared data is frozen: a change that brings SQL is declined in plain words, never applied.
+  // Shared data is never changed in place: SQL that holds no statement is no data change (dropped, the code change goes ahead);
+  // a real data change is remembered and the creator is told to remake the data from the dashboard.
+  if (frozenSharedDir && result.newTablesSql && !sharedData.hasSqlStatements(result.newTablesSql)) delete result.newTablesSql;
   if (frozenSharedDir && result.supported && result.newTablesSql) {
     result.supported = false;
-    result.declineReason = sharedData.FROZEN_DECLINE_KO;
+    result.declineReason = sharedData.DATA_REMAKE_KO;
   }
+  if (frozenSharedDir && !result.supported && String(result.declineReason || '').includes('데이터 다시 만들기')) sharedData.notePendingDataChange(frozenSharedDir, request);
 
   if (!result.supported) {
+    // The model's own reason; without one, no invented cause.
     const reason =
       result.declineReason ||
-      '이 종류의 수정은 아직 지원하지 않습니다. (기존 데이터 구조를 바꾸는 수정은 아직 안전하게 처리할 수 없어요)';
+      (/[가-힣]/.test(request)
+        ? '이번 요청은 바꾸지 못했어요. 어떤 부분을 어떻게 바꾸고 싶은지 조금 더 자세히 알려 주시면 다시 해 볼게요.'
+        : 'This change could not be made. Tell me a little more about what you would like different and I will try again.');
     if (asJson) {
       console.log('RESULT_JSON:' + JSON.stringify({ type: 'declined', reason, llmUsage: llmUsage() }));
     } else {
       console.log(`거절됨: ${reason}`);
     }
+    return;
+  }
+
+  // Nothing to change (the message was a question after all, answered in the
+  // note): an answer, not a modification - no build, no commit, no new
+  // preview version.
+  if (Object.keys(result.files || {}).length === 0 && !result.newTablesSql) {
+    const reply = plainNote(
+      result.note,
+      /[가-힣]/.test(request)
+        ? '이번 요청으로는 바꿀 부분을 찾지 못해서 앱은 그대로예요. 어떤 부분을 어떻게 바꾸고 싶으신지 조금만 더 알려 주실래요?'
+        : 'Nothing in the app needed to change for this, so it is as it was. Could you say a little more about what you would like different?'
+    );
+    if (asJson) console.log('RESULT_JSON:' + JSON.stringify({ type: 'answer', reply, llmUsage: llmUsage() }));
+    else console.log(`답변: ${reply}`);
     return;
   }
 
@@ -413,12 +552,14 @@ User's modification request: "${request}"`;
   guard = guardModification(projectDir);
   writeChangedFiles(projectDir, changed, { log: true });
 
-  function rollback(reason) {
+  // kind: 'build' | 'database' (failureText); detail goes to the platform's
+  // diagnosis column, never to the user.
+  function rollback(kind, detail) {
     restoreLastCommit(projectDir);
     guard.done();
-    const message = `수정을 적용하다가 ${reason} 이전 상태로 되돌렸습니다. 다른 방식으로 다시 요청해보세요.`;
+    const message = failureText(kind, request);
     if (asJson) {
-      console.log('RESULT_JSON:' + JSON.stringify({ type: 'rolled_back', message, llmUsage: llmUsage() }));
+      console.log('RESULT_JSON:' + JSON.stringify({ type: 'rolled_back', message, detail: String(detail || '').slice(-1500), llmUsage: llmUsage() }));
     } else {
       console.log(message);
     }
@@ -429,26 +570,32 @@ User's modification request: "${request}"`;
   const repairOutcome = await validateWithRepair({
     slug,
     pipeline: 'freeform-modify',
-    currentFiles: changed,
+    // The whole app as written, so a repair that guts any file of it counts (lib/auto-repair.js).
+    currentFiles: readSourceFiles(projectDir),
     validate: () => validateBuild(projectDir, slug),
     applyFiles: (files) => writeChangedFiles(projectDir, files),
     repair: async (errorText) => {
       // Re-read from disk: an earlier repair round may already have changed
       // these, and repairing stale content would undo it.
       const onDisk = readSourceFiles(projectDir);
+      // Only the files the errors name, and the files that import them; when
+      // the errors name none, all of them.
+      const shown = filesNamedInErrors(errorText, onDisk) || onDisk;
+      const others = Object.keys(onDisk).filter((p) => !(p in shown));
       const raw2 = await callModel(
         model,
         buildRepairPrompt({
           errorText,
-          files: onDisk,
-          extraRules: `- The user's request was: "${request}" - it must still be satisfied after the fix.\n${appLanguageRules()}\n${ENV_CONSTRAINTS}${deviceFeed ? `\n${DEVICE_BUILD_RULE}` : ''}`,
+          files: shown,
+          responseFormat: repairFormat(token),
+          extraRules: `- The user's request was: "${request}" - it must still be satisfied after the fix.${others.length ? `\n- These other files of the app exist and are not shown; do not rewrite them, and keep importing from them as they are: ${others.join(', ')}` : ''}\n${appLanguageRules()}\n${envRules}${deviceFeed ? `\n${DEVICE_BUILD_RULE}` : ''}`,
         })
       );
-      return parseJsonResponse(raw2).files || null;
+      return readRepairAnswer(raw2, token);
     },
     onAttempt: async (n) => {
       console.log(`  build failed - attempting automatic repair (${n})...`);
-      await setProgress(slug, '문제를 발견해서 고치고 있어요...');
+      await setProgress(slug, repairProgressText(n));
     },
   });
 
@@ -458,7 +605,8 @@ User's modification request: "${request}"`;
   if (!repairOutcome.ok) {
     console.log('[4/4] Build failed - rolling back...');
     console.error((repairOutcome.error || '').slice(-1500));
-    rollback('빌드가 깨져서');
+    // FAILED_STAGE / REPAIR lines: what the platform tells the creator (platform/lib/user-errors.ts).
+    rollback('build', `FAILED_STAGE: ${repairOutcome.stage || 'typecheck'}\nREPAIR: ${repairOutcome.attempts} round(s), stopped: ${repairOutcome.stopReason}${repairOutcome.rejectedRemovals ? `, ${repairOutcome.rejectedRemovals} refused for removing code` : ''}\nbuild check failed: ${repairOutcome.error || ''}`);
     return;
   }
 
@@ -480,7 +628,7 @@ User's modification request: "${request}"`;
       // code referencing tables that do not exist.
       console.log('[4/4] Table creation failed - rolling back code changes too...');
       console.error('  ', err.message);
-      rollback('DB 변경이 실패해서');
+      rollback('database', `FAILED_STAGE: data\ntable creation failed: ${err.message}`);
       return;
     }
   } else {
@@ -492,7 +640,9 @@ User's modification request: "${request}"`;
   commitModification(projectDir, `Modification: ${request}`);
   publishPreview(projectDir);
 
-  const note = [plainNote(result.note, '수정이 적용됐어요.'), modifyGap ? `${/[가-힣]/.test(request) ? '참고로 ' : 'Note: '}${modifyGap.feature} - ${modifyGap.whatYouGetInstead}` : ''].filter(Boolean).join(' ');
+  // A repair that made the code noticeably smaller (lib/auto-repair.js shrankBy) is told, not hidden.
+  const shrankNote = repairOutcome.shrankBy ? (/[가-힣]/.test(request) ? '오류를 고치는 과정에서 코드가 꽤 줄었어요. 원래 있던 기능이 빠지지 않았는지 미리보기에서 한 번 확인해 주세요.' : 'Fixing a build error made the code noticeably smaller; please check in the preview that nothing you had is missing.') : '';
+  const note = [plainNote(result.note, '수정이 적용됐어요.'), shrankNote, modifyGap ? `${/[가-힣]/.test(request) ? '참고로 ' : 'Note: '}${modifyGap.feature} - ${modifyGap.whatYouGetInstead}` : ''].filter(Boolean).join(' ');
   if (asJson) {
     console.log('RESULT_JSON:' + JSON.stringify({ type: 'applied', note, loadCheck: repairOutcome.loadCheck || 'not run', llmUsage: llmUsage() }));
   } else {

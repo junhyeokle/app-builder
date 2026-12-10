@@ -37,7 +37,9 @@ const DB_RULES = `Database rules (these are not style preferences - getting them
 - Foreign keys ("references") may point only to this app's own <PREFIX>__ tables or to auth.users.
 - The only functions that may be called in a table or index definition (defaults, checks, index expressions) are: ${ALLOWED_FUNCTIONS.map((f) => `${f}()`).join(', ')}. Type modifiers such as numeric(10, 2) or varchar(40) are fine. Use gen_random_uuid() for uuid ids, write casts as value::type (never cast(...)), and never schema-qualify a function (no pg_catalog.x(), extensions.x()) - auth.uid() is the only qualified call allowed.
 - A "create index" is a column list (optionally "using btree") plus at most "where <condition>" - no "include (...)" or "with (...)".
-- Data that everyone (or a group) can see - a shared feed, a leaderboard, a team list, "everyone can read posts" - is NOT available yet: all apps share one login pool, so such a policy would expose the rows to users of every other app too.`;
+- ${process.env.APP_BUILDER_SHARED_DATA === 'on'
+    ? 'This app keeps every person\'s data private to them (data several people share goes through the platform\'s data service, which this app does not use): no table for a shared feed, a leaderboard, a team list or "everyone can read posts" - all apps share one login pool, so such a policy would expose the rows to users of every other app too.'
+    : 'Data that everyone (or a group) can see - a shared feed, a leaderboard, a team list, "everyone can read posts" - is NOT available yet: all apps share one login pool, so such a policy would expose the rows to users of every other app too.'}`;
 
 // The shape every per-user table must follow. `prefix` is the project prefix
 // without the trailing "__".
