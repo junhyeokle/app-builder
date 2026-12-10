@@ -63,7 +63,12 @@ function addColumnViolation(flat, required) {
 // only by its owner. This is a POSITIVE check, because a deny-list of
 // "always true" shapes had endless bypasses ("or(true)", "1 < 2",
 // "auth.uid() is not null", ...). Every USING / WITH CHECK expression must:
-//   - contain no OR, NOT or BETWEEN anywhere (any of them can widen it), and
+//   - have no OR or BETWEEN at its top level (AND binds tighter than OR, so
+//     "owner and x or true" is "(owner and x) or true"); inside parentheses
+//     of an extra AND term they are fine - "owner and (a or b)" and
+//     "owner and not archived" cannot widen the owner term they sit next to
+//     (wideningViolation) - and the owner term itself has none of OR, NOT
+//     or BETWEEN anywhere, and
 //   - have, as one of its top-level AND terms, either
 //       auth.uid() = <column>   (either order; "(select auth.uid())" too)
 //     or
@@ -80,8 +85,11 @@ function addColumnViolation(flat, required) {
 // U&"") - a quote may not directly follow an identifier character or "&" -
 // and no backslash inside a string literal at all (it is an escape under
 // E'' and under standard_conforming_strings = off). Returns a reason or null.
+// Every non-ASCII character counts as a name character here: Postgres reads
+// any byte >= 0x80 as part of an identifier, so "한$$" or "한'" is not the
+// start of a string to it.
 function quotedLiteralViolation(before, quote, body) {
-  if (/[A-Za-z0-9_&$]$/.test(before)) {
+  if (/[A-Za-z0-9_&$\u0080-\uffff]$/.test(before)) {
     return `a quote directly after "${before.slice(-1)}" (E'', U&'', B'', X'', N'' forms) is not allowed`;
   }
   if (quote === "'" && body.includes('\\')) return 'a backslash inside a string literal is not allowed';
@@ -97,7 +105,13 @@ function quotedLiteralViolation(before, quote, body) {
 // (\f and \v are Postgres whitespace too, but are simply rejected.)
 const SQL_SPACE = /[ \t\n\r]/;
 const SQL_SPACES = /[ \t\n\r]+/g;
-const PLAIN_SQL_CHAR = /[\x20-\x7e\t\n\r]/;
+// Hangul letters (syllables and jamo) are accepted as identifier characters
+// too (a Korean column name): Postgres reads them as part of an identifier,
+// and so does tokenize() below (IDENT_RE) - they are letters, never
+// whitespace or punctuation, so both sides split the text at the same places.
+const HANGUL = '\\u1100-\\u11ff\\u3130-\\u318f\\uac00-\\ud7a3';
+const PLAIN_SQL_CHAR = new RegExp(`[\\x20-\\x7e\\t\\n\\r${HANGUL}]`);
+const IDENT_RE = new RegExp(`^[a-z_${HANGUL}][a-z0-9_${HANGUL}]*`, 'i');
 // Inside a quoted name: anything printable (a Korean policy name is
 // ordinary). Table-name positions require [a-z0-9_]+ in their shape regexes.
 const CONTROL_CHAR = /[\x00-\x1f\x7f-\x9f]/;
@@ -137,7 +151,7 @@ function tokenize(text) {
       continue;
     }
     if (ch === '$') throw new Error('dollar-quoting');
-    const word = text.slice(i).match(/^[a-z_][a-z0-9_]*/i);
+    const word = text.slice(i).match(IDENT_RE);
     if (word) { tokens.push({ t: 'ident', v: word[0].toLowerCase() }); i += word[0].length; continue; }
     const num = text.slice(i).match(/^\d+(?:\.\d+)?/);
     if (num) { tokens.push({ t: 'num', v: num[0] }); i += num[0].length; continue; }
@@ -176,6 +190,28 @@ function splitTop(tokens, pred) {
     if (isOp(tok, '(')) depth++;
     if (isOp(tok, ')')) depth--;
     if (depth === 0 && pred(tok)) { parts.push([]); continue; }
+    parts[parts.length - 1].push(tok);
+  }
+  return parts;
+}
+
+// Split a boolean expression at its depth-0 ANDs - except the AND that
+// belongs to a "x [not] between [symmetric] a AND b" at that depth, which is
+// part of its term. Splitting there would leave "... between 1" and
+// "auth.uid() = user_id" as two terms although Postgres reads
+// "x between 1 and auth.uid()" first (BETWEEN binds tighter than "=").
+function splitAnd(tokens) {
+  const parts = [[]];
+  let depth = 0;
+  let between = false;
+  for (const tok of tokens) {
+    if (isOp(tok, '(')) depth++;
+    if (isOp(tok, ')')) depth--;
+    if (depth === 0 && isWord(tok, 'between')) between = true;
+    if (depth === 0 && isWord(tok, 'and')) {
+      if (!between) { parts.push([]); continue; }
+      between = false;
+    }
     parts[parts.length - 1].push(tok);
   }
   return parts;
@@ -238,7 +274,7 @@ function isOwnedExists(tokens, required, policyTable) {
     (table.t === 'ident' || (table.t === 'qident' && table.v === table.v.toLowerCase())) && table.v.startsWith(required);
   if (!tableOk || alias.t !== 'ident' || KEYWORDS.has(alias.v) || alias.v === policyTable) return false;
 
-  const terms = splitTop(stripParens(top[2]), (tok) => isWord(tok, 'and'));
+  const terms = splitAnd(stripParens(top[2]));
   const owner = terms.some((term) => {
     const sides = splitTop(stripParens(term), (tok) => isOp(tok, '='));
     return sides.length === 2 && sides.some((s, i) => isAuthUid(s) && qualifiedBy(sides[1 - i], alias.v));
@@ -254,9 +290,35 @@ function isOwnedExists(tokens, required, policyTable) {
 }
 
 function isOwnerScoped(tokens, required, policyTable) {
-  return splitTop(stripParens(tokens), (tok) => isWord(tok, 'and')).some(
+  return splitAnd(stripParens(tokens)).some(
     (term) => isOwnerEquality(term) || isOwnedExists(term, required, policyTable)
   );
+}
+
+// OR / NOT / BETWEEN in a policy expression. Allowed only in an extra AND
+// term next to the owner term, never in a term that looks like an owner
+// check (an owner equality or a parent lookup - an OR inside the lookup's
+// WHERE would open it to every row), and OR / BETWEEN only inside that
+// term's parentheses: at the term's top level an OR would split the whole
+// expression ("owner and a or b" is "(owner and a) or b"). NOT binds tighter
+// than AND and so stays inside its term. Returns a reason or null.
+function wideningViolation(expr, required, policyTable) {
+  for (const term of splitAnd(stripParens(expr))) {
+    const ownerLike = isOwnerEquality(term) || isOwnedExists(term, required, policyTable);
+    let depth = 0;
+    for (const tok of term) {
+      if (isOp(tok, '(')) depth++;
+      if (isOp(tok, ')')) depth--;
+      const word = isWord(tok, 'or') || isWord(tok, 'not') || isWord(tok, 'between') ? tok.v.toUpperCase() : null;
+      if (!word) continue;
+      if (ownerLike) return `policy expression uses ${word} inside the owner check - the owner term must be exactly "auth.uid() = <owner column>" (or the parent lookup)`;
+      if (word === 'OR' && depth === 0) {
+        return 'policy expression uses OR outside parentheses - it would widen the whole policy; write "auth.uid() = user_id and (a or b)"';
+      }
+      // A depth-0 BETWEEN keeps its own AND in this term (splitAnd).
+    }
+  }
+  return null;
 }
 
 // Function calls in a policy expression. The owner check needs only ONE
@@ -303,7 +365,7 @@ function policySubqueryViolation(expr, required, policyTable) {
         isWord(tok, word) &&
         !(word === 'select' && isAuthUid(tokens.slice(i + 1, i + 6)) && isOp(tokens[i + 6], ')'))
     ).length;
-  for (const term of splitTop(stripParens(expr), (tok) => isWord(tok, 'and'))) {
+  for (const term of splitAnd(stripParens(expr))) {
     const lookup = isOwnedExists(term, required, policyTable);
     if (count(term, 'table') > 0 || count(term, 'select') > (lookup ? 1 : 0)) {
       return (
@@ -349,8 +411,8 @@ function policyViolation(flat, required, policyTable) {
   if (openRole) return `granted to "${openRole}" - policies must apply to signed-in owners only`;
   if (exprs.length === 0) return 'no USING or WITH CHECK expression';
   for (const expr of exprs) {
-    const widening = expr.find((tok) => isWord(tok, 'or') || isWord(tok, 'not') || isWord(tok, 'between'));
-    if (widening) return `policy expression uses ${widening.v.toUpperCase()} - policies must be owner-only (auth.uid() = user_id)`;
+    const widening = wideningViolation(expr, required, policyTable);
+    if (widening) return widening;
     const call = policyCallViolation(expr);
     if (call) return call;
     const subquery = policySubqueryViolation(expr, required, policyTable);
@@ -722,10 +784,25 @@ function splitStatements(sql) {
     }
     if (ch === '$') {
       // Dollar-quoting ($$ ... $$ / $tag$ ... $tag$) is how a function body or
-      // DO block smuggles arbitrary code past a statement splitter. Nothing
-      // the generators legitimately emit uses it, so refuse outright rather
-      // than try to parse it.
-      throw new Error('Generated SQL rejected: dollar-quoted block ($$) is not allowed.');
+      // DO block smuggles arbitrary code past a statement splitter - but no
+      // allowed statement shape has a body (no create function, no DO), so
+      // here it can only be a string constant ("default $$none$$"). It is
+      // rewritten into the plain '...' form, which is what is then checked
+      // AND executed, so the guard and Postgres read the same text: every
+      // check below sees an ordinary string literal. The same rules as for
+      // '...' apply (no backslash, not directly after a name character -
+      // "a$$" is part of an identifier to Postgres); a lone "$" ($1, ...)
+      // is refused as before.
+      const tag = sql.slice(i).match(/^\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$/);
+      if (!tag) throw reject('a "$" outside a string is not allowed');
+      const end = sql.indexOf(tag[0], i + tag[0].length);
+      if (end === -1) throw reject('unterminated dollar-quoted text');
+      const body = sql.slice(i + tag[0].length, end);
+      const bad = quotedLiteralViolation(current, "'", body);
+      if (bad) throw reject(bad);
+      current += `'${body.replace(/'/g, "''")}'`;
+      i = end + tag[0].length;
+      continue;
     }
     if (ch === ';') { statements.push(current); current = ''; i++; continue; }
     if (!PLAIN_SQL_CHAR.test(ch)) {

@@ -19,7 +19,9 @@ const D = require('../lib/dashboard-spec');
 const { generateText } = require('../lib/llm');
 const { getModel } = require('../lib/llm/catalog');
 
-const DEFAULT_MODEL = 'claude-sonnet-5-5';
+// The model: --model, else APP_BUILDER_CHAT_MODEL. Neither set -> the schema
+// fallback, with a message naming the variable (never a silent model).
+const MODEL_VAR = 'APP_BUILDER_CHAT_MODEL';
 
 function emit(result, code) {
   console.log('RESULT_JSON:' + JSON.stringify(result));
@@ -27,10 +29,14 @@ function emit(result, code) {
 }
 
 function claudeModel(requested) {
-  for (const id of [requested, DEFAULT_MODEL]) {
-    const m = id ? getModel(id) : null;
-    if (m && m.provider === 'claude' && m.selectable && m.roles.includes('chat')) return m;
+  const id = requested || process.env[MODEL_VAR];
+  if (!id) {
+    console.error(`dashboard-propose: no model - pass --model or set ${MODEL_VAR}; using the schema fallback`);
+    return null;
   }
+  const m = getModel(id);
+  if (m && m.provider === 'claude' && m.selectable && m.roles.includes('chat')) return m;
+  console.error(`dashboard-propose: "${id}" is not a selectable Claude chat model; using the schema fallback`);
   return null;
 }
 

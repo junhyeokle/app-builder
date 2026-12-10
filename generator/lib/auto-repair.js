@@ -26,6 +26,7 @@
 // added); the log is what makes it data-driven instead.
 const fs = require('fs');
 const path = require('path');
+const { createBlockParser } = require('./file-stream');
 
 const REPAIR_LOG = path.join(__dirname, '..', '.repair-log.jsonl');
 
@@ -41,12 +42,29 @@ function logAttempt(entry) {
 // the user asked" - so a repair that silences an error by deleting the
 // offending feature passes just as cleanly as a real fix. There is no way to
 // fully detect that here; a large drop in total size is a crude but useful
-// signal that something was removed rather than corrected.
+// signal that something was removed rather than corrected - such a repair is
+// refused (see validateWithRepair).
 const SHRINK_SUSPICION_RATIO = 0.7;
 
 function totalSize(files) {
   return Object.values(files).reduce((n, c) => n + (typeof c === 'string' ? c.length : 0), 0);
 }
+
+// A repair whose result is this much smaller than the code before it is
+// taken for a removal, not a fix: it is NOT applied, and the next round is
+// asked again with REMOVAL_NOTE added to the error. A final result that is
+// smaller than the original by more than SHRINK_NOTE_RATIO (several accepted
+// repairs together) is reported (shrankBy), for the creator's note.
+const SHRINK_NOTE_RATIO = 0.9;
+const REMOVAL_NOTE = (pct) =>
+  `\n\nNOTE FROM THE PLATFORM: your previous fix for this error was REJECTED and not applied, because it made the code ${pct}% smaller - it deleted features instead of fixing them. Fix the error above while keeping every screen, feature and behaviour that exists. Change only the lines the error is about.`;
+
+// Default number of repair rounds. Each round is one model call and one
+// validation; the caller's time budget (o.budget) can end them earlier.
+const DEFAULT_REPAIR_ROUNDS = 4;
+
+// What the user sees while a round runs.
+const repairProgressText = (attempt) => `문제를 발견해서 고치고 있어요 (${attempt}번째)...`;
 
 /**
  * Runs validate(); if it fails, asks repair() to fix it from the error text
@@ -60,9 +78,17 @@ function totalSize(files) {
  * @param {function} o.repair          async (errorText, attempt) => files|null
  * @param {function} o.applyFiles      (files) => void
  * @param {object}   [o.currentFiles]  files as written, for the shrink check
- * @param {number}   [o.maxAttempts]   repair rounds, default 2
+ * @param {number}   [o.maxAttempts]   repair rounds, default 4
+ * @param {object}   [o.budget]        { remainingMs: () => ms, minCallMs }: a round
+ *   starts only while the time left fits a model call of minCallMs plus one
+ *   more validation (as long as the last one took).
  * @param {function} [o.onAttempt]     async (attempt) => void, for progress display
- * @returns {Promise<{ ok, attempts, error?, suspectedRemoval?, loadCheck? }>}
+ * @returns {Promise<{ ok, attempts, stage?, error?, stopReason?, rejectedRemovals, shrankBy?, loadCheck? }>}
+ *   stopReason (failures only): 'gave_up' (every round used), 'time' (no
+ *   time left for another round), 'repair_failed' (the repair call threw),
+ *   'declined' (it returned no files), 'unrepairable' (see below).
+ *   shrankBy: the fraction the code shrank by over all applied repairs, when
+ *   it is more than 1 - SHRINK_NOTE_RATIO.
  * A result with repairable: false (the build host lacks something, e.g. the
  * required load-check browser) is returned at once: no code change fixes it.
  */
@@ -73,29 +99,46 @@ async function validateWithRepair({
   repair,
   applyFiles,
   currentFiles = {},
-  maxAttempts = 2,
+  maxAttempts = DEFAULT_REPAIR_ROUNDS,
+  budget = null,
   onAttempt,
 }) {
+  let started = Date.now();
   let result = validate();
-  if (result.ok) return { ok: true, attempts: 0, loadCheck: result.loadCheck };
-  if (result.repairable === false) return { ok: false, attempts: 0, error: result.error, loadCheck: result.loadCheck };
+  let validateMs = Date.now() - started;
+  if (result.ok) return { ok: true, attempts: 0, rejectedRemovals: 0, loadCheck: result.loadCheck };
+  if (result.repairable === false) {
+    return { ok: false, attempts: 0, stage: result.stage, error: result.error, stopReason: 'unrepairable', rejectedRemovals: 0, loadCheck: result.loadCheck };
+  }
 
+  const originalSize = totalSize(currentFiles);
   let files = currentFiles;
-  let suspectedRemoval = false;
+  let rejectedRemovals = 0;
+  let removalNote = '';
+  let attempts = 0;
+  let stopReason = 'gave_up';
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    if (budget && budget.remainingMs() < budget.minCallMs + validateMs) {
+      stopReason = 'time';
+      logAttempt({ slug, pipeline, attempt, event: 'out_of_time', remainingMs: budget.remainingMs(), validateMs });
+      break;
+    }
+    attempts = attempt;
     const errorText = result.error || '(no error output captured)';
     logAttempt({ slug, pipeline, attempt, stage: result.stage, error: errorText.slice(0, 2000) });
     if (onAttempt) await onAttempt(attempt);
 
     let repaired;
     try {
-      repaired = await repair(errorText, attempt);
+      repaired = await repair(`${errorText}${removalNote}`, attempt);
     } catch (err) {
+      stopReason = 'repair_failed';
       logAttempt({ slug, pipeline, attempt, event: 'repair_call_failed', error: String(err.message).slice(0, 500) });
       break;
     }
     if (!repaired || Object.keys(repaired).length === 0) {
+      stopReason = 'declined';
       logAttempt({ slug, pipeline, attempt, event: 'repair_declined' });
       break;
     }
@@ -104,23 +147,42 @@ async function validateWithRepair({
     const merged = { ...files, ...repaired };
     const after = totalSize(merged);
     if (before > 0 && after < before * SHRINK_SUSPICION_RATIO) {
-      suspectedRemoval = true;
-      logAttempt({ slug, pipeline, attempt, event: 'suspected_removal', before, after });
+      // Not applied: the code on disk stays as it was, and the next round
+      // gets the same error with the reason this answer was refused.
+      rejectedRemovals++;
+      const pct = Math.round((1 - after / before) * 100);
+      removalNote = REMOVAL_NOTE(pct);
+      logAttempt({ slug, pipeline, attempt, event: 'suspected_removal_rejected', before, after });
+      console.log(`  repair ${attempt} rejected: it made the code ${pct}% smaller (features removed, not fixed)`);
+      continue;
     }
+    removalNote = '';
 
     applyFiles(repaired);
     files = merged;
 
+    started = Date.now();
     result = validate();
-    if (result.repairable === false) break;
+    validateMs = Date.now() - started;
+    if (result.repairable === false) {
+      stopReason = 'unrepairable';
+      break;
+    }
     if (result.ok) {
-      logAttempt({ slug, pipeline, attempt, event: 'repaired', suspectedRemoval });
-      return { ok: true, attempts: attempt, suspectedRemoval, loadCheck: result.loadCheck };
+      const shrankBy = originalSize > 0 ? 1 - totalSize(files) / originalSize : 0;
+      logAttempt({ slug, pipeline, attempt, event: 'repaired', rejectedRemovals, shrankBy });
+      return {
+        ok: true,
+        attempts: attempt,
+        rejectedRemovals,
+        ...(shrankBy > 1 - SHRINK_NOTE_RATIO ? { shrankBy } : {}),
+        loadCheck: result.loadCheck,
+      };
     }
   }
 
-  logAttempt({ slug, pipeline, event: 'gave_up', attempts: maxAttempts, error: (result.error || '').slice(0, 2000) });
-  return { ok: false, attempts: maxAttempts, error: result.error, suspectedRemoval, loadCheck: result.loadCheck };
+  logAttempt({ slug, pipeline, event: 'gave_up', attempts, stopReason, rejectedRemovals, error: (result.error || '').slice(0, 2000) });
+  return { ok: false, attempts, stage: result.stage, error: result.error, stopReason, rejectedRemovals, loadCheck: result.loadCheck };
 }
 
 // The repair prompt. Narrow on purpose: it gets a concrete compiler error
@@ -129,7 +191,10 @@ async function validateWithRepair({
 // failed partly because it had no such anchor - and because re-emitting every
 // file cost more output than the original generation, so it ran out of tokens
 // exactly on the complex apps that needed it most.
-function buildRepairPrompt({ errorText, files, extraRules = '' }) {
+// `responseFormat`: how to answer, in place of the JSON object below - for a
+// caller that reads files from delimited blocks (freeform-modify.js), since
+// whole files inside JSON strings break on a single mis-escaped quote.
+function buildRepairPrompt({ errorText, files, extraRules = '', responseFormat = null }) {
   return `The code below was just generated and it FAILED to build. Fix it.
 
 Build error:
@@ -148,13 +213,13 @@ Rules for the fix:
 - Preserve every existing feature and the existing code style.
 ${extraRules}
 
-Respond with ONLY a single JSON object (no markdown fences, no commentary):
+${responseFormat || `Respond with ONLY a single JSON object (no markdown fences, no commentary):
 {
   "files": {
     "<relative file path>": "<full corrected file content>"
   }
 }
-Include ONLY the files you actually changed, with their complete contents.`;
+Include ONLY the files you actually changed, with their complete contents.`}`;
 }
 
 // Which of an app's files a build error is about, for a repair that should
@@ -184,4 +249,44 @@ function filesNamedInErrors(errorText, files) {
   return Object.fromEntries(chosen.map((p) => [p, files[p]]));
 }
 
-module.exports = { validateWithRepair, buildRepairPrompt, filesNamedInErrors, REPAIR_LOG };
+// How a repair answers when the caller reads delimited blocks (buildRepairPrompt
+// responseFormat): one block per changed file, with a boundary token that is
+// random per run (lib/file-stream.js), so a file is written exactly as it is -
+// whole files inside JSON strings broke on a single mis-escaped quote in JSX.
+const repairFormat = (token) => `OUTPUT FORMAT - answer with ONLY one block per file you changed, with no markdown fences and no commentary. The boundary token is ${token}; every marker line is exactly as shown, on a line of its own:
+===${token}:FILE: src/app/index.tsx===
+<the full corrected content of the file, written exactly as it is - no escaping>
+===${token}:END src/app/index.tsx===
+Include ONLY the files you actually changed, with their complete contents.`;
+
+/** A repair answer's files (complete blocks; the old single-JSON shape is still read), or null. */
+function readRepairAnswer(text, token) {
+  const files = {};
+  const parser = createBlockParser((b) => {
+    if (b.kind === 'file' && b.path && !b.unterminated) files[b.path] = b.content;
+  }, token);
+  parser.push(String(text));
+  parser.finish();
+  if (Object.keys(files).length > 0) return files;
+  const cleaned = String(text).trim().replace(/^```json\s*/i, '').replace(/^```\s*/, '').replace(/```\s*$/, '');
+  const first = cleaned.indexOf('{');
+  const last = cleaned.lastIndexOf('}');
+  if (first === -1 || last <= first) return null;
+  try {
+    const parsed = JSON.parse(cleaned.slice(first, last + 1));
+    return parsed && typeof parsed.files === 'object' ? parsed.files : null;
+  } catch {
+    return null;
+  }
+}
+
+module.exports = {
+  validateWithRepair,
+  buildRepairPrompt,
+  filesNamedInErrors,
+  repairFormat,
+  readRepairAnswer,
+  repairProgressText,
+  DEFAULT_REPAIR_ROUNDS,
+  REPAIR_LOG,
+};

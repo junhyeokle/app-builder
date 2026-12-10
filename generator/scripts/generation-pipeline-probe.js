@@ -588,6 +588,41 @@ Module._load = function (request, parent, isMain) {
   check(JSON.stringify(reqs[1].params.system) === JSON.stringify(reqs[0].params.system) && JSON.stringify(blocksOf(reqs[1])[0]) === JSON.stringify(blocksOf(reqs[0])[0]) && prefixOf(reqs[1]) === prefixOf(reqs[0]) && missingLabels(USER_TEXT, textOf(reqs[1])).length === 0 && reqs[1].params.max_tokens === 48000,
     "repair: the user's words reach the repair call verbatim (same cached prefix as generation); its output is capped at 48,000 tokens");
 
+  // I3. repair answers in blocks (JSX quotes arrive as written), and the progress names the round ----------
+  resetLog();
+  const jsxFix = `export const x = <T style={{ fontWeight: "bold" }}>{'it\\'s "ok"'}</T>;\n`;
+  r = await freeform('probe-repair-blocks', [
+    spec(full()),
+    spec(`===${T}:FILE: src/lib/types.ts===\n${jsxFix}===${T}:END src/lib/types.ts===\n`, { usage: { input: 3000, output: 200 } }),
+  ], { PROBE_VALIDATE_FAIL: '1' });
+  reqs = calls();
+  const blockTask = reqs[1] ? taskOf(reqs[1]) : '';
+  const repairProgress = requests().filter((x) => x.progress).map((x) => x.progress);
+  check(r.code === 0 && reqs.length === 2 && src('probe-repair-blocks', 'src/lib/types.ts') === jsxFix && /:FILE: src\/app\/index\.tsx===/.test(blockTask) && !/single JSON object/.test(blockTask),
+    'repair: asked for and read in the block format - a JSX file with quotes and an escaped quote is written byte for byte', r.err.slice(-500) + blockTask.slice(-400));
+  check(repairProgress.includes('문제를 발견해서 고치고 있어요 (1번째)...'), 'repair: the progress text names the round', repairProgress.join(' | '));
+
+  // I4. SQL refused by the guard -> the reason goes back to the model for the SQL only ----------
+  const badSql = `===${T}:SCHEMA===\ncreate table probe_sqlfix__notes (id uuid primary key, user_id uuid not null);\ncreate policy p on probe_sqlfix__notes for select using (auth.uid() = user_id);\n===${T}:END===\n`;
+  const goodSql = `create table probe_sqlfix__notes (id uuid primary key, user_id uuid not null);\nalter table probe_sqlfix__notes enable row level security;\ncreate policy p on probe_sqlfix__notes for select using (auth.uid() = user_id);\n`;
+  resetLog();
+  r = await freeform('probe-sqlfix', [
+    spec(manifest() + badSql + PATHS.map((p) => file(p)).join('') + note),
+    spec(`===${T}:SCHEMA===\n${goodSql}===${T}:END===\n`, { usage: { input: 2000, output: 100 } }),
+  ]);
+  reqs = calls();
+  const sqlTask = reqs[1] ? taskOf(reqs[1]) : '';
+  check(r.code === 0 && reqs.length === 2 && /REFUSED by the platform's safety check/.test(sqlTask) && /without "alter table \.\.\. enable row level security"/.test(sqlTask) && src('probe-sqlfix', 'supabase/schema.sql') === `${require('../lib/sql-guard').splitStatements(goodSql).map((st) => `${st};`).join('\n\n')}\n`,
+    'SQL repair: a schema the guard refuses (no RLS) is sent back once with the guard\'s reason; the corrected one passes the same guard and is recorded (as the guard-normalised statements that ran)', r.err.slice(-500) + r.out.slice(-300));
+  resetLog();
+  r = await freeform('probe-sqlfix2', [
+    spec(manifest() + badSql.replaceAll('probe_sqlfix', 'probe_sqlfix2') + PATHS.map((p) => file(p)).join('') + note),
+    spec(`===${T}:SCHEMA===\ndrop table proj_other__items;\n===${T}:END===\n`),
+    spec(`===${T}:SCHEMA===\ncreate table proj_other__items (id int);\n===${T}:END===\n`),
+  ]);
+  check(r.code !== 0 && calls().length === 3 && /SCHEMA APPLY FAILED: Generated SQL rejected/.test(r.err) && /FAILED_STAGE: data\s*$/.test(r.err.trim()) && !requests().some((x) => x.published),
+    'SQL repair: two corrected schemas that are still refused (a drop, another app\'s prefix) end the build after 2 rounds, naming stage "data"; nothing published', r.err.slice(-400));
+
   // M2: no schema block at all (a no-backend app) completes without another call
   resetLog();
   r = await freeform('probe-noschema', [spec(manifest() + PATHS.map((p) => file(p)).join('') + note)]);

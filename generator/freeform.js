@@ -44,6 +44,8 @@ const {
   filterPlatformFiles,
   syncAndroidPermissions,
   syncPlatformSetup,
+  APP_NEEDS,
+  writeAppNeeds,
   writeDeviceConfig,
   raiseSignInModeForLogin,
 } = require('./lib/scaffold');
@@ -53,11 +55,11 @@ const { validateSheet } = require('./lib/design-sheet');
 const { sheetPromptSection } = require('./lib/sheet-prompt');
 const { NOTE_RULE, plainNote } = require('./lib/user-note');
 // The platform UI kit (app-template/src/ui) and the one place a chosen look is pinned (lib/ui-kit.js).
-const { uiKitPromptSection, uiDesignSection } = require('./lib/ui-kit');
+const { uiKitPromptSection, uiDesignSection, applyChosenDesign } = require('./lib/ui-kit');
 const { assertValidSlug } = require('./lib/slug');
-const { assertSafeGeneratedSql, applyStatementsIdempotently, assertSafeWithExistingPolicies } = require('./lib/sql-guard');
+const { assertSafeGeneratedSql, applyStatementsIdempotently, assertSafeWithExistingPolicies, splitStatements } = require('./lib/sql-guard');
 const { tablesNotYetCreated, dropTablesCreatedByRun } = require('./lib/schema-rollback');
-const { ENV_CONSTRAINTS } = require('./lib/env-constraints');
+const { envConstraints } = require('./lib/env-constraints');
 // Read from app-template/package.json, never written down here: the
 // hardcoded list this replaced had drifted to 12 of the 29 installed
 // packages, so expo-image and a dozen others were available and never
@@ -70,8 +72,8 @@ const sharedData = require('./lib/shared-data');
 let sharedState = null;
 let sharedApplied = false;
 const { validateBuild, publishPreview } = require('./lib/build-validate');
-const { validateWithRepair, buildRepairPrompt, filesNamedInErrors } = require('./lib/auto-repair');
-const { createBuildStream } = require('./lib/file-stream');
+const { validateWithRepair, buildRepairPrompt, filesNamedInErrors, repairFormat, readRepairAnswer, repairProgressText } = require('./lib/auto-repair');
+const { createBuildStream, createBlockParser } = require('./lib/file-stream');
 const { generationEffort } = require('./lib/effort-override');
 const { generateAllFiles, finishedFilesBlocks, GenerationIncompleteError } = require('./lib/generation-pipeline');
 
@@ -110,6 +112,17 @@ function copyBareSkeleton(destDir) {
   writeScaffoldIgnores(destDir);
 }
 
+// Rule 3 of the generation prompt: the account rules for the sheet's login
+// method (null: no sheet or a sheet from before the login item - the model
+// decides, on Supabase Auth). On the platform's data service the accounts are
+// rule 1's, for the same method.
+function accountRule(login, onDataService) {
+  if (onDataService) return 'Accounts: exactly as rule 1 says for this app\'s login method - no other sign-up, log-in or password screen, and none at all if rule 1 says the app has no login.';
+  if (login === 'none') return 'This app has NO login: build no sign-up, log-in, log-out, password or "my account" screen, never ask for an e-mail or password, and do not use Supabase Auth. Keep the app\'s data on this phone (AsyncStorage) and create no table (see rule 1).';
+  if (login === 'email') return 'Accounts (the design sheet\'s login method, "이메일 확인 후 사용"): sign-up and log-in with e-mail and password through Supabase Auth, using the client of rule 2. After sign-up the person must open the confirmation mail before logging in (see the sign-up line under Environment constraints). Each person\'s data is their own (rule 1).';
+  return "Only add real signup/login (Supabase Auth) if the user's request actually calls for user accounts, personalized/private data, or multi-user ownership of content. If it doesn't need any of that (e.g. a single-player game, a public read-only tool, a personal utility with no sharing), do NOT add any signup/login screens or flows at all - keep it simple and skip auth entirely. Follow whatever the request and its decisions explicitly resolved about this; don't second-guess it.";
+}
+
 // The prompt is three parts so the stable ones can be cached and reused by
 // every call of one build (the first, each continuation, each repair):
 //   system         the platform rules - the same bytes for the whole build
@@ -127,10 +140,15 @@ DECISIONS from the requirements conversation (platform mappings, answers the use
 ${description}
 ---END DECISIONS---`
     : `User's app request: "${description}"`;
-  const cachedPrefix = `You are building a complete, working mobile app from scratch - a React Native (Expo, Expo Router, TypeScript) app with a Supabase backend. You decide the app's structure: how many screens, what navigation pattern, what data model(s) - whatever best fits the user's idea. This is NOT a single-list-screen template; design whatever shape genuinely fits. The look is not invented per app: every screen is composed from the platform's UI kit in one mood (see UI KIT in the rules).
+  const cachedPrefix = `You are building a complete, working mobile app from scratch - a React Native (Expo, Expo Router, TypeScript) app with a Supabase backend. You decide the app's structure: how many screens, what navigation pattern, what data model(s) - whatever best fits the user's idea. This is NOT a single-list-screen template; design whatever shape genuinely fits. The look starts from the platform's UI kit in one mood (see UI KIT in the rules); where the creator describes a look, colours or components of their own, follow them on top of it.
 
-${request}${sheet ? `\n\n${sheetPromptSection(sheet)}` : ''}${uiDesignSection(design) ? `\n\n${uiDesignSection(design)}` : ''}${sharedState ? `\n\nThe platform's data files of this app (read only):\n${sharedData.promptFilesSection(sharedState)}` : ''}`;
-  const system = `Hard requirements (non-negotiable infrastructure conventions - everything else, INCLUDING whether this app needs accounts/login at all, is your creative call driven by the user's request in the first message):
+${request}${sheet ? `\n\n${sheetPromptSection(sheet, undefined, { shared: !!sharedState })}` : ''}${uiDesignSection(design) ? `\n\n${uiDesignSection(design)}` : ''}${sharedState ? `\n\nThe platform's data files of this app (read only):\n${sharedData.promptFilesSection(sharedState)}` : ''}`;
+  // How people get in: the sheet's login method is the one source. One set of
+  // account rules reaches the prompt - rule 1's (platform data service) or
+  // rule 3's (this app's own Supabase Auth, or none).
+  const login = sheet?.login?.method ?? null;
+  const supabaseSignUp = !sharedState && (login === 'email' || login === null);
+  const system = `Hard requirements (non-negotiable infrastructure conventions - everything else${login ? '' : ', INCLUDING whether this app needs accounts/login at all,'} is your creative call driven by the user's request in the first message):
 
 1. ${sharedState ? sharedData.promptRules(sharedState) : DB_RULES.replaceAll('<PREFIX>', tablePrefix)}
 
@@ -146,18 +164,18 @@ export const supabase = createClient(
   { auth: { storage: AsyncStorage, storageKey: 'sb-${projectId}-auth-token', autoRefreshToken: true, persistSession: true, detectSessionInUrl: false } }
 );`}
 
-3. Only add real signup/login (Supabase Auth) if the user's request actually calls for user accounts, personalized/private data, or multi-user ownership of content. If it doesn't need any of that (e.g. a single-player game, a public read-only tool, a personal utility with no sharing), do NOT add any signup/login screens or flows at all - keep it simple and skip auth entirely. Follow whatever the request and its decisions explicitly resolved about this; don't second-guess it.
+3. ${accountRule(login, !!sharedState)}
 
 4. Only use packages that are already installed in this project (${availablePackagesLine()}). Do not import anything else - icons come from lucide-react-native (the kit's icon set); do not invent dependencies that aren't in this list.
 
 5. Use Expo Router (file-based routing under src/app/). Root layout at src/app/_layout.tsx.
 
-${sharedState ? '6. Accounts are required in this app (shared data needs them): sign-up and log-in screens, then membership.join() as described in rule 1.' : `6. The required shape for a per-user table:
+${sharedState ? '' : `6. The required shape for a per-user table:
 ${perUserTableExample(tablePrefix)}`}
 
 ${appLanguageRules()}
 
-${ENV_CONSTRAINTS}
+${envConstraints({ supabaseSignUp })}
 
 ${uiKitPromptSection()}
 ${deviceContract ? `\n${deviceFeedPromptSection(deviceContract)}\nsrc/lib/device.ts, src/lib/device-config.ts and src/lib/supabase.ts are installed by the platform - do not include them in the manifest or write them.\n` : ''}`;
@@ -174,7 +192,7 @@ Write the app now: the manifest first, then the schema, then every file, then th
 const outputFormat = (token) => `OUTPUT FORMAT - answer with ONLY these blocks, in this order, with no markdown fences and no commentary between or outside them. This build's boundary token is ${token}: every marker line is exactly as shown below, with that token in it. A marker is a line of its own.
 
 ===${token}:MANIFEST===
-{"appName": "<human readable app name>", "files": [{"path": "src/lib/types.ts", "exports": "<what other files import from it>", "size": "S"}]}
+{"appName": "<human readable app name>", "needs": [], "files": [{"path": "src/lib/types.ts", "exports": "<what other files import from it>", "size": "S"}]}
 ===${token}:END===
 ===${token}:SCHEMA===
 <the full SQL script creating every table/policy this app needs; leave the block empty if it needs none>
@@ -189,7 +207,8 @@ const outputFormat = (token) => `OUTPUT FORMAT - answer with ONLY these blocks, 
 About the manifest and the files:
 - The manifest lists EVERY file you will write, before you write any, in the order you will write them: shared types, data layer and helpers first, then components, then the screens, with src/app/_layout.tsx among them. Each entry has "path", "exports" (what other files import from it) and "size": S (under 150 lines), M (under 400) or L (under 900). No file may be longer than 900 lines - split a bigger one into several files.
 - Then one FILE block for each manifest entry, in manifest order, each with the COMPLETE content (never "rest unchanged", never elided code). A file's end line names that file: ===${token}:END path===. A file without its own end line is discarded, so finish every file you start.
-- Write every file the app actually needs (screens, components, lib/services, types), all under src/. Do not include package.json, tsconfig.json, app.json, or anything outside src/ - those already exist.`;
+- Write every file the app actually needs (screens, components, lib/services, types), all under src/. Do not include package.json, tsconfig.json, app.json, or anything outside src/ - those already exist.
+- "needs": phone settings this app cannot work without; every app is portrait-only with none of them unless listed (leave [] otherwise): ${Object.entries(APP_NEEDS).map(([k, v]) => `"${k}" = ${v}`).join('; ')}.`;
 
 // What a continuation call is asked: the same request (cached), the finished
 // files as reference, and only the missing files to write.
@@ -246,7 +265,7 @@ function buildLimits() {
   const startedAt = Date.now();
   // Time kept back for repairs: generation and continuations may not eat it,
   // so a heavy app that used all of its generation time can still be repaired
-  // (validateWithRepair allows 2 repair calls).
+  // (validateWithRepair runs up to 4 rounds while the time left fits one).
   const reserveMs = Math.min(10 * 60_000, Math.floor(budgetMs / 4));
   const remainingMs = () => budgetMs - (Date.now() - startedAt);
   return {
@@ -273,10 +292,12 @@ function stallOverride() {
 // Its time limit is the per-call ceiling for how much it may write, or the
 // time left of the build budget when that is less; a call that cannot be
 // given a minimum of time is not started.
-async function callModel(model, limits, { system, cachedPrefix, prompt, onText, maxOutputTokens, forGeneration = false }) {
+// `keepMs`: time this call must leave over for the work after it (a repair
+// call leaves room for the validation that follows it).
+async function callModel(model, limits, { system, cachedPrefix, prompt, onText, maxOutputTokens, forGeneration = false, keepMs = 0 }) {
   const override = Number(process.env.APP_BUILDER_GENERATION_TIMEOUT_MS) >= 60_000 ? Number(process.env.APP_BUILDER_GENERATION_TIMEOUT_MS) : null;
   const ceiling = override ?? callCeilingMs('generation', model, maxOutputTokens);
-  const remaining = forGeneration ? limits.generationRemainingMs() : limits.remainingMs();
+  const remaining = (forGeneration ? limits.generationRemainingMs() : limits.remainingMs()) - keepMs;
   if (remaining < limits.minCallMs) throw new Error('the build time budget is used up');
   const { text } = await generateText({
     model,
@@ -304,20 +325,39 @@ const generationTokens = (model) => (model.provider === 'gemini' ? model.maxOutp
 const REPAIR_MAX_TOKENS = 48000;
 const repairTokens = (model) => Math.min(REPAIR_MAX_TOKENS, model.maxOutputTokens);
 
-function parseJsonResponse(text) {
-  const cleaned = text.trim().replace(/^```json\s*/i, '').replace(/^```\s*/, '').replace(/```\s*$/, '');
-  try {
-    return JSON.parse(cleaned);
-  } catch (err) {
-    // A model may put a sentence before or after the object (seen with
-    // Claude at high effort). Take the outermost {...} before giving up.
-    const start = cleaned.indexOf('{');
-    const end = cleaned.lastIndexOf('}');
-    if (start > 0 || (end !== -1 && end < cleaned.length - 1)) {
-      if (start !== -1 && end > start) return JSON.parse(cleaned.slice(start, end + 1));
-    }
-    throw err;
-  }
+// The last line of a failed run names the step that failed, for the
+// platform's message to the creator (platform/lib/user-errors.ts):
+// write | data | typecheck | export | load | time.
+const failedStage = (stage) => console.error(`FAILED_STAGE: ${stage}`);
+
+// SQL repair (the guard refused the model's schema): rounds, and how the
+// model answers - the SCHEMA block of the build's own output format.
+const SQL_REPAIR_ROUNDS = 2;
+const sqlRepairPrompt = (token, sql, reason) => `The SQL schema you wrote for this app was REFUSED by the platform's safety check, and nothing was applied:
+---REASON---
+${reason}
+---END REASON---
+
+The refused SQL:
+---SQL---
+${sql}
+---END SQL---
+
+Write the whole SQL schema again so that it passes. The app's code is already written and uses these tables and columns: keep every table and column name exactly as they are, and change only what the reason names. Follow rule 1 (and rule 6) of the platform rules exactly: only this app's prefixed tables, row level security on every table, owner-only policies.
+
+OUTPUT FORMAT - answer with ONLY this block, no markdown fences and no commentary. The boundary token is ${token}; each marker line is exactly as shown, on a line of its own:
+===${token}:SCHEMA===
+<the full corrected SQL script>
+===${token}:END===`;
+
+function readSchemaBlock(text, token) {
+  let sql = null;
+  const parser = createBlockParser((b) => {
+    if (b.kind === 'schema' && !b.unterminated) sql = b.content;
+  }, token);
+  parser.push(String(text));
+  parser.finish();
+  return sql;
 }
 
 async function applySchema(sql, tablePrefix) {
@@ -495,16 +535,28 @@ async function main() {
   const tablePrefix = projectId.replace(/-/g, '_');
   const destDir = path.join(OUT_BASE, projectId);
 
-  // Shared data (lib/shared-data): --shared-data=on|off forces it, otherwise a
-  // small model decides; the data spec is written and compiled before the app.
+  // Shared data (lib/shared-data): --shared-data=on|off forces it, otherwise
+  // the design sheet's "sharing" decides (a classifier only for a sheet made
+  // before that item existed); the data spec is written and compiled before the app.
   const sharedFlag = (options.find((a) => a.startsWith('--shared-data=')) || '').slice('--shared-data='.length) || undefined;
   const specFileArg = (options.find((a) => a.startsWith('--data-spec-file=')) || '').slice('--data-spec-file='.length) || null;
-  const sharedDecision = await sharedData.decide({ description, userRequest, flag: specFileArg ? 'on' : sharedFlag });
-  console.log(`  shared data: ${sharedDecision.needsSharedData ? 'yes' : 'no'} (${sharedDecision.reason})`);
+  let sharedDecision;
+  try {
+    sharedDecision = await sharedData.decide({ description, userRequest, flag: specFileArg ? 'on' : sharedFlag, sheet });
+  } catch (err) {
+    console.error(`SHARED DATA DECISION FAILED: ${err.message}`);
+    await exitFailed();
+  }
+  console.log(`  shared data: ${sharedDecision.needsSharedData ? 'yes' : 'no'}${sharedDecision.privateData ? ' (private rows: login method needs the platform data service)' : ''} (${sharedDecision.reason})`);
   if (sharedDecision.needsSharedData) {
-    await setProgress(projectId, '함께 쓰는 데이터를 설계하고 있어요...');
+    await setProgress(projectId, sharedDecision.privateData ? '데이터를 저장할 곳을 설계하고 있어요...' : '함께 쓰는 데이터를 설계하고 있어요...');
+    // The sheet's access lines are the creator-reviewed word on who sees what;
+    // an app here only for its login method keeps every row private.
+    const access = sheet?.sharing?.access?.length ? `\n\nWHO SEES AND CHANGES WHAT (from the creator's design sheet - follow it):\n${sheet.sharing.access.map((a) => `- ${a}`).join('\n')}` : '';
+    const privateRule = sharedDecision.privateData ? '\n\nPRIVATE DATA: each person uses this app on their own. Every row belongs to the account that made it (an owner column) and only that account may read, change or delete it - no other member, no "anyone" line, no owner role.' : '';
     try {
-      sharedState = await sharedData.prepare({ slug: projectId, prefix: tablePrefix, description, userRequest, specFile: specFileArg, log: (m) => console.log(m) });
+      // Login: the sheet's method; a shared app without one signs up without a confirmation mail ('simple').
+      sharedState = await sharedData.prepare({ slug: projectId, prefix: tablePrefix, description: `${description}${access}${privateRule}`, userRequest, specFile: specFileArg, login: sheet?.login?.method ?? (specFileArg ? undefined : 'simple'), log: (m) => console.log(m) });
     } catch (err) {
       console.error(`SHARED DATA SPEC FAILED: ${err.message}${err.specErrors ? `\n${err.specErrors.slice(0, 10).map((e) => `  ${e.path} ${e.code} ${e.message || ''}`).join('\n')}` : ''}`);
       await exitFailed();
@@ -571,6 +623,7 @@ async function main() {
     console.error(`${err.message}. Built ${err.done} of ${err.total} files; ${err.missing.length} missing: ${err.missing.slice(0, 12).join(', ')}${err.missing.length > 12 ? ', ...' : ''}.`);
     console.error(`The finished files are kept in ${path.relative(ROOT, stagingDir)}.`);
     console.error(`앱이 커서 끝까지 만들지 못했어요 (${err.total}개 파일 중 ${err.done}개 작성). 다시 시도해 주세요.`);
+    failedStage('write');
     await exitFailed();
   }
 
@@ -592,8 +645,12 @@ async function main() {
   const statedName = statedAppName(userRequest);
   if (statedName) result.appName = statedName;
   writeAppIdentity(destDir, projectId, result.appName);
+  const needs = writeAppNeeds(destDir, build.state.manifest?.needs);
+  if (needs.length) console.log(`  app.json: the app needs ${needs.join(', ')}`);
 
   writeModelFiles(destDir, result.files, deviceContract, { log: true });
+  // The design the user chose holds in the app, whatever the model wrote (lib/ui-kit.js).
+  for (const fix of applyChosenDesign(destDir, design)) console.log(`  root layout: set ${fix} (chosen design)`);
 
 
   // Supabase URL/anon key live in app-template/.env (generator/.env only has
@@ -630,36 +687,74 @@ async function main() {
   if (!sharedState) try {
     // The model wrote this SQL and it runs on a privileged connection, so it
     // is checked against an allow-list of statement shapes first - see
-    // lib/sql-guard.js.
-    const statementCount = assertSafeGeneratedSql(result.schemaSql, tablePrefix);
-    if (statementCount === 0) {
-      // The correct outcome for an app that needs no backend at all, which
-      // freeform is explicitly allowed to decide (a local-only notepad, a
-      // single-player game). Don't open a connection for nothing.
-      console.log('  no tables needed for this app - skipped.');
-    } else {
-      await applySchema(result.schemaSql, tablePrefix);
-      console.log(`  schema applied (${statementCount} statements).`);
+    // lib/sql-guard.js. A refusal (the guard's own reason, "Generated SQL
+    // rejected: ...") is handed back to the model for the SQL only, up to
+    // SQL_REPAIR_ROUNDS times; nothing is applied before the guard passes,
+    // and every rewrite goes through the same guard. Any other failure
+    // (the database itself) ends the build as before.
+    for (let round = 0; ; round++) {
+      try {
+        const statementCount = assertSafeGeneratedSql(result.schemaSql, tablePrefix);
+        if (statementCount === 0) {
+          // The correct outcome for an app that needs no backend at all, which
+          // freeform is explicitly allowed to decide (a local-only notepad, a
+          // single-player game). Don't open a connection for nothing.
+          console.log('  no tables needed for this app - skipped.');
+        } else {
+          await applySchema(result.schemaSql, tablePrefix);
+          console.log(`  schema applied (${statementCount} statements).`);
+        }
+        break;
+      } catch (err) {
+        if (!/^Generated SQL rejected/.test(err.message) || round >= SQL_REPAIR_ROUNDS) throw err;
+        console.log(`  SQL refused by the guard - asking for a corrected schema (${round + 1}/${SQL_REPAIR_ROUNDS}): ${err.message.slice(0, 300)}`);
+        await setProgress(projectId, `데이터 저장 규칙을 안전하게 다시 쓰고 있어요 (${round + 1}번째)...`);
+        const answer = await callModel(model, limits, {
+          system,
+          cachedPrefix,
+          prompt: sqlRepairPrompt(token, result.schemaSql || '', err.message),
+          maxOutputTokens: repairTokens(model),
+        });
+        const sql = readSchemaBlock(answer, token);
+        if (sql === null) throw new Error(`${err.message} (the corrected schema came back unreadable)`);
+        result.schemaSql = sql;
+      }
     }
     // Written only once it passed the guard: schema.sql is the project's
-    // record of its tables, read again by later modifications.
+    // record of its tables, read again by later modifications. It holds the
+    // guard-normalised statements (comments dropped, $$...$$ rewritten as
+    // '...') - exactly what was checked and executed - not the raw model text.
     fs.mkdirSync(path.join(destDir, 'supabase'), { recursive: true });
-    fs.writeFileSync(path.join(destDir, 'supabase', 'schema.sql'), result.schemaSql);
+    const executedSql =
+      typeof result.schemaSql === 'string' && result.schemaSql.trim()
+        ? `${splitStatements(result.schemaSql).map((stmt) => `${stmt};`).join('\n\n')}\n`
+        : result.schemaSql;
+    fs.writeFileSync(path.join(destDir, 'supabase', 'schema.sql'), executedSql);
   } catch (err) {
     console.error('SCHEMA APPLY FAILED:', err.message);
     console.log(
       '  (Freeform is experimental - this is exactly the kind of failure the build-validation safety net exists to catch and report honestly, not hide.)'
     );
+    failedStage('data');
     await exitFailed();
   }
 
   console.log('[4/5] Running build validation (tsc + expo export)...');
   await setProgress(projectId, '빌드를 확인하고 있어요...');
+  // How long the last validation took: a repair call leaves that much time
+  // for the validation after it.
+  let lastValidateMs = 0;
   const repairOutcome = await validateWithRepair({
     slug: projectId,
     pipeline: 'freeform',
     currentFiles: result.files,
-    validate: () => validateBuild(destDir, projectId),
+    budget: { remainingMs: limits.remainingMs, minCallMs: limits.minCallMs },
+    validate: () => {
+      const t = Date.now();
+      const outcome = validateBuild(destDir, projectId);
+      lastValidateMs = Date.now() - t;
+      return outcome;
+    },
     applyFiles: (repaired) => writeModelFiles(destDir, repaired, deviceContract),
     repair: async (errorText) => {
       const onDisk = {};
@@ -677,24 +772,36 @@ async function main() {
         prompt: buildRepairPrompt({
           errorText,
           files: shown,
+          responseFormat: repairFormat(token),
           extraRules: `- What the app must be is in the user's request in the first message.${others.length ? `\n- These other files of the app exist and are not shown; do not rewrite them, and keep importing from them as they are: ${others.join(', ')}` : ''}`,
         }),
         maxOutputTokens: repairTokens(model),
+        keepMs: lastValidateMs,
       });
-      return parseJsonResponse(raw).files || null;
+      // Blocks, as in the first answer: whole files inside one JSON object
+      // broke on a single mis-escaped quote in JSX.
+      return readRepairAnswer(raw, token);
     },
     onAttempt: async (n) => {
       console.log(`  build failed - attempting automatic repair (${n})...`);
-      await setProgress(projectId, '문제를 발견해서 고치고 있어요...');
+      await setProgress(projectId, repairProgressText(n));
     },
   });
   // Whether the preview was opened in a browser before publishing, for the
   // build log and the platform ('passed', 'skipped: no browser', ...).
   console.log(`  load check: ${repairOutcome.loadCheck || 'not run'}`);
   if (!repairOutcome.ok) {
-    console.error('[5/5] BUILD VALIDATION FAILED after automatic repair attempts:');
+    console.error(`[5/5] BUILD VALIDATION FAILED (stage: ${repairOutcome.stage || 'unknown'}) after ${repairOutcome.attempts} automatic repair round(s):`);
     console.error((repairOutcome.error || '').slice(-2000));
+    console.error(`REPAIR: ${repairOutcome.attempts} round(s), stopped: ${repairOutcome.stopReason}${repairOutcome.rejectedRemovals ? `, ${repairOutcome.rejectedRemovals} refused for removing code` : ''}`);
+    failedStage(repairOutcome.stopReason === 'time' ? 'time' : repairOutcome.stage || 'typecheck');
     await exitFailed();
+  }
+  // A repair that made the code noticeably smaller (lib/auto-repair.js
+  // shrankBy) is told to the creator, not hidden.
+  if (repairOutcome.shrankBy) {
+    console.log(`  repairs made the code ${Math.round(repairOutcome.shrankBy * 100)}% smaller`);
+    result.note = `${result.note} 오류를 고치는 과정에서 코드가 꽤 줄었어요. 원래 계획한 기능이 빠지지 않았는지 미리보기에서 한 번 확인해 주세요.`;
   }
   // Validation exported to a staging dir; this generation is final now.
   publishPreview(destDir);

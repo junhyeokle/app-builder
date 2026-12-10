@@ -327,14 +327,19 @@ function loadCheck(exportDir, slug, projectDir) {
   if (result.skipped) return skip(String(result.skipped).slice(0, 200));
   const checked = result.routes?.checked || [];
   const unchecked = result.routes?.unchecked || [];
+  // What the check saw but does not fail the build for (lib/load-check.js):
+  // errors the stand-in backend provoked, redirects within the app.
+  const warnings = Array.isArray(result.warnings) ? result.warnings.map((w) => String(w).slice(0, 400)).slice(0, 5) : [];
+  for (const w of warnings) console.log(`  LOAD CHECK WARNING ${w}`);
   if (result.ok) {
-    const loadCheck = result.blank ? 'passed (first screen blank)' : 'passed';
+    const loadCheck = `${result.blank ? 'passed (first screen blank)' : 'passed'}${warnings.length ? ` with ${warnings.length} warning(s)` : ''}`;
     console.log(`  load check ${loadCheck}: ${checked.length} route(s) opened${unchecked.length ? `, ${unchecked.length} not opened (time budget): ${unchecked.join(' ')}` : ''}`);
-    return { ok: true, loadCheck };
+    return { ok: true, loadCheck, ...(warnings.length ? { warnings } : {}) };
   }
   return {
     ok: false,
     loadCheck: 'failed',
+    ...(warnings.length ? { warnings } : {}),
     error: `The app was built but fails when it opens in the preview (web browser) at route ${result.route || '/'}:\n${result.error}\nFix the code that causes this. Phone-only features must not run at module scope or during render; check isAvailableHere(...) from '@/lib/platform/availability' (or Platform.OS === 'web') before using them, and show an inline message on the web. Data from the backend may be empty or fail - handle both.`,
   };
 }

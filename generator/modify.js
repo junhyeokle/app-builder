@@ -19,7 +19,6 @@ const { generateText, resolveModel, reportUsageOnExit, llmUsage } = require('./l
 reportUsageOnExit();
 // Same default as generate.js: the template pipeline has always used the
 // chat-tier model; APP_BUILDER_GENERATION_MODEL overrides it.
-const TEMPLATE_DEFAULT_MODEL = 'gemini-3.1-flash-lite';
 const { resolveModelPath } = require('./lib/scaffold');
 const { assertValidSlug } = require('./lib/slug');
 // Both were used below without being imported (a ReferenceError on every
@@ -31,7 +30,7 @@ const { appLanguageRules } = require('./lib/app-language');
 const { validateBuild, publishPreview } = require('./lib/build-validate');
 const { cleanStart, guardModification, restoreLastCommit, commitModification } = require('./lib/modification-guard');
 const { limitModelSqlTime, runModelStatement } = require('./lib/sql-guard');
-const { validateWithRepair, buildRepairPrompt } = require('./lib/auto-repair');
+const { validateWithRepair, buildRepairPrompt, repairProgressText } = require('./lib/auto-repair');
 
 const ROOT = path.resolve(__dirname, '..');
 const OUT_BASE = process.env.GENERATED_PROJECTS_DIR || path.join(ROOT, '..', 'app-builder-generated-projects');
@@ -195,7 +194,7 @@ async function main() {
     process.exit(1);
   }
   // The model (APP_BUILDER_GENERATION_MODEL, validated) before any work.
-  const model = resolveModel('generation', { fallbackId: TEMPLATE_DEFAULT_MODEL });
+  const model = resolveModel('generation');
 
   const projectDir = path.join(OUT_BASE, slug);
   const specPath = specReadPath(slug);
@@ -294,7 +293,7 @@ async function main() {
     },
     onAttempt: async (n) => {
       console.log(`  build failed - attempting automatic repair (${n})...`);
-      await setProgress(slug, '문제를 발견해서 고치고 있어요...');
+      await setProgress(slug, repairProgressText(n));
     },
   });
   const buildOk = repairOutcome.ok;

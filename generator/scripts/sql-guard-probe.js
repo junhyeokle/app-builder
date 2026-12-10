@@ -124,6 +124,40 @@ alter table ${P}__books add column memo text default '메모 없음'`],
   ['named constraint with the prefix', `create table ${P}__c (id uuid primary key, user_id uuid not null, name text, constraint ${P}__c_name_uq unique (name));\nalter table ${P}__c enable row level security;\ncreate policy p on ${P}__c for select using (auth.uid() = user_id)`],
   ['Korean policy name of exactly 63 bytes (21 characters)', withPolicy(`create policy "${'가'.repeat(21)}" on ${P}__items for select using (auth.uid() = user_id)`)],
   ['column name of exactly 63 bytes', `alter table ${P}__items add column ${'a'.repeat(63)} text`],
+  // Loosened false positives (2026-12-11): OR / NOT / BETWEEN in an extra
+  // term AND-ed with the owner check, Hangul identifiers and comments, and
+  // $$ string constants. Their attack twins are in REJECT below.
+  ...[
+    ['NOT in an extra term', 'auth.uid() = user_id and not archived'],
+    ['IS NOT NULL in an extra term', 'auth.uid() = user_id and name is not null'],
+    ['OR inside parentheses of an extra term', "auth.uid() = user_id and (status = 'a' or status = 'b')"],
+    ['BETWEEN after the owner term', 'auth.uid() = user_id and amount between 1 and 5'],
+    ['BETWEEN before the owner term', 'amount between 1 and 5 and auth.uid() = user_id'],
+    ['NOT BETWEEN SYMMETRIC in an extra term', 'auth.uid() = user_id and amount not between symmetric 5 and 1'],
+  ].map(([name, expr]) => [`policy: ${name}`, `${table.replace('name text not null,', 'name text not null, amount int, archived boolean, status text,')}
+create policy p on ${P}__items for select using (${expr});`]),
+  ['policy: parent lookup AND-ed with a parenthesised OR', `create table ${P}__lists (id uuid primary key, user_id uuid not null);
+alter table ${P}__lists enable row level security;
+create policy l on ${P}__lists for select using (auth.uid() = user_id);
+create table ${P}__entries (id uuid primary key, list_id uuid not null references ${P}__lists (id), name text, archived boolean);
+alter table ${P}__entries enable row level security;
+create policy e on ${P}__entries for select using (exists (select 1 from ${P}__lists l where l.id = ${P}__entries.list_id and l.user_id = auth.uid()) and (name <> '' or archived))`],
+  ['Korean comments everywhere, a Korean column name', `-- 가계부: 지출 기록
+create table ${P}__spend ( -- 지출
+  id uuid primary key default gen_random_uuid(), /* 기본 키 */
+  user_id uuid not null references auth.users (id) on delete cascade,
+  금액 int not null check (금액 >= 0) -- 원 단위
+);
+alter table ${P}__spend enable row level security; -- 보안
+create policy "본인 지출만" on ${P}__spend for select using (auth.uid() = user_id and 금액 is not null); -- 끝`],
+  ['$$ and $tag$ string constants', `create table ${P}__d (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null,
+  label text not null default $$할 일$$,
+  note text default $n$it's; fine$n$ check (note <> $$$$)
+);
+alter table ${P}__d enable row level security;
+create policy p on ${P}__d for select using (auth.uid() = user_id and label <> $$x$$)`],
 ];
 
 const REJECT = [
@@ -271,6 +305,39 @@ const REJECT = [
     ['second SELECT nested in the parent lookup', `exists (select 1 from ${P}__lists l where l.id = ${P}__items.list_id and l.user_id = auth.uid() and l.id in (select 1))`],
     ['exists (table x)', `auth.uid() = user_id and exists (table ${P}__lists)`],
   ].map(([name, expr]) => [`policy subquery: ${name}`, withPolicy(`create policy p on ${P}__items for select using (${expr})`)]),
+  // What the loosening (OR / NOT / BETWEEN, Hangul, $$) must still refuse.
+  ...[
+    ['OR at the top level after the owner term', "auth.uid() = user_id and name = 'a' or true"],
+    ['OR at the top level before the owner term', "name = 'a' or true and auth.uid() = user_id"],
+    ['OR inside the owner term', '(auth.uid() = user_id or true) and name <> \'\''],
+    ['BETWEEN swallowing the owner check', 'name between \'a\' and auth.uid() = user_id'],
+    ['NOT on the owner term', "not auth.uid() = user_id and name <> ''"],
+    ['NOT around owner AND extra', "not (auth.uid() = user_id and name <> '')"],
+    ['OR inside the parent lookup', `exists (select 1 from ${P}__lists l where l.id = ${P}__items.list_id and l.user_id = auth.uid() or true)`],
+    ['parenthesised OR in the parent lookup', `exists (select 1 from ${P}__lists l where l.id = ${P}__items.list_id and (l.user_id = auth.uid() or true))`],
+    ['no owner term, only an OR in parentheses', "(name = 'a' or true)"],
+  ].map(([name, expr]) => [`loosened policy attack: ${name}`, withPolicy(`create policy p on ${P}__items for select using (${expr})`)]),
+  ['policy without any owner check (only NOT)', withPolicy(`create policy p on ${P}__items for select using (not (name = ''))`)],
+  ['other prefix with Hangul around it', `create table proj_y__가 (id int)`],
+  ['Hangul glued to the table name', `create table ${P}__a가 (id int, user_id uuid);\nalter table ${P}__a enable row level security;\ncreate policy p on ${P}__a for select using (auth.uid() = user_id)`],
+  ['Hangul name containing __ of another app', `alter table ${P}__items add column x text references 가__items (id)`],
+  ['drop of another table after a $$ constant', `create table ${P}__a (id int, b text default $$x$$); drop table proj_y__items`],
+  ['$$ hiding a statement end is only a string - still one create table + a drop', `create table ${P}__a (id int, b text default $$ ); $$); drop table platform_projects`],
+  ['$$ directly after a name (identifier to Postgres)', `create table ${P}__a (id int, b$$x$$ text)`],
+  // Postgres reads every non-ASCII character as part of a name, so "한$$" is not a string start to it.
+  ['$$ directly after a Hangul name hides a statement end', `create table ${P}__u (id int, b text default 'x', 한$$ text); select 1; $$)`],
+  ["quote directly after a Hangul name", `create table ${P}__u (id int, 한'x' text)`],
+  ['$$ directly after another non-ASCII name character', `create table ${P}__u (id int, b text default 'x', \u00e9$$ text); select 1; $$)`],
+  ['E$$ prefix', `create table ${P}__a (id int, b text default E$$x$$)`],
+  ['unterminated $$', `create table ${P}__a (id int, b text default $$x)`],
+  ['positional parameter $1', `create table ${P}__a (id int default $1)`],
+  ['backslash inside $$', `create table ${P}__a (id int, b text default $$a\\$$)`],
+  ['create function with a $$ body', `create function ${P}__f() returns int as $$ select 1 $$ language sql`],
+  ['do block', `do $$ begin drop table proj_y__items; end $$`],
+  ['disable row level security', `${table}\ncreate policy p on ${P}__items for select using (auth.uid() = user_id);\nalter table ${P}__items disable row level security`],
+  ['table created without RLS but with a NOT policy', `create table ${P}__z (id int, user_id uuid);\ncreate policy p on ${P}__z for select using (auth.uid() = user_id and not false)`],
+  ['drop of another app table', 'drop table proj_y__items'],
+  ['policy with OR in parentheses but no owner check', withPolicy(`create policy p on ${P}__items for select using ((user_id is null or true))`)],
 ];
 
 // The platform's "app_builder" name space (device link: public.app_builder_*;

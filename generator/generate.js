@@ -15,7 +15,6 @@ reportUsageOnExit();
 // The template pipeline has always generated with the chat-tier model (it
 // fills three slot files after a reference, not a whole app): that stays the
 // default here when APP_BUILDER_GENERATION_MODEL is unset.
-const TEMPLATE_DEFAULT_MODEL = 'gemini-3.1-flash-lite';
 const { linkNodeModules, resolveInside, resolveModelPath, isScaffoldJunk, writeAppIdentity, writeScaffoldIgnores } = require('./lib/scaffold');
 const { assertValidSlug } = require('./lib/slug');
 const { specReadPath } = require('./lib/state-paths');
@@ -24,7 +23,7 @@ const { tablesNotYetCreated, dropTablesCreatedByRun } = require('./lib/schema-ro
 const { ENV_CONSTRAINTS, TEMPLATE_CONSTRAINTS } = require('./lib/env-constraints');
 const { appLanguageRules } = require('./lib/app-language');
 const { validateBuild, publishPreview } = require('./lib/build-validate');
-const { validateWithRepair, buildRepairPrompt } = require('./lib/auto-repair');
+const { validateWithRepair, buildRepairPrompt, repairProgressText } = require('./lib/auto-repair');
 
 const ROOT = path.resolve(__dirname, '..');
 const SCAFFOLD_DIR = path.join(ROOT, 'app-template');
@@ -270,7 +269,7 @@ async function main() {
     process.exit(1);
   }
   // The model (APP_BUILDER_GENERATION_MODEL, validated) before any work.
-  const model = resolveModel('generation', { fallbackId: TEMPLATE_DEFAULT_MODEL });
+  const model = resolveModel('generation');
   // resource.libFileName came out of the model (analyze.js) and is
   // interpolated into src/types/<name>.ts and src/services/<name>.ts, so it
   // must be a plain file-name stem: no dots, no separators.
@@ -382,7 +381,7 @@ async function main() {
     },
     onAttempt: async (n) => {
       console.log(`  build failed - attempting automatic repair (${n})...`);
-      await setProgress(spec.slug, '문제를 발견해서 고치고 있어요...');
+      await setProgress(spec.slug, repairProgressText(n));
     },
   });
   if (!repairOutcome.ok) {

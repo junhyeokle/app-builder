@@ -171,20 +171,29 @@ const geminiResponse = (text, finishReason = 'STOP', extra = {}) => ({
     ),
     'catalogue: every entry has the required fields with valid values'
   );
-  check(catalog.defaultModel('generation').id === 'gemini-3.1-pro-preview' && catalog.defaultModel('chat').id === 'gemini-3.1-flash-lite',
-    'catalogue: defaults are today\'s models');
+  {
+    let thrown = 0;
+    for (const role of ['generation', 'chat']) {
+      try { catalog.defaultModel(role); } catch (e) { if (/APP_BUILDER_(GENERATION|CHAT)_MODEL/.test(e.message)) thrown++; }
+    }
+    check(thrown === 2 && Object.keys(catalog.DEFAULTS).length === 0, 'catalogue: no default model for any role - asking for one throws, naming the variable');
+  }
   check(catalog.listSelectable('chat').every((m) => m.selectable && m.roles.includes('chat')) && !catalog.listSelectable().some((m) => m.id === 'claude-fable-5-2'),
     'catalogue: listSelectable filters by role and selectability');
   const dumped = await runNode([path.join(__dirname, 'print-model-catalog.js')], {});
   let dump = null;
   try { dump = JSON.parse(dumped.out); } catch { dump = null; }
-  check(dumped.code === 0 && dump && dump.models.length === catalog.MODELS.length && dump.defaults.chat === 'gemini-3.1-flash-lite',
-    'print-model-catalog.js: valid JSON with every model and the defaults');
+  check(dumped.code === 0 && dump && dump.models.length === catalog.MODELS.length && Object.keys(dump.defaults).length === 0,
+    'print-model-catalog.js: valid JSON with every model and no defaults');
 
   // 2. selection ------------------------------------------------------------------
-  check(llm.resolveModel('generation', { env: {} }).id === 'gemini-3.1-pro-preview', 'select: unset -> default generation model');
-  check(llm.resolveModel('chat', { env: {} }).id === 'gemini-3.1-flash-lite', 'select: unset -> default chat model');
-  check(llm.resolveModel('generation', { env: {}, fallbackId: 'gemini-3.1-flash-lite' }).id === 'gemini-3.1-flash-lite', 'select: template pipeline keeps its own default');
+  check(throwsCode(() => llm.resolveModel('generation', { env: {} }), 'LLM_CONFIG'), 'select: unset generation model is refused, never a silent default');
+  {
+    let msg = '';
+    try { llm.resolveModel('chat', { env: {} }); } catch (e) { msg = `${e.code} ${e.message}`; }
+    check(/LLM_CONFIG/.test(msg) && /APP_BUILDER_CHAT_MODEL is not set/.test(msg), 'select: unset chat model is refused loudly, naming APP_BUILDER_CHAT_MODEL (no silent default)', msg);
+  }
+  check(throwsCode(() => llm.resolveModel('generation', { env: {}, fallbackId: 'gemini-3.1-flash-lite' }), 'LLM_CONFIG'), 'select: no caller-supplied fallback model either');
   check(llm.resolveModel('generation', { env: { APP_BUILDER_GENERATION_MODEL: ' claude-opus-5-5 ' } }).id === 'claude-opus-5-5', 'select: env picks a Claude model');
   check(throwsCode(() => llm.resolveModel('generation', { env: { APP_BUILDER_GENERATION_MODEL: 'claude-opus-5-5-20260401' } }), 'LLM_CONFIG'), 'select: unknown / date-suffixed id rejected');
   check(throwsCode(() => llm.resolveModel('chat', { env: { APP_BUILDER_CHAT_MODEL: 'claude-fable-5-2' } }), 'LLM_CONFIG'), 'select: premium Fable rejected');
@@ -400,11 +409,11 @@ function selfContained() {
         model: 'claude-haiku-5-5', stop_reason: 'end_turn', content: [{ type: 'text', text: 'moved ok' }],
         usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } }) }) } }));
       llm.generateText({ model: 'claude-haiku-5-5', role: 'chat', prompt: 'P' })
-        .then((r) => { console.log('RESULT:' + r.text + ':' + llm.resolveModel('chat', { env: {} }).id); })
+        .then((r) => { console.log('RESULT:' + r.text + ':' + llm.resolveModel('chat', { env: { APP_BUILDER_CHAT_MODEL: 'claude-haiku-5-5' } }).id); })
         .catch((e) => { console.log('ERR:' + e.message); process.exitCode = 1; });`;
     const env = { PATH: process.env.PATH, NODE_PATH: path.join(GENERATOR, 'node_modules'), ANTHROPIC_API_KEY: 'probe-not-a-key' };
     const r = spawnSync(process.execPath, ['-e', code], { cwd: tmp, env, encoding: 'utf8', timeout: 60000 });
-    check(r.status === 0 && r.stdout.includes('RESULT:moved ok:gemini-3.1-flash-lite'),
+    check(r.status === 0 && r.stdout.includes('RESULT:moved ok:claude-haiku-5-5'),
       'self-contained: a copy moved outside generator/ loads and serves a (fake) call', `${r.stdout}${r.stderr}`.slice(0, 600));
     check(r.status === 0 && !r.stdout.includes('LLM_USAGE_JSON'),
       'usage: a process that never calls reportUsageOnExit() prints no LLM_USAGE_JSON line', r.stdout.slice(0, 300));
@@ -550,14 +559,14 @@ Module._load = function (request, parent, isMain) {
     reqs[0].signal && reqs[0].maxRetries === 0 && fs.existsSync(path.join(PROJECTS, 'proj-llmprobe', 'src/app/index.tsx')),
     'e2e freeform.js: one streamed Claude request (no sampling, model ceiling, SDK retries off), app written');
 
-  // freeform.js on the default (Gemini) - unchanged request
+  // freeform.js with Gemini named explicitly - unchanged request (there is no silent default any more)
   resetLog();
-  r = await run('freeform.js', ['proj-llmprobe2', 'a notes app', '--json'], { PROBE_REPLIES: JSON.stringify({ 'freeform.js': [freeformApp('메모2')] }) });
+  r = await run('freeform.js', ['proj-llmprobe2', 'a notes app', '--json'], { APP_BUILDER_GENERATION_MODEL: 'gemini-3.1-pro-preview', PROBE_REPLIES: JSON.stringify({ 'freeform.js': [freeformApp('메모2')] }) });
   res = resultOf(r.out);
   reqs = requests();
   check(r.code === 0 && res?.llmUsage?.[0]?.model === 'gemini-3.1-pro-preview' && res.llmUsage[0].costUsd === null &&
     reqs[0]?.params.model === 'gemini-3.1-pro-preview' && reqs[0].params.generationConfig.temperature === 0 && reqs[0].params.generationConfig.maxOutputTokens === 65536,
-    'e2e freeform.js (default): Gemini 3.1 Pro, same sampling, streamed with the model\'s own output ceiling (was a hard-coded 32768)', r.err.slice(-400));
+    'e2e freeform.js (Gemini 3.1 Pro named), same sampling, streamed with the model\'s own output ceiling (was a hard-coded 32768)', r.err.slice(-400));
 
   // bad model id: fails before any work
   resetLog();
@@ -636,8 +645,13 @@ Module._load = function (request, parent, isMain) {
   resetLog();
   r = await run('generate.js', ['proj-llmtpl'], { PROBE_REPLIES: JSON.stringify({ 'generate.js': [genReply] }) });
   reqs = requests();
+  check(r.code !== 0 && reqs.length === 0 && /APP_BUILDER_GENERATION_MODEL is not set/.test(r.err + r.out),
+    'e2e generate.js (no model configured): refused loudly naming APP_BUILDER_GENERATION_MODEL, no call made (no silent template default)', (r.err + r.out).slice(-400));
+  resetLog();
+  r = await run('generate.js', ['proj-llmtpl'], { APP_BUILDER_GENERATION_MODEL: 'gemini-3.1-flash-lite', PROBE_REPLIES: JSON.stringify({ 'generate.js': [genReply] }) });
+  reqs = requests();
   check(r.code === 0 && reqs[0]?.provider === 'gemini' && reqs[0].params.model === 'gemini-3.1-flash-lite' && /LLM_USAGE_JSON:/.test(r.out),
-    'e2e generate.js (default): still the flash-lite model, usage line printed on exit', r.err.slice(-400));
+    'e2e generate.js (model named): uses it, usage line printed on exit', r.err.slice(-400));
   resetLog();
   const modTpl = JSON.stringify({ supported: true, requestType: 'UI_CHANGE', files: { 'src/app/index.tsx': 'export default function Index() { return null; } // v2\n' }, note: 'done' });
   r = await run('modify.js', ['proj-llmtpl', '제목 바꿔줘', '--json'], {

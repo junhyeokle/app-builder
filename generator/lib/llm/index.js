@@ -16,7 +16,7 @@
 //     for the RESULT_JSON, and an LLM_USAGE_JSON line is printed on exit so a
 //     failed run's usage is not lost either.
 const fs = require('fs');
-const { getModel, defaultModel } = require('./catalog');
+const { getModel } = require('./catalog');
 const { LlmError, LlmConfigError, LlmRefusalError, LlmTruncatedError, LlmStalledError } = require('./errors');
 const gemini = require('./providers/gemini');
 const claude = require('./providers/claude');
@@ -74,17 +74,19 @@ const EFFORT = { generation: 'high', chat: 'low' };
 const DETERMINISTIC = Object.freeze({ temperature: 0, topK: 1 });
 
 /**
- * The model for a role: env override (validated) or the default. Throws
- * LlmConfigError for an unknown id, a model that is not selectable, or one
- * that does not serve the role - call it before any work starts.
- * `fallbackId` replaces the catalogue default for this caller (the template
- * pipeline has always generated with the chat model).
+ * The model for a role, from its environment variable (validated). Throws
+ * LlmConfigError when the variable is unset (there is no default model: no
+ * call ever runs on a model nobody chose), for an unknown id, a model that is
+ * not selectable, or one that does not serve the role - call it before any
+ * work starts.
  */
-function resolveModel(role, { fallbackId = null, env = process.env } = {}) {
+function resolveModel(role, { env = process.env } = {}) {
   const envVar = ROLE_ENV[role];
   if (!envVar) throw new LlmConfigError(`unknown model role "${role}"`);
   const requested = env[envVar] && env[envVar].trim();
-  if (!requested) return fallbackId ? getModel(fallbackId) : defaultModel(role);
+  if (!requested) {
+    throw new LlmConfigError(`${envVar} is not set: name the ${role} model (e.g. ${envVar}=${role === 'chat' ? 'claude-haiku-5-5' : 'claude-sonnet-5-5'})`);
+  }
   const model = getModel(requested);
   if (!model) throw new LlmConfigError(`${envVar}="${requested}" is not a model in lib/llm/catalog.js`);
   if (!model.selectable) {

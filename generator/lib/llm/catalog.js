@@ -176,8 +176,11 @@ const MODELS = [
   });
 });
 
-// Today's behaviour, unchanged when no model is configured.
-const DEFAULTS = Object.freeze({ generation: 'gemini-3.1-pro-preview', chat: 'gemini-3.1-flash-lite' });
+// No default model for any role (owner decision 2026-12-11): every role is
+// configured explicitly (APP_BUILDER_GENERATION_MODEL, APP_BUILDER_CHAT_MODEL)
+// and an unset one fails loudly naming its variable (lib/llm resolveModel).
+const DEFAULTS = Object.freeze({});
+const ROLE_VARS = Object.freeze({ generation: 'APP_BUILDER_GENERATION_MODEL', chat: 'APP_BUILDER_CHAT_MODEL' });
 
 const BY_ID = new Map(MODELS.map((m) => [m.id, m]));
 
@@ -189,10 +192,10 @@ function listSelectable(role) {
   return MODELS.filter((m) => m.selectable && (!role || m.roles.includes(role)));
 }
 
+/** There is none: throws, naming the variable that configures the role. */
 function defaultModel(role) {
-  const id = DEFAULTS[role];
-  if (!id) throw new Error(`Unknown model role: ${role}`);
-  return getModel(id);
+  if (!ROLE_VARS[role]) throw new Error(`Unknown model role: ${role}`);
+  throw new Error(`No default model for the "${role}" role: set ${ROLE_VARS[role]} (e.g. ${ROLE_VARS[role]}=claude-sonnet-5-5)`);
 }
 
 module.exports = { MODELS, DEFAULTS, getModel, listSelectable, defaultModel };

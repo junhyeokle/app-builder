@@ -579,6 +579,44 @@ function syncPlatformSetup(destDir, scaffoldDir) {
   return changed;
 }
 
+// Phone settings that are off for every app (portrait only, no microphone,
+// no background sound, inexact reminders) and that an app may switch on by
+// declaring them in its manifest ("needs": [...], freeform.js). Only what the
+// installed packages can really do; kept in app.json as
+// expo.extra.platformNeeds so the APK build (syncDeviceConfig) sees them too.
+// Not offered because no installed package can do it: background location or
+// any background task (expo-task-manager is not installed), speech
+// recognition, video recording with sound.
+const APP_NEEDS = {
+  rotate: 'the screen turns with the phone (portrait and landscape)',
+  landscape: 'always landscape (a wide game board, a video-style screen)',
+  microphone: 'record sound with expo-audio (useAudioRecorder); the phone asks the person first',
+  'background-audio': 'sound keeps playing when the app goes to the background (music, sleep sounds); setAudioModeAsync({ shouldPlayInBackground: true })',
+  'exact-alarm': 'reminders at the exact minute on Android (alarm and calendar apps only: Google Play allows nothing else, and on Android 14+ the person allows it in settings)',
+};
+const MICROPHONE_TEXT = '소리를 녹음하기 위해 마이크를 사용해요.';
+const EXACT_ALARM = 'android.permission.SCHEDULE_EXACT_ALARM';
+
+/** The known needs from a manifest's "needs" (anything else is dropped), sorted. */
+function cleanAppNeeds(needs) {
+  return Array.isArray(needs) ? [...new Set(needs.filter((n) => typeof n === 'string' && Object.hasOwn(APP_NEEDS, n)))].sort() : [];
+}
+
+/**
+ * Writes the app's declared needs into app.json: the orientation at once
+ * (portrait unless rotate / landscape), the list in expo.extra.platformNeeds
+ * for syncDeviceConfig. Returns the needs kept.
+ */
+function writeAppNeeds(destDir, needs) {
+  const kept = cleanAppNeeds(needs);
+  const appJsonPath = path.join(destDir, 'app.json');
+  const appJson = JSON.parse(fs.readFileSync(appJsonPath, 'utf8'));
+  appJson.expo.orientation = kept.includes('landscape') ? 'landscape' : kept.includes('rotate') ? 'default' : 'portrait';
+  appJson.expo.extra = { ...appJson.expo.extra, platformNeeds: kept };
+  fs.writeFileSync(appJsonPath, JSON.stringify(appJson, null, 2));
+  return kept;
+}
+
 /**
  * Makes app.json's device setup match the packages the INSTALLED APP's code
  * actually contains - `nativePackages`, read from an Android bundle of the
@@ -600,14 +638,31 @@ function syncDeviceConfig(destDir, scaffoldDir, nativePackages) {
   const appJsonPath = path.join(destDir, 'app.json');
   const appJson = JSON.parse(fs.readFileSync(appJsonPath, 'utf8'));
   const android = appJson.expo.android || {};
-  const needed = new Set(Array.isArray(android.permissions) ? android.permissions : []);
+  const appNeeds = cleanAppNeeds(appJson.expo.extra?.platformNeeds);
+  const microphone = appNeeds.includes('microphone') && used('expo-audio');
+  // An exact-alarm permission is only ever there because of the need, so it goes when the need does.
+  const ownPermissions = (Array.isArray(android.permissions) ? android.permissions : []).filter((p) => p !== EXACT_ALARM);
+  const needed = new Set(ownPermissions);
   for (const [pkg, perms] of Object.entries(DEVICE_PACKAGE_PERMISSIONS)) if (used(pkg)) perms.forEach((p) => needed.add(p));
-  const all = new Set([...Object.values(DEVICE_PACKAGE_PERMISSIONS).flat(), ...ALWAYS_BLOCKED_PERMISSIONS]);
-  const blocked = [...all].filter((p) => !needed.has(p) || ALWAYS_BLOCKED_PERMISSIONS.includes(p)).sort();
+  if (microphone) needed.add('android.permission.RECORD_AUDIO');
+  if (appNeeds.includes('exact-alarm') && used('expo-notifications')) needed.add(EXACT_ALARM);
+  const always = ALWAYS_BLOCKED_PERMISSIONS.filter((p) => !(microphone && p === 'android.permission.RECORD_AUDIO'));
+  const all = new Set([...Object.values(DEVICE_PACKAGE_PERMISSIONS).flat(), ...always]);
+  const blocked = [...all].filter((p) => !needed.has(p) || always.includes(p)).sort();
+  const permissions = [...ownPermissions, ...(needed.has(EXACT_ALARM) ? [EXACT_ALARM] : [])];
 
   const pluginName = (p) => (Array.isArray(p) ? p[0] : p);
   const template = JSON.parse(fs.readFileSync(path.join(scaffoldDir, 'app.json'), 'utf8')).expo.plugins || [];
-  const platformPlugins = template.filter((p) => DEVICE_PLUGINS.includes(pluginName(p)) && used(pluginName(p)));
+  const platformPlugins = template
+    .filter((p) => DEVICE_PLUGINS.includes(pluginName(p)) && used(pluginName(p)))
+    .map((p) => {
+      // The app's declared needs switch on what the template keeps off.
+      if (pluginName(p) !== 'expo-audio' || !Array.isArray(p)) return p;
+      const settings = { ...p[1] };
+      if (microphone) Object.assign(settings, { microphonePermission: MICROPHONE_TEXT, recordAudioAndroid: true });
+      if (appNeeds.includes('background-audio')) settings.enableBackgroundPlayback = true;
+      return [p[0], settings];
+    });
   for (const p of platformPlugins) {
     for (const value of Object.values(Array.isArray(p) ? p[1] || {} : {})) {
       if (typeof value !== 'string' || !value.startsWith('./assets/')) continue;
@@ -620,7 +675,8 @@ function syncDeviceConfig(destDir, scaffoldDir, nativePackages) {
   }
   const own = (appJson.expo.plugins || []).filter((p) => !DEVICE_PLUGINS.includes(pluginName(p)));
   appJson.expo.plugins = [...own, ...platformPlugins];
-  appJson.expo.android = { ...android, blockedPermissions: blocked };
+  const { permissions: _old, ...rest } = android;
+  appJson.expo.android = { ...rest, ...(permissions.length ? { permissions } : {}), blockedPermissions: blocked };
   fs.writeFileSync(appJsonPath, JSON.stringify(appJson, null, 2));
   return blocked;
 }
@@ -638,6 +694,8 @@ module.exports = {
   hasDeviceLib,
   syncAndroidPermissions,
   syncDeviceConfig,
+  APP_NEEDS,
+  writeAppNeeds,
   syncPlatformSetup,
   syncTemplateDependencies,
   PHONE_HELPERS_DIR,

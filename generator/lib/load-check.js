@@ -6,8 +6,8 @@
 // preview's CSP, opens each route in headless Chrome (the first route, then
 // the app's other fixed routes while the time budget lasts) and prints one
 // JSON line:
-//   {"ok":true, "routes":{checked,unchecked}, "blank"?:true}
-//   {"ok":false, "error":"...", "route":"/x"}
+//   {"ok":true, "routes":{checked,unchecked}, "blank"?:true, "warnings"?:[...]}
+//   {"ok":false, "error":"...", "route":"/x", "warnings"?:[...]}
 //   {"ok":true, "skipped":"..."}   only when Chrome itself could not start
 //
 // The page is model-written code, so Chrome runs isolated and can reach
@@ -37,11 +37,28 @@
 // contacted.
 //
 // What counts as a failure (with the route it happened on):
-// - platform-entry.js recorded an uncaught error, or one its root error
-//   boundary caught, on <html data-app-builder-error>;
+// - the root error boundary caught an error (a screen that throws while
+//   rendering or in an effect: its "화면을 여는 중에 문제가 생겼어요" message
+//   is on the page);
+// - platform-entry.js recorded an uncaught error on <html
+//   data-app-builder-error> - unless it is one the stand-in backend itself
+//   provoked (below);
 // - the app did not finish starting (its root never mounted) within the
 //   time limit - an infinite loop, a page that stops responding;
-// - the page navigated away from the app's own address.
+// - the page navigated away from the app's own server.
+// What is only a WARNING (in "warnings", logged by build-validate.js; the
+// build passes), because the app works on a phone:
+// - an uncaught error, with the app mounted and no error boundary showing,
+//   on a route where the stand-in backend answered with an error status
+//   (401 "not signed in", 503 storage / functions, 406 no row) AND the error
+//   itself is one of those failures (STAND_IN_FAILURE: the stand-in's own
+//   answer texts, a missing sign-in, a failed fetch) or its stack is in the
+//   app's data client under src/lib/: on a phone the real backend answers,
+//   and these stand-in errors exist only here. Any other uncaught error on
+//   such a route (a TypeError in a timer) still fails;
+// - a redirect to another route of the app that leaves the preview's
+//   /preview/<slug>/ base (location.href = '/login'): on the phone there is
+//   no such base.
 // A route that rendered nothing is reported (blank) but passes - a screen
 // may show nothing while it waits for data.
 // Only a bounded, sanitised error message (one line, at most 300
@@ -188,6 +205,16 @@ function offlineBackend(request) {
   if (route === '/auth/v1/') return json(401, { code: 401, error_code: 'no_authorization', msg: 'not signed in (offline load check)' });
   return json(503, { error: 'unavailable in the offline load check' });
 }
+// What an uncaught error provoked by offlineBackend's answers looks like: its
+// own answer texts (401 / 503 / 406 bodies), a missing sign-in (supabase-js,
+// the generated relay client's codes), a failed request. Only these - with a
+// stand-in error answer on the same route - are downgraded to a warning.
+const STAND_IN_FAILURE = /offline load check|no_authorization|not_signed_in|not signed in|auth session missing|PGRST116|JSON object requested|multiple \(or no\) rows|\bunavailable\b|failed to fetch|networkerror|load failed|\b(?:401|406|503)\b/i;
+const DATA_CLIENT_STACK = /\bsrc\/lib\//;
+
+// The boundary's own message (app-template/platform-entry.js): shown only
+// when it caught an error.
+const BOUNDARY_TEXT = '화면을 여는 중에 문제가 생겼어요';
 
 // --- Chrome over the debugging pipe ------------------------------------------
 function startChrome(port, proxyPort, profile) {
@@ -293,6 +320,12 @@ async function main() {
 
   let problem = null; // { error, route }
   let currentRoute = '/';
+  const warnings = [];
+  // Error answers the stand-in backend gave on the current route.
+  let stubErrors = 0;
+  // The current route redirected to another route of the app (a warning):
+  // its own code chose to leave, so the route is done.
+  let redirected = false;
   let budgetExpired = null;
   let loadFired = null;
   cdp.on((msg) => {
@@ -307,6 +340,7 @@ async function main() {
         return page('Fetch.failRequest', { requestId: p.requestId, errorReason: 'BlockedByClient' }).catch(() => {});
       }
       const answer = offlineBackend(p.request);
+      if (answer && answer.status >= 400) stubErrors++;
       if (answer) {
         return page('Fetch.fulfillRequest', {
           requestId: p.requestId,
@@ -322,7 +356,19 @@ async function main() {
     } else if (msg.method === 'Page.frameNavigated' && !p.frame.parentId) {
       const url = p.frame.url || '';
       if (!url.startsWith(`${appBase}`) && url !== 'about:blank' && !problem) {
-        problem = { error: `the app navigated away from its own page (to ${hostOf(url)})`, route: currentRoute };
+        // Same server, outside /preview/<slug>/: a redirect to one of the
+        // app's own routes written without the preview's base.
+        if (url.startsWith(`${origin}/`)) {
+          const to = sanitize(url.slice(origin.length).split(/[?#]/)[0]);
+          const warning = `route ${currentRoute}: redirected to the app's own route ${to} without the preview base (works on a phone)`;
+          if (!warnings.includes(warning)) warnings.push(warning);
+          // The page that was being waited for is gone: stop waiting.
+          redirected = true;
+          if (loadFired) loadFired();
+          if (budgetExpired) budgetExpired();
+        } else {
+          problem = { error: `the app navigated away from its own page (to ${hostOf(url)})`, route: currentRoute };
+        }
       }
     } else if (msg.method === 'Page.loadEventFired' && loadFired) {
       loadFired();
@@ -339,13 +385,16 @@ async function main() {
   const read = (expr) => within(page('Runtime.evaluate', { expression: expr, returnByValue: true }), 5000);
   const STATE = `(() => { const h = document.documentElement; const r = document.getElementById('root');
     return { ready: h.hasAttribute('data-app-builder-ready'), error: h.getAttribute('data-app-builder-error'),
-      url: location.href, empty: !!r && !r.innerText.trim() && !r.querySelector('img,svg,canvas,input') }; })()`;
+      url: location.href, empty: !!r && !r.innerText.trim() && !r.querySelector('img,svg,canvas,input'),
+      boundary: !!r && r.innerText.includes(${JSON.stringify(BOUNDARY_TEXT)}) }; })()`;
 
   // Real time until the page has loaded (its scripts ran: an endless loop at
   // module scope never gets there), then `budget` ms of virtual time so the
   // app's timers and data loading run without waiting for real.
   async function checkRoute(route, budget, limitMs) {
     currentRoute = route;
+    stubErrors = 0;
+    redirected = false;
     const deadline = Date.now() + limitMs;
     const left = () => Math.max(1, deadline - Date.now());
     const loaded = new Promise((resolve) => {
@@ -365,12 +414,31 @@ async function main() {
       budgetExpired = null;
     }
     if (problem) return problem;
+    if (redirected) {
+      // Leave the redirected page behind (and its pending virtual time)
+      // before the next route is opened.
+      await page('Emulation.setVirtualTimePolicy', { policy: 'advance' }).catch(() => {});
+      await within(page('Page.navigate', { url: 'about:blank' }), Math.min(5000, left()));
+      return { blank: false };
+    }
     const state = waited === TIMEOUT ? TIMEOUT : await read(STATE);
     if (state === TIMEOUT || !state?.result?.value || state.exceptionDetails) {
       return { error: `the app did not finish loading within ${Math.round(limitMs / 1000)} seconds (an endless loop, or a page that stops responding)`, route };
     }
     const s = state.result.value;
-    if (s.error) return { error: sanitize(s.error), route };
+    if (s.error) {
+      // Provoked by the stand-in backend's own error answer, and harmless
+      // here: the app mounted, no error boundary is showing, and the error
+      // is that answer's failure (anything else stays fatal).
+      // The message (first line) only: the stack's bundle positions
+      // (":2:401") must not read as a status.
+      const fromStandIn = STAND_IN_FAILURE.test(String(s.error).split('\n')[0]) || DATA_CLIENT_STACK.test(s.error);
+      if (stubErrors > 0 && fromStandIn && !s.boundary && (s.ready || !platformEntry)) {
+        warnings.push(`route ${route}: uncaught error after the load check's stand-in backend answered with an error (sign-in 401 / storage or functions 503 / no row 406), which a real backend would not: ${sanitize(s.error)}`);
+        return { blank: s.empty };
+      }
+      return { error: sanitize(s.error), route };
+    }
     if (!s.ready && platformEntry) return { error: 'the app did not start: its first screen never appeared (the page stopped before the app mounted)', route };
     return { blank: s.empty };
   }
@@ -382,11 +450,12 @@ async function main() {
     const left = TOTAL_MS - (Date.now() - started);
     if (!first && left < ROUTE_MS) break;
     const outcome = await checkRoute(routes[i], first ? FIRST_BUDGET_MS : OTHER_BUDGET_MS, first ? FIRST_ROUTE_MS : ROUTE_MS);
-    if (outcome.error) return finish({ ok: false, error: outcome.error, route: outcome.route, routes: { checked, unchecked: routes.slice(i + 1) } });
+    const warned = warnings.length ? { warnings } : {};
+    if (outcome.error) return finish({ ok: false, error: outcome.error, route: outcome.route, routes: { checked, unchecked: routes.slice(i + 1) }, ...warned });
     if (first) blank = outcome.blank;
     checked.push(routes[i]);
   }
-  return finish({ ok: true, ...(blank ? { blank: true } : {}), routes: { checked, unchecked: routes.slice(checked.length) } });
+  return finish({ ok: true, ...(blank ? { blank: true } : {}), routes: { checked, unchecked: routes.slice(checked.length) }, ...(warnings.length ? { warnings } : {}) });
 }
 
 // Last-resort guard: whatever hangs, the child answers.
