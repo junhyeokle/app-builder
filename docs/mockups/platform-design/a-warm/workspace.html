@@ -1,0 +1,925 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>오늘의 빵 — App Builder</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Gothic+A1:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#FFF8F0; --paper-deep:#FBEEDD; --card:#FFFFFF;
+  --ink:#241A12; --ink-2:#4A3E33; --muted:#6B5D50;
+  --line:#EADCC9; --line-strong:#8C7660;
+  --accent:#FF6B2C; --accent-ink:#B13F0B; --accent-soft:#FFE3D3;
+  --butter:#FFE9A8; --mint:#CDEBD9; --sky:#D6E8FA; --lilac:#E6DDF7; --peach:#FFD9C2;
+  --ok:#1E7A45; --ok-soft:#DDF1E4; --bad:#B42318; --bad-soft:#FFF1EE;
+  --r-pill:999px; --r-card:24px; --r-inner:16px; --r-chip:10px;
+  --shadow:0 1px 0 rgba(36,26,18,.04), 0 10px 30px -12px rgba(120,70,30,.22);
+  --display:"Black Han Sans","Gothic A1",sans-serif;
+  --body:"Gothic A1",system-ui,sans-serif;
+  --chat-w:400px;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.6;word-break:keep-all;overflow-wrap:break-word;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;height:100dvh;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px;border-radius:12px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+svg.i{width:20px;height:20px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+h1,h2,h3,h4,p{margin:0;font-weight:inherit}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 20px;border-radius:var(--r-pill);font-weight:700;font-size:15px;line-height:1;text-decoration:none;border:0;cursor:pointer;white-space:nowrap;background:transparent}
+.btn-main{background:var(--accent);color:var(--ink);box-shadow:inset 0 -3px 0 rgba(36,26,18,.18)}
+.btn-main:hover{background:#FF7C42}
+.btn-ink{background:var(--ink);color:#fff}
+.btn-quiet{border:1.5px solid var(--line-strong);background:var(--card)}
+.btn-quiet:hover{background:var(--paper)}
+.btn-ghost:hover{background:var(--paper-deep)}
+.tag{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:var(--r-pill);font-size:12px;font-weight:700;line-height:1.5;white-space:nowrap}
+.tag-ai{background:var(--lilac);color:#4A3A86}
+.tag-me{background:var(--paper-deep);color:var(--ink-2)}
+.tag-no{background:var(--bad-soft);color:var(--bad)}
+
+/* ---------- top bar ---------- */
+.top{display:flex;align-items:center;gap:16px;height:68px;padding:0 20px;border-bottom:1px solid var(--line);background:var(--paper)}
+.logo-mark{width:34px;height:34px;border-radius:11px;background:var(--accent);position:relative;flex:none;display:block}
+.logo-mark::before{content:"";position:absolute;left:8px;top:7px;width:12px;height:20px;border-radius:4px;border:3px solid var(--ink)}
+.logo-mark::after{content:"";position:absolute;right:6px;top:7px;width:8px;height:8px;border-radius:50%;background:var(--ink)}
+.back{display:inline-flex;align-items:center;gap:4px;min-height:44px;padding:0 12px 0 6px;border-radius:var(--r-pill);text-decoration:none;color:var(--ink-2);font-weight:500;font-size:15px}
+.back:hover{background:var(--paper-deep)}
+.app-title{display:flex;align-items:center;gap:10px;min-width:0}
+.app-icon{width:36px;height:36px;border-radius:11px;background:#B4532A;flex:none;position:relative;overflow:hidden}
+.app-icon::after{content:"";position:absolute;width:22px;height:14px;border-radius:12px 12px 4px 4px;background:#F6DDB8;left:7px;top:12px}
+.app-title b{font-weight:800;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.app-title small{display:block;color:var(--muted);font-size:13px;line-height:1.3}
+.progress-pill{display:flex;align-items:center;gap:4px;margin:0 auto;background:var(--paper-deep);border-radius:var(--r-pill);padding:4px}
+.progress-pill span{display:flex;align-items:center;gap:6px;padding:7px 14px;border-radius:var(--r-pill);font-size:14px;font-weight:700;color:var(--muted)}
+.progress-pill span i{width:8px;height:8px;border-radius:50%;background:currentColor;opacity:.5}
+.progress-pill span.done{color:var(--ok)}
+.progress-pill span.done i{opacity:1}
+.progress-pill span.now{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(36,26,18,.12)}
+.progress-pill span.now i{background:var(--accent);opacity:1}
+.top-tabs{display:flex;gap:4px}
+.top-tabs button{min-height:44px;padding:0 16px;border:0;background:transparent;border-radius:var(--r-pill);font-weight:700;font-size:15px;color:var(--ink-2);cursor:pointer}
+.top-tabs button[aria-pressed=true]{background:var(--ink);color:#fff}
+.top-tabs button[aria-disabled=true]{color:#9B8C7D;cursor:not-allowed}
+.avatar{width:44px;height:44px;border-radius:50%;background:var(--butter);display:grid;place-items:center;font-weight:800;border:0;cursor:pointer;flex:none}
+
+/* ---------- mock switcher ---------- */
+.mock{display:flex;align-items:center;gap:8px;padding:8px 20px;background:repeating-linear-gradient(-45deg,#FFF3C4 0 10px,#FFF8DB 10px 20px);border-bottom:1px dashed #C9A227;overflow-x:auto;scrollbar-width:none}
+.mock::-webkit-scrollbar{display:none}
+.mock > span{font-size:13px;font-weight:700;color:#6B4A07;white-space:nowrap}
+.mock button{min-height:36px;padding:0 14px;border-radius:var(--r-pill);border:1.5px solid #C9A227;background:#fff;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap;color:#4A3505}
+.mock button[aria-pressed=true]{background:#4A3505;color:#fff;border-color:#4A3505}
+
+/* ---------- main split ---------- */
+.main{display:grid;grid-template-columns:var(--chat-w) minmax(0,1fr);min-height:0}
+body[data-state=e] .main{grid-template-columns:minmax(0,1fr)}
+body[data-state=e] .chat{display:none}
+.chat{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line);background:var(--paper)}
+.log{flex:1;overflow:auto;padding:24px 20px 12px;display:flex;flex-direction:column;gap:14px}
+.msg{max-width:88%;padding:12px 16px;border-radius:20px;font-size:15px;line-height:1.6}
+.msg.me{align-self:flex-end;background:var(--accent-soft);border-bottom-right-radius:6px}
+.msg.ai{align-self:flex-start;background:var(--card);border:1px solid var(--line);border-bottom-left-radius:6px}
+.msg.ai .by{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:800;color:var(--muted);margin-bottom:4px}
+.msg.ai .by i{width:16px;height:16px;border-radius:6px;background:var(--accent);display:block}
+.msg .mini{display:flex;align-items:center;gap:8px;margin-top:10px;padding:10px 12px;border-radius:14px;background:var(--paper);font-size:14px;font-weight:700;color:var(--ink-2)}
+.dots{display:inline-flex;gap:4px}
+.dots i{width:6px;height:6px;border-radius:50%;background:var(--muted);animation:bob 1.2s infinite}
+.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+@keyframes bob{40%{transform:translateY(-4px);opacity:.5}}
+.day{align-self:center;font-size:12px;color:var(--muted);font-weight:700;padding:2px 10px;border-radius:var(--r-pill);background:var(--paper-deep)}
+.fail{align-self:stretch;max-width:100%;background:var(--bad-soft);border:1.5px solid #F2C4BC;border-radius:20px;padding:16px}
+.fail h4{display:flex;gap:8px;align-items:flex-start;font-weight:800;font-size:15px;color:var(--bad)}
+.fail p{margin-top:6px;font-size:15px;color:var(--ink-2)}
+.fail .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.fail details{margin-top:10px;font-size:14px}
+.fail summary{cursor:pointer;min-height:44px;display:inline-flex;align-items:center;gap:6px;font-weight:700;color:var(--ink-2);list-style:none;padding:0 4px;border-radius:10px}
+.fail summary::-webkit-details-marker{display:none}
+.fail summary svg{transition:transform .2s}
+.fail details[open] summary svg{transform:rotate(180deg)}
+.fail .more{padding:12px 14px;background:var(--card);border-radius:14px;color:var(--ink-2)}
+.fail .more p{margin:0 0 8px;font-size:14px}
+.fail .more code{font-family:var(--body);font-size:12px;color:var(--muted);background:var(--paper);padding:2px 6px;border-radius:6px}
+.composer{padding:12px 16px 16px;border-top:1px solid var(--line);background:var(--paper)}
+.suggest{display:flex;gap:6px;overflow-x:auto;padding-bottom:10px;scrollbar-width:none}
+.suggest button{min-height:36px;padding:0 12px;border-radius:var(--r-pill);border:1.5px solid var(--line);background:var(--card);font-size:13px;font-weight:500;white-space:nowrap;cursor:pointer;color:var(--ink-2)}
+.box{background:var(--card);border:1.5px solid var(--line-strong);border-radius:22px;padding:10px 10px 10px 16px}
+.box:focus-within{border-color:var(--ink);box-shadow:0 0 0 3px var(--accent-soft)}
+.box textarea{width:100%;border:0;resize:none;outline:none;background:transparent;font-size:15px;line-height:1.5;min-height:48px}
+.box textarea::placeholder{color:var(--muted)}
+.box-row{display:flex;align-items:center;gap:8px}
+.box-row select{min-height:44px;border:0;background:var(--paper);border-radius:var(--r-pill);padding:0 12px;font-size:13px;font-weight:700;color:var(--ink-2)}
+.send{margin-left:auto;width:44px;height:44px;border-radius:50%;border:0;background:var(--ink);color:#fff;display:grid;place-items:center;cursor:pointer}
+.hint{margin-top:8px;font-size:12.5px;color:var(--muted)}
+
+/* ---------- canvas ---------- */
+.canvas{overflow:auto;min-height:0;background:var(--paper-deep);position:relative}
+.view{display:none;padding:32px 36px 40px}
+body[data-state=a] #v-sheet,body[data-state=b] #v-sheet{display:grid}
+body[data-state=c] #v-build{display:grid}
+body[data-state=d] #v-built{display:grid}
+body[data-state=e] #v-dash{display:block}
+
+/* sheet */
+#v-sheet{grid-template-columns:minmax(0,720px) 280px;gap:28px;justify-content:center;align-items:start;padding-bottom:0}
+.doc{background:var(--card);border-radius:28px;box-shadow:var(--shadow);padding:36px 40px 8px;position:relative}
+.doc-head{display:flex;align-items:flex-start;gap:16px;justify-content:space-between}
+.doc-kicker{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:800;color:#6B4A07;background:var(--butter);padding:4px 12px;border-radius:var(--r-pill)}
+.writing{display:none;align-items:center;gap:8px;font-size:13px;font-weight:700;color:#4A3A86;background:var(--lilac);padding:4px 12px;border-radius:var(--r-pill)}
+body[data-state=a] .writing{display:inline-flex}
+.doc-name{margin-top:14px;width:100%;border:0;border-bottom:2px dashed transparent;background:transparent;font-family:var(--display);font-size:40px;line-height:1.2;padding:2px 0;outline:none}
+.doc-name:hover{border-bottom-color:var(--line)}
+.doc-name:focus{border-bottom-color:var(--accent)}
+.doc-one{display:block;resize:none;field-sizing:content;line-height:1.5;font-family:inherit;width:100%;border:0;background:transparent;font-size:17px;color:var(--ink-2);padding:4px 0;outline:none;border-bottom:2px dashed transparent}
+.doc-one:focus{border-bottom-color:var(--accent)}
+.ai-note{margin-top:18px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 16px;background:var(--paper);border-radius:16px;font-size:14px;color:var(--ink-2)}
+.sec{padding:28px 0;border-top:1.5px solid var(--line)}
+.doc-head + .sec, .ai-note + .sec{margin-top:24px}
+.sec-h{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.sec-h .ico{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;flex:none}
+.sec-h h2{font-size:20px;font-weight:800}
+.sec-desc{color:var(--muted);font-size:14px;margin-bottom:14px}
+.feat{display:flex;align-items:center;gap:14px;padding:14px 0;border-top:1px solid var(--line)}
+.feat:first-of-type{border-top:0}
+.feat .t{flex:1;min-width:0}
+.feat .t b{font-weight:700;font-size:16px;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.feat .t span{display:block;font-size:14px;color:var(--muted)}
+.feat.off .t b{color:var(--muted);text-decoration:line-through;text-decoration-thickness:1.5px}
+.switch{position:relative;width:52px;height:32px;flex:none}
+.switch input{position:absolute;inset:-6px;opacity:0;cursor:pointer;width:64px;height:44px;margin:0;z-index:1}
+.switch i{position:absolute;inset:0;border-radius:var(--r-pill);background:#CDBBA5;transition:background .2s}
+.switch i::after{content:"";position:absolute;top:4px;left:4px;width:24px;height:24px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.switch input:checked + i{background:var(--ink)}
+.switch input:checked + i::after{transform:translateX(20px)}
+.switch input:focus-visible + i{outline:3px solid var(--accent);outline-offset:3px}
+.add-feat{display:flex;gap:8px;margin-top:10px}
+.add-feat input{flex:1;min-width:0;min-height:44px;border:1.5px dashed var(--line-strong);border-radius:14px;padding:0 14px;background:var(--paper);font-size:15px}
+.screens{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.scr-card{background:var(--paper);border-radius:18px;padding:12px;text-align:center}
+.wire{aspect-ratio:9/14;border-radius:12px;background:#fff;border:1.5px solid var(--line);padding:8px;display:flex;flex-direction:column;gap:5px}
+.wire i{display:block;height:8px;border-radius:4px;background:var(--line)}
+.wire i.h{height:22px;background:#F3D9BD}
+.wire i.s{width:60%}
+.wire i.b{margin-top:auto;height:14px;background:#E2A57E}
+.scr-card b{display:block;margin-top:8px;font-size:14px}
+.scr-card small{display:block;color:var(--muted);font-size:12px}
+.who{display:grid;gap:10px}
+.who-row{display:grid;grid-template-columns:110px minmax(0,1fr);gap:14px;padding:14px 16px;background:var(--paper);border-radius:16px;align-items:start}
+.who-row .role{font-weight:800;display:flex;align-items:center;gap:8px}
+.who-row .role i{width:28px;height:28px;border-radius:50%;display:block;flex:none}
+.who-row ul{margin:0;padding:0;list-style:none;display:grid;gap:4px;font-size:15px;color:var(--ink-2)}
+.who-row li{display:flex;gap:8px;align-items:baseline}
+.who-row li::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--line-strong);flex:none;transform:translateY(-2px)}
+.choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.choice{position:relative;display:block;border:1.5px solid var(--line);border-radius:18px;padding:14px 16px;cursor:pointer;background:var(--card);min-height:44px}
+.choice input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.choice b{display:flex;align-items:center;gap:8px;font-size:15px}
+.choice span{display:block;font-size:13px;color:var(--muted);margin-top:4px;line-height:1.5}
+.choice:has(input:checked){border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink);background:var(--paper)}
+.choice:has(input:focus-visible){outline:3px solid var(--ink);outline-offset:2px}
+.choice.na{background:transparent;border-style:dashed;cursor:default}
+.choice.na b{color:var(--muted)}
+.moods{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.mood{position:relative;border:1.5px solid var(--line);border-radius:18px;padding:10px;cursor:pointer;background:var(--card)}
+.mood input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.mood .sw{height:64px;border-radius:12px;background:var(--mbg);position:relative;overflow:hidden;padding:9px}
+.mood .sw b{display:block;width:56%;height:9px;border-radius:5px;background:var(--mink)}
+.mood .sw em{display:block;width:36%;height:6px;border-radius:3px;background:var(--mink);opacity:.35;margin-top:6px}
+.mood .sw u{position:absolute;right:9px;bottom:9px;width:38px;height:18px;border-radius:var(--mr,9px);background:var(--m)}
+.mood strong{display:block;margin-top:8px;font-size:14px}
+.mood small{display:block;font-size:12px;color:var(--muted);line-height:1.45}
+.mood:has(input:checked){border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.mood:has(input:focus-visible){outline:3px solid var(--ink);outline-offset:2px}
+.look-row{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;align-items:center}
+.seg{display:inline-flex;background:var(--paper-deep);border-radius:var(--r-pill);padding:4px}
+.seg button{min-height:40px;padding:0 16px;border-radius:var(--r-pill);border:0;background:transparent;font-weight:700;font-size:14px;cursor:pointer;color:var(--ink-2)}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(36,26,18,.15)}
+.colorpick{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border-radius:var(--r-pill);border:1.5px solid var(--line);font-size:14px;font-weight:700;background:var(--card);cursor:pointer}
+.colorpick i{width:20px;height:20px;border-radius:50%;background:#B4532A;display:block}
+.cant{display:grid;gap:8px}
+.cant li{list-style:none;display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:14px;border:1.5px dashed #E7B4A9;background:var(--bad-soft);font-size:15px}
+.cant li span{color:var(--ink-2)}
+.cant ul{margin:0;padding:0;display:grid;gap:8px}
+.build-bar{position:sticky;bottom:0;margin:24px -40px 0;padding:16px 40px 20px;background:linear-gradient(to bottom,rgba(255,255,255,0),#fff 22%);display:flex;align-items:center;gap:16px;border-radius:0 0 28px 28px}
+.build-bar p{flex:1;font-size:14px;color:var(--ink-2)}
+.build-bar p b{color:var(--ink)}
+.build-bar .btn{min-height:56px;font-size:17px;padding:0 30px}
+body[data-state=a] .build-bar .btn{opacity:.45;pointer-events:none}
+.side{position:sticky;top:32px;display:grid;gap:16px}
+.side-card{background:var(--card);border-radius:24px;padding:18px;box-shadow:var(--shadow)}
+.side-card h3{font-size:15px;font-weight:800}
+.side-card p{font-size:13px;color:var(--muted);margin-top:2px}
+.mini-phone{margin:14px auto 0;width:190px;height:370px;border-radius:32px;background:var(--ink);padding:7px}
+/* writing animation */
+.fill{transition:opacity .5s, transform .5s}
+body[data-state=a] .fill:not(.shown){display:none}
+body[data-state=a] .fill.shown{animation:rise .5s ease both}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+body[data-state=a] .sk{display:block}
+.sk{display:none;padding:24px 0;border-top:1.5px solid var(--line)}
+.sk i{display:block;height:14px;border-radius:7px;margin:10px 0;background:linear-gradient(90deg,var(--paper-deep),#FFF3E6,var(--paper-deep));background-size:200% 100%;animation:shim 1.4s linear infinite}
+@keyframes shim{to{background-position:-200% 0}}
+
+/* drawn app screen (shared) */
+.scr{width:100%;height:100%;border-radius:26px;overflow:hidden;background:var(--mbg,#FBF1E4);color:#2A1E14;display:flex;flex-direction:column;font-size:12px;line-height:1.4;--m:#B4532A}
+.scr .notch{height:24px;display:flex;justify-content:center;align-items:center;flex:none}
+.scr .notch::before{content:"";width:64px;height:16px;border-radius:9px;background:#1b1410}
+.ap-head{padding:8px 16px 6px}
+.ap-head b{display:block;font-size:18px;font-weight:800;letter-spacing:-.02em}
+.ap-head small{color:rgba(42,30,20,.75);font-size:11.5px}
+.ap-hero{margin:6px 12px;border-radius:16px;background:var(--m);color:#fff;padding:12px 14px;position:relative;overflow:hidden}
+.ap-hero::after{content:"";position:absolute;right:-16px;bottom:-22px;width:70px;height:70px;border-radius:50%;background:rgba(255,255,255,.2)}
+.ap-hero b{font-size:14px}
+.ap-list{padding:4px 12px;display:grid;gap:8px}
+.ap-item{background:#fff;border-radius:13px;padding:9px;display:flex;gap:9px;align-items:center;box-shadow:0 1px 2px rgba(0,0,0,.06);border:0;width:100%;text-align:left;font-size:12px}
+.ap-thumb{width:38px;height:38px;border-radius:10px;background:var(--mt,#F3D9BD);flex:none}
+.ap-item div{flex:1;min-width:0}
+.ap-item b{display:block;font-size:12.5px}
+.ap-item em{font-style:normal;color:rgba(42,30,20,.72);font-size:11px}
+.ap-price{font-weight:800;font-size:12px;color:var(--m)}
+.ap-btn{margin:10px 12px;border-radius:13px;background:var(--m);color:#fff;text-align:center;padding:11px;font-weight:800;font-size:13px;border:0;cursor:pointer}
+.ap-tabs{margin-top:auto;display:flex;background:#fff;padding:2px 4px 8px;flex:none}
+.ap-tabs button{flex:1;min-height:44px;border:0;background:transparent;font-size:11px;font-weight:700;color:#7A6A5B;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:pointer}
+.ap-tabs button i{width:20px;height:5px;border-radius:3px;background:#E2D6C8;display:block}
+.ap-tabs button[aria-pressed=true]{color:var(--m)}
+.ap-tabs button[aria-pressed=true] i{background:var(--m)}
+.slot{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:4px 12px}
+.slot span{background:#fff;border-radius:10px;text-align:center;padding:8px 0;font-weight:700;font-size:12px}
+.slot span.on{background:var(--m);color:#fff}
+
+/* building */
+#v-build{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;max-width:1120px;margin:0 auto;align-items:start}
+.build-head{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px 32px}
+.build-head h1{font-family:var(--display);font-size:44px;line-height:1.15}
+.clock{display:flex;align-items:baseline;gap:10px;margin-left:auto}
+.clock b{font-family:var(--display);font-size:40px;font-variant-numeric:tabular-nums;letter-spacing:.01em}
+.clock span{color:var(--muted);font-size:14px}
+.bar{grid-column:1/-1;height:14px;border-radius:var(--r-pill);background:var(--card);overflow:hidden;box-shadow:inset 0 0 0 1px var(--line)}
+.bar i{display:block;height:100%;width:40%;border-radius:var(--r-pill);background:repeating-linear-gradient(-45deg,var(--accent) 0 12px,#FF8A55 12px 24px);background-size:34px 34px;animation:stripes 1s linear infinite;transition:width .8s}
+@keyframes stripes{to{background-position:34px 0}}
+.now-card{grid-column:1/-1;display:flex;align-items:center;gap:14px;background:var(--ink);color:#fff;border-radius:20px;padding:16px 20px}
+.now-card .pulse{width:12px;height:12px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 0 rgba(255,107,44,.6);animation:ring 1.6s infinite;flex:none}
+@keyframes ring{70%{box-shadow:0 0 0 12px rgba(255,107,44,0)}100%{box-shadow:0 0 0 0 rgba(255,107,44,0)}}
+.now-card p{font-size:16px}
+.now-card small{display:block;color:#D9CABA;font-size:13px}
+.workbench{background:var(--card);border-radius:28px;box-shadow:var(--shadow);padding:28px;min-height:470px;position:relative;overflow:hidden}
+.workbench::before{content:"";position:absolute;width:260px;height:260px;border-radius:50%;background:var(--butter);right:-90px;top:-100px}
+.workbench::after{content:"";position:absolute;width:180px;height:180px;border-radius:40% 60% 55% 45%;background:var(--sky);left:-60px;bottom:-70px}
+.fan{position:relative;z-index:1;height:420px}
+.fan .card{position:absolute;top:30px;width:170px;height:330px;border-radius:28px;background:var(--ink);padding:6px;transition:transform .7s cubic-bezier(.2,.8,.2,1)}
+.fan .card:nth-child(1){left:calc(50% - 85px - 150px);transform:rotate(-9deg) translateY(20px)}
+.fan .card:nth-child(2){left:calc(50% - 85px - 50px);transform:rotate(-3deg)}
+.fan .card:nth-child(3){left:calc(50% - 85px + 50px);transform:rotate(3deg)}
+.fan .card:nth-child(4){left:calc(50% - 85px + 150px);transform:rotate(9deg) translateY(20px)}
+.fan .card.active{transform:translateY(-14px) scale(1.06) rotate(0);z-index:3}
+.fan .scr{border-radius:22px;font-size:10px}
+.fan .card .label{position:absolute;bottom:-34px;left:0;right:0;text-align:center;font-size:13px;font-weight:700;color:var(--ink-2)}
+.fan .card.todo .scr > *:not(.notch){filter:grayscale(1);opacity:.22}
+.fan .card.todo .scr{background:#F4EEE7}
+.fan .card.active .scr > *:not(.notch){animation:paint 2.4s ease forwards}
+@keyframes paint{0%{filter:grayscale(1);opacity:.25}100%{filter:none;opacity:1}}
+.stages{list-style:none;margin:0;padding:0;background:var(--card);border-radius:28px;box-shadow:var(--shadow);padding:12px 24px}
+.stages li{display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:12px;align-items:start;padding:14px 0;border-top:1px solid var(--line)}
+.stages li:first-child{border-top:0}
+.stages .mark{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--paper-deep);color:var(--muted);font-weight:800;font-size:13px}
+.stages li.done .mark{background:var(--ok-soft);color:var(--ok)}
+.stages li.now .mark{background:var(--accent);color:var(--ink)}
+.stages b{display:block;font-size:16px}
+.stages span{display:block;font-size:14px;color:var(--muted)}
+.stages li.todo b{color:var(--muted);font-weight:500}
+.stages em{font-style:normal;font-size:13px;font-weight:700;color:var(--muted);padding-top:4px;font-variant-numeric:tabular-nums}
+.stages li.done em{color:var(--ok)}
+.leave{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:16px;background:var(--mint);border-radius:22px;padding:18px 22px}
+.leave p{flex:1;min-width:240px;font-size:15px;color:#1F3A2B}
+.leave p b{display:block;font-size:16px;color:#123222}
+.made{grid-column:1/-1;background:var(--card);border-radius:24px;padding:20px 24px}
+.made h3{font-size:16px;font-weight:800}
+.made ul{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.made li{display:flex;align-items:center;gap:6px;padding:8px 14px;border-radius:var(--r-pill);background:var(--paper);font-size:14px;font-weight:500;color:var(--muted)}
+.made li.ok{background:var(--ok-soft);color:#14532D;font-weight:700}
+
+/* built */
+#v-built{grid-template-columns:minmax(0,1fr) 340px;gap:32px;max-width:1080px;margin:0 auto;align-items:start}
+.stagephone{display:flex;flex-direction:column;align-items:center;gap:16px;padding-top:4px}
+.ph-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center}
+.live{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:700;color:var(--ok);background:var(--ok-soft);padding:8px 14px;border-radius:var(--r-pill)}
+.live i{width:8px;height:8px;border-radius:50%;background:var(--ok)}
+.big-phone{width:340px;height:690px;border-radius:50px;background:var(--ink);padding:11px;box-shadow:0 30px 60px -28px rgba(36,26,18,.55)}
+.big-phone .scr{border-radius:40px;font-size:13px}
+.big-phone .ap-head b{font-size:22px}
+.big-phone .ap-item b{font-size:14px}
+.big-phone .ap-item em{font-size:12px}
+.big-phone .ap-price{font-size:13px}
+.pscreen{display:none;flex-direction:column;flex:1;min-height:0;overflow:hidden}
+.pscreen.on{display:flex}
+.next{display:grid;gap:14px}
+.nx{background:var(--card);border-radius:24px;padding:20px;box-shadow:var(--shadow)}
+.nx h3{font-size:17px;font-weight:800}
+.nx p{font-size:14px;color:var(--muted);margin-top:4px}
+.nx .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.nx.share{background:var(--ink);color:#fff}
+.nx.share p{color:#D9CABA}
+.linkbox{display:flex;align-items:center;gap:8px;margin-top:14px;background:rgba(255,255,255,.1);border-radius:14px;padding:6px 6px 6px 14px}
+.linkbox span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:500}
+.linkbox .btn{min-height:44px;padding:0 16px}
+.hist{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:2px}
+.hist li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;font-size:14px;padding:8px 0;border-top:1px solid var(--line)}
+.hist li:first-child{border-top:0}
+.hist li b{font-weight:800;font-size:13px;color:var(--muted)}
+.hist li.bad span{color:var(--bad)}
+
+/* dashboard */
+#v-dash{max-width:1160px;margin:0 auto}
+.d-head{display:flex;flex-wrap:wrap;align-items:center;gap:16px 24px}
+.d-head h1{font-family:var(--display);font-size:40px;line-height:1.15}
+.status{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:700;color:var(--ok);background:var(--ok-soft);padding:8px 14px;border-radius:var(--r-pill)}
+.status i{width:8px;height:8px;border-radius:50%;background:var(--ok)}
+.d-head .btn-quiet{margin-left:auto}
+.d-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:20px;margin-top:28px}
+.d-card{background:var(--card);border-radius:24px;padding:24px;box-shadow:var(--shadow)}
+.d-card h2{font-size:18px;font-weight:800}
+.d-card .sub{font-size:14px;color:var(--muted);margin-top:2px}
+.sharebig{grid-row:span 2;background:var(--accent-soft);box-shadow:none;display:grid;grid-template-columns:minmax(0,1fr) 180px;gap:24px;align-items:center;position:relative;overflow:hidden}
+.sharebig::after{content:"";position:absolute;width:200px;height:200px;border-radius:50%;background:var(--peach);left:-70px;bottom:-110px}
+.sharebig > *{position:relative;z-index:1}
+.sharebig h2{font-family:var(--display);font-weight:400;font-size:30px;line-height:1.2}
+.sharebig .linkbox{background:#fff}
+.sharebig .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.qr{background:#fff;border-radius:20px;padding:14px;aspect-ratio:1}
+.qr svg{width:100%;height:100%;display:block}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.stat b{display:block;font-family:var(--display);font-size:44px;line-height:1.1;margin-top:8px}
+.stat span{font-size:14px;color:var(--muted)}
+.stat .delta{display:inline-block;margin-top:6px;font-size:13px;font-weight:700;color:var(--ok)}
+.chart{margin-top:18px;display:grid;grid-template-columns:repeat(7,1fr);gap:8px;align-items:end;height:120px}
+.chart div{display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;justify-content:flex-end}
+.chart i{display:block;width:100%;max-width:36px;border-radius:8px 8px 4px 4px;background:var(--peach)}
+.chart div:last-child i{background:var(--accent)}
+.chart small{font-size:12px;color:var(--muted)}
+.d-wide{grid-column:1/-1}
+.tabs2{display:flex;gap:6px;margin-top:14px;flex-wrap:wrap}
+.tabs2 button{min-height:44px;padding:0 16px;border-radius:var(--r-pill);border:1.5px solid var(--line);background:var(--card);font-weight:700;font-size:14px;cursor:pointer}
+.tabs2 button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.tbl{width:100%;border-collapse:collapse;margin-top:14px;font-size:15px}
+.tbl th{text-align:left;font-size:13px;font-weight:700;color:var(--muted);padding:10px 12px;border-bottom:1.5px solid var(--line)}
+.tbl td{padding:14px 12px;border-bottom:1px solid var(--line)}
+.tbl tr:last-child td{border-bottom:0}
+.pill{display:inline-block;padding:3px 10px;border-radius:var(--r-pill);font-size:13px;font-weight:700}
+.p-wait{background:var(--butter);color:#6B4A07}.p-done{background:var(--ok-soft);color:#14532D}
+.rowbtn{min-height:44px;min-width:44px;border:0;background:transparent;border-radius:12px;cursor:pointer;color:var(--ink-2)}
+.rowbtn:hover{background:var(--paper)}
+.manage{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin-top:20px}
+.manage .d-card p{font-size:14px;color:var(--ink-2);margin-top:8px}
+.manage .d-card .btn{margin-top:14px}
+.danger h2{color:var(--bad)}
+.danger .btn{color:var(--bad);border-color:#E7B4A9}
+
+/* ---------- phone tabbar ---------- */
+.tabbar{display:none}
+
+@media (max-width:1240px){
+  #v-sheet{grid-template-columns:minmax(0,720px)}
+  .side{display:none}
+  #v-built{grid-template-columns:minmax(0,1fr)}
+  .next{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .next .nx:last-child{grid-column:1/-1}
+}
+@media (max-width:1100px){
+  :root{--chat-w:340px}
+  .progress-pill{display:none}
+  .top-tabs{margin-left:auto}
+  .view{padding:24px 24px 32px}
+  .doc{padding:28px 28px 8px}
+  .build-bar{margin:24px -28px 0;padding:16px 28px 20px}
+  .choices,.moods{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .screens{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #v-build{grid-template-columns:minmax(0,1fr)}
+  .d-grid{grid-template-columns:minmax(0,1fr)}
+  .sharebig{grid-row:auto}
+  .manage{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+}
+@media (max-width:720px){
+  body{grid-template-rows:auto auto minmax(0,1fr) auto}
+  .top{height:60px;padding:0 8px 0 4px;gap:6px}
+  .top .logo-mark,.top-tabs,.top .avatar{display:none}
+  .back span{display:none}
+  .app-title b{font-size:16px}
+  .top .more{margin-left:auto}
+  .mock{padding:8px 12px}
+  .main{grid-template-columns:minmax(0,1fr)}
+  .chat{border-right:0}
+  body:not([data-pane=chat]) .chat{display:none}
+  body[data-pane=chat] .canvas{display:none}
+  .view{padding:16px 16px 24px}
+  .doc{padding:22px 18px 4px;border-radius:22px}
+  .doc-name{font-size:30px}
+  .build-bar{margin:20px -18px 0;padding:14px 18px 16px;flex-direction:column;align-items:stretch;gap:10px}
+  .build-bar .btn{width:100%;min-height:52px}
+  .build-bar p{display:none}
+  .choices,.moods{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .choices{grid-template-columns:minmax(0,1fr)}
+  .who-row{grid-template-columns:minmax(0,1fr);gap:8px}
+  .build-head h1{font-size:32px}
+  .clock{margin-left:0}
+  .clock b{font-size:30px}
+  .workbench{padding:16px;min-height:0}
+  .fan{height:340px}
+  .fan .card{width:130px;height:256px;top:24px}
+  .fan .card:nth-child(1){left:calc(50% - 65px - 96px)}
+  .fan .card:nth-child(2){left:calc(50% - 65px - 32px)}
+  .fan .card:nth-child(3){left:calc(50% - 65px + 32px)}
+  .fan .card:nth-child(4){left:calc(50% - 65px + 96px)}
+  .fan .card .label{display:none}
+  .stages{padding:6px 16px}
+  .big-phone{width:300px;height:610px;border-radius:44px;padding:10px}
+  .big-phone .scr{border-radius:35px}
+  .next{grid-template-columns:minmax(0,1fr)}
+  .manage{grid-template-columns:minmax(0,1fr)}
+  .d-head h1{font-size:30px}
+  .d-head .btn-quiet{margin-left:0}
+  .sharebig{grid-template-columns:minmax(0,1fr)}
+  .sharebig .qr{max-width:200px}
+  .stats{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+  .d-card{padding:18px;border-radius:20px}
+  .stat b{font-size:34px}
+  .tbl .hide-s{display:none}
+  .tabbar{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px;padding:8px 12px calc(8px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line)}
+  .tabbar button{min-height:48px;border:0;border-radius:var(--r-pill);background:transparent;font-weight:800;font-size:15px;display:flex;align-items:center;justify-content:center;gap:8px;color:var(--ink-2);cursor:pointer}
+  .tabbar button[aria-pressed=true]{background:var(--ink);color:#fff}
+  .tabbar button{font-size:14px;gap:6px}
+  #tbManage{display:none}
+  #tbChat{position:relative}
+  body[data-state=d][data-pane=canvas] #tbChat::after{content:"";position:absolute;top:10px;right:calc(50% - 34px);width:9px;height:9px;border-radius:50%;background:var(--bad);box-shadow:0 0 0 2px var(--card)}
+  body[data-state=d] #tbManage,body[data-state=e] #tbManage{display:flex}
+}
+@media (min-width:721px){ .top .more{display:none} }
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body data-state="b" data-pane="canvas">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M12 8v6M9.5 11.5L12 14l2.5-2.5"/></symbol>
+  <symbol id="i-retry" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7z"/><path d="M10 12h6M10 16h4"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3l2.2 5.6L20 9.3l-4.5 3.8L17 19l-5-3.1L7 19l1.5-5.9L4 9.3l5.8-.7z"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="3"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></symbol>
+  <symbol id="i-people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c.6-3.4 3-5.5 6-5.5s5.4 2.1 6 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16.5 14.3c2.3.2 4 1.9 4.5 4.7"/></symbol>
+  <symbol id="i-screen" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M4 9h16"/></symbol>
+  <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.2 0 1.8-.8 1.8-1.7 0-1.3-1.2-1.6-1.2-2.8 0-1 .8-1.6 1.8-1.6H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M5 18.5V7a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H8.5z"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="3"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
+</svg>
+
+<header class="top">
+  <a class="logo-mark" href="home.html" aria-label="내 앱으로"></a>
+  <a class="back" href="home.html"><svg class="i"><use href="#i-back"/></svg><span>내 앱</span></a>
+  <div class="app-title">
+    <span class="app-icon" aria-hidden="true"></span>
+    <div style="min-width:0"><b id="appName">오늘의 빵</b><small id="appSub">설계서를 확인하는 중이에요</small></div>
+  </div>
+  <div class="progress-pill" aria-label="진행 단계">
+    <span id="pp1"><i></i>설계서</span><span id="pp2"><i></i>만들기</span><span id="pp3"><i></i>완성</span>
+  </div>
+  <div class="top-tabs" role="group" aria-label="화면 바꾸기">
+    <button type="button" id="tabMake" aria-pressed="true">만들기</button>
+    <button type="button" id="tabManage" aria-pressed="false">앱 관리</button>
+  </div>
+  <button class="btn btn-ghost more" type="button" aria-label="더 보기" style="padding:0 10px"><svg class="i"><use href="#i-more"/></svg></button>
+  <button class="avatar" type="button" aria-label="내 계정">나</button>
+</header>
+
+<nav class="mock" aria-label="목업 상태 고르기">
+  <span>목업 상태</span>
+  <button type="button" data-s="a">a. 첫 대화</button>
+  <button type="button" data-s="b">b. 설계서 고치기</button>
+  <button type="button" data-s="c">c. 만드는 중</button>
+  <button type="button" data-s="d">d. 완성 · 고치기 실패</button>
+  <button type="button" data-s="e">e. 앱 관리</button>
+</nav>
+
+<div class="main">
+  <!-- ================= chat ================= -->
+  <aside class="chat" aria-label="AI와 대화">
+    <div class="log" id="log" aria-live="polite"></div>
+    <div class="composer">
+      <div class="suggest" id="suggest"></div>
+      <form class="box" onsubmit="event.preventDefault()">
+        <label class="sr" for="msg">AI에게 보낼 말</label>
+        <textarea id="msg" rows="2" placeholder="바꾸고 싶은 점을 편하게 말해 주세요"></textarea>
+        <div class="box-row">
+          <label class="sr" for="model">AI 꼼꼼함</label>
+          <select id="model"><option>빠르게</option><option selected>보통</option><option>꼼꼼하게 (더 오래 걸려요)</option></select>
+          <button class="send" type="submit" aria-label="보내기"><svg class="i"><use href="#i-send"/></svg></button>
+        </div>
+      </form>
+      <p class="hint" id="hint">Enter로 보내고, Shift+Enter로 줄을 바꿔요.</p>
+    </div>
+  </aside>
+
+  <!-- ================= canvas ================= -->
+  <main class="canvas" id="canvas">
+
+    <!-- a/b : 설계서 -->
+    <section class="view" id="v-sheet" aria-label="설계서">
+      <article class="doc">
+        <div class="doc-head">
+          <span class="doc-kicker"><svg class="i" style="width:16px;height:16px"><use href="#i-doc"/></svg>설계서</span>
+          <span class="writing"><span class="dots"><i></i><i></i><i></i></span>AI가 쓰는 중이에요</span>
+        </div>
+        <div class="fill" data-o="0">
+          <label class="sr" for="dn">앱 이름</label>
+          <input class="doc-name" id="dn" value="오늘의 빵">
+          <label class="sr" for="d1">한 줄 소개</label>
+          <textarea class="doc-one" id="d1" rows="1">빵을 미리 주문하고 가게에서 찾아가는 앱이에요</textarea>
+          <p class="ai-note"><span class="tag tag-ai"><svg class="i" style="width:14px;height:14px"><use href="#i-star"/></svg>AI가 추가</span><span class="tag tag-ai">AI가 정함</span>이 붙은 것은 말씀하지 않았지만 AI가 넣은 거예요. 그대로 두면 그대로 만들어요.</p>
+        </div>
+
+        <section class="sec fill" data-o="1">
+          <div class="sec-h"><span class="ico" style="background:var(--peach)"><svg class="i"><use href="#i-check"/></svg></span><h2>기능</h2></div>
+          <p class="sec-desc">꺼 둔 기능은 만들지 않아요. 켜면 만들어요.</p>
+          <div class="feat"><div class="t"><b>오늘 구운 빵 목록</b><span>빵 이름, 가격, 남은 개수를 보여 줘요</span></div><label class="switch"><input type="checkbox" checked aria-label="오늘 구운 빵 목록"><i></i></label></div>
+          <div class="feat"><div class="t"><b>미리 주문하기</b><span>개수를 골라 주문하고, 주문 번호를 받아요</span></div><label class="switch"><input type="checkbox" checked aria-label="미리 주문하기"><i></i></label></div>
+          <div class="feat"><div class="t"><b>찾으러 갈 시간 고르기 <span class="tag tag-ai">AI가 추가</span></b><span>30분 단위로 시간을 골라요</span></div><label class="switch"><input type="checkbox" checked aria-label="찾으러 갈 시간 고르기"><i></i></label></div>
+          <div class="feat"><div class="t"><b>사장님 주문 확인 <span class="tag tag-ai">AI가 추가</span></b><span>오늘 들어온 주문을 시간 순서로 보고 ‘찾아감’으로 표시해요</span></div><label class="switch"><input type="checkbox" checked aria-label="사장님 주문 확인"><i></i></label></div>
+          <div class="feat off"><div class="t"><b>빵 후기 남기기 <span class="tag tag-ai">AI가 추가</span></b><span>찾아간 손님이 별점과 한 줄 후기를 남겨요</span></div><label class="switch"><input type="checkbox" aria-label="빵 후기 남기기"><i></i></label></div>
+          <div class="add-feat"><label class="sr" for="nf">더 넣을 기능</label><input id="nf" placeholder="더 넣을 기능 이름 (예: 단골 도장)"><button class="btn btn-quiet" type="button"><svg class="i"><use href="#i-plus"/></svg>넣기</button></div>
+        </section>
+        
+        <section class="sec fill" data-o="2">
+          <div class="sec-h"><span class="ico" style="background:var(--sky)"><svg class="i"><use href="#i-screen"/></svg></span><h2>화면</h2></div>
+          <p class="sec-desc">이 네 화면으로 만들어요. 화면을 누르면 그 화면의 기능을 볼 수 있어요.</p>
+          <div class="screens">
+            <div class="scr-card"><div class="wire" aria-hidden="true"><i class="h"></i><i></i><i class="s"></i><i></i><i class="s"></i></div><b>빵 목록</b><small>첫 화면</small></div>
+            <div class="scr-card"><div class="wire" aria-hidden="true"><i class="s"></i><i class="h"></i><i></i><i class="b"></i></div><b>주문하기</b><small>개수, 시간</small></div>
+            <div class="scr-card"><div class="wire" aria-hidden="true"><i class="h"></i><i class="s"></i><i></i></div><b>내 주문</b><small>주문 번호</small></div>
+            <div class="scr-card"><div class="wire" aria-hidden="true"><i class="s"></i><i></i><i></i><i></i><i></i></div><b>오늘 주문</b><small>사장님만</small></div>
+          </div>
+        </section>
+        
+        <section class="sec fill" data-o="3">
+          <div class="sec-h"><span class="ico" style="background:var(--mint)"><svg class="i"><use href="#i-people"/></svg></span><h2>누가 무엇을 보고 바꾸는지</h2><span class="tag tag-ai">AI가 정함</span></div>
+          <p class="sec-desc">다르게 하고 싶으면 대화로 말해 주세요. 예: “손님도 다른 사람 주문 수를 볼 수 있게 해 줘”</p>
+          <div class="who">
+            <div class="who-row"><span class="role"><i style="background:var(--peach)"></i>손님</span><ul><li>빵 목록을 볼 수 있어요</li><li>자기 주문만 보고, 찾기 전까지 취소할 수 있어요</li></ul></div>
+            <div class="who-row"><span class="role"><i style="background:var(--butter)"></i>사장님</span><ul><li>모든 주문을 보고 ‘찾아감’으로 바꿀 수 있어요</li><li>빵 이름, 가격, 남은 개수를 바꿀 수 있어요</li></ul></div>
+          </div>
+        </section>
+
+        <section class="sec fill" data-o="4">
+          <div class="sec-h"><span class="ico" style="background:var(--lilac)"><svg class="i"><use href="#i-lock"/></svg></span><h2>로그인 방식</h2></div>
+          <p class="sec-desc">손님이 앱을 어떻게 쓰기 시작하는지 골라요.</p>
+          <div class="choices" role="radiogroup" aria-label="로그인 방식">
+            <label class="choice"><input type="radio" name="login"><b>로그인 없음</b><span>앱을 처음 열면 그 휴대폰이 바로 사용자가 돼요. 휴대폰을 바꾸면 기록을 이어 쓸 수 없어요.</span></label>
+            <label class="choice"><input type="radio" name="login" checked><b>이메일 <span class="tag tag-me">내가 정함</span></b><span>가입한 뒤 받은 확인 메일의 링크를 눌러야 쓸 수 있어요.</span></label>
+            <div class="choice na"><b>카카오 로그인</b><span>아직 안 돼요. 준비되면 여기서 고를 수 있어요.</span></div>
+          </div>
+        </section>
+
+        <section class="sec fill" data-o="5">
+          <div class="sec-h"><span class="ico" style="background:var(--butter)"><svg class="i"><use href="#i-palette"/></svg></span><h2>분위기</h2></div>
+          <p class="sec-desc">앱의 색과 글자, 모서리 모양이 함께 바뀌어요.</p>
+          <div class="moods" role="radiogroup" aria-label="분위기">
+            <label class="mood" style="--mbg:#FBF1E4;--mink:#3B2A1C;--m:#B4532A"><input type="radio" name="mood" checked><div class="sw"><b></b><em></em><u></u></div><strong>포근한 카페풍</strong><small>베이지와 테라코타. 동네 카페, 베이커리</small></label>
+            <label class="mood" style="--mbg:#FFFFFF;--mink:#222;--m:#D63A20;--mr:12px"><input type="radio" name="mood"><div class="sw" style="box-shadow:inset 0 0 0 1px #eee"><b></b><em></em><u></u></div><strong>따뜻한 여행풍</strong><small>흰 바탕, 큰 사진 카드, 산호색</small></label>
+            <label class="mood" style="--mbg:#F1F8EA;--mink:#1D3A1F;--m:#2D7931"><input type="radio" name="mood"><div class="sw"><b></b><em></em><u></u></div><strong>싱그러운 건강풍</strong><small>연두빛 바탕에 잎사귀 초록</small></label>
+            <label class="mood" style="--mbg:#F5F6F8;--mink:#1F2937;--m:#2D5BE3"><input type="radio" name="mood"><div class="sw"><b></b><em></em><u></u></div><strong>깔끔한 기본</strong><small>차가운 회색에 파란 포인트 하나</small></label>
+            <label class="mood" style="--mbg:#F4F0FF;--mink:#24125E;--m:#6B4EFF;--mr:999px"><input type="radio" name="mood"><div class="sw"><b></b><em></em><u></u></div><strong>발랄한 놀이풍</strong><small>쨍한 보라와 파스텔, 통통한 버튼</small></label>
+            <label class="mood" style="--mbg:#F6F1E7;--mink:#111;--m:#B42318;--mr:0"><input type="radio" name="mood"><div class="sw"><b></b><em></em><u></u></div><strong>잡지풍</strong><small>종이색 바탕, 큰 검정 제목</small></label>
+          </div>
+          <div class="look-row">
+            <div class="seg" role="group" aria-label="밝기"><button type="button" aria-pressed="true">밝게</button><button type="button" aria-pressed="false">어둡게</button></div>
+            <button class="colorpick" type="button"><i></i>대표 색: 분위기 색 그대로</button>
+          </div>
+        </section>
+
+        <section class="sec fill" data-o="6">
+          <div class="sec-h"><span class="ico" style="background:var(--bad-soft)"><svg class="i" style="color:var(--bad)"><use href="#i-alert"/></svg></span><h2>아직 안 되는 것</h2></div>
+          <p class="sec-desc">대화에서 말씀하셨지만 지금은 만들 수 없는 것이에요. 만들기에는 영향이 없어요.</p>
+          <div class="cant"><ul>
+            <li><span class="tag tag-no">안 돼요</span><span>카카오 로그인 — 대신 이메일 로그인으로 만들어요.</span></li>
+            <li><span class="tag tag-no">안 돼요</span><span>앱 안에서 카드 결제 — 값은 가게에서 받는 것으로 적어 둘게요.</span></li>
+          </ul></div>
+        </section>
+
+        <div class="sk" aria-hidden="true"><i style="width:28%"></i><i></i><i style="width:80%"></i><i style="width:55%"></i><i style="width:70%"></i></div>
+        <div class="build-bar">
+          <p id="buildNote">켜 둔 기능 <b>4개</b>, 화면 <b>4개</b>로 만들어요. 보통 4~6분 걸려요.</p>
+          <button class="btn btn-main" type="button" id="buildBtn">이대로 만들기</button>
+        </div>
+      </article>
+
+      <aside class="side" aria-label="분위기 미리보기">
+        <div class="side-card">
+          <h3>이 분위기는 이렇게 보여요</h3>
+          <p>예시 화면이에요. 내용은 만든 뒤 달라져요.</p>
+          <div class="mini-phone" aria-hidden="true">
+            <div class="scr" style="font-size:10px">
+              <div class="notch"></div>
+              <div class="ap-head"><small>오늘의 빵</small><b style="font-size:16px">오늘 구운 빵</b></div>
+              <div class="ap-hero"><b style="font-size:12px">오후 3시에 소금빵이 나와요</b></div>
+              <div class="ap-list"><div class="ap-item"><span class="ap-thumb" style="width:28px;height:28px"></span><div><b style="font-size:11px">소금빵</b><em style="font-size:9.5px">12개 남음</em></div></div><div class="ap-item"><span class="ap-thumb" style="width:28px;height:28px;--mt:#E7B98A"></span><div><b style="font-size:11px">무화과 깜빠뉴</b><em style="font-size:9.5px">4개 남음</em></div></div></div>
+              <div class="ap-btn" style="font-size:11px;padding:8px">주문하기</div>
+            </div>
+          </div>
+        </div>
+        <div class="side-card">
+          <h3>만들기 전에 확인할 것</h3>
+          <p style="margin-top:8px;color:var(--ink-2);font-size:14px">AI가 정한 것 3개를 아직 안 보셨어요. 보라색 표시를 확인해 주세요.</p>
+        </div>
+      </aside>
+    </section>
+
+    <!-- c : 만드는 중 -->
+    <section class="view" id="v-build" aria-label="만드는 중">
+      <div class="build-head">
+        <div><p style="font-weight:700;color:var(--accent-ink);font-size:15px">오늘의 빵을</p><h1>만들고 있어요</h1></div>
+        <div class="clock" aria-live="off"><b id="clock">2:14</b><span>지났어요 · 보통 4~6분 걸려요</span></div>
+      </div>
+      <div class="bar" role="progressbar" aria-label="만들기 진행" aria-valuemin="0" aria-valuemax="6" aria-valuenow="3" id="pbar"><i id="pbarFill"></i></div>
+      <div class="now-card" aria-live="polite"><span class="pulse" aria-hidden="true"></span><div><p id="nowText">‘주문하기’ 화면을 그리고 있어요</p><small id="nowSub">개수 고르는 버튼과 시간 고르기 칸을 놓는 중</small></div></div>
+
+      <div class="workbench" aria-hidden="true">
+        <div class="fan" id="fan">
+          <div class="card"><div class="scr"><div class="notch"></div><div class="ap-head"><small>오늘의 빵</small><b style="font-size:14px">오늘 구운 빵</b></div><div class="ap-hero"><b style="font-size:11px">오후 3시 소금빵</b></div><div class="ap-list"><div class="ap-item"><span class="ap-thumb" style="width:26px;height:26px"></span><div><b style="font-size:10px">소금빵</b></div></div><div class="ap-item"><span class="ap-thumb" style="width:26px;height:26px;--mt:#E7B98A"></span><div><b style="font-size:10px">깜빠뉴</b></div></div></div></div><span class="label">빵 목록</span></div>
+          <div class="card"><div class="scr"><div class="notch"></div><div class="ap-head"><small>소금빵</small><b style="font-size:14px">주문하기</b></div><div class="slot" style="padding-top:8px"><span>1개</span><span class="on">2개</span><span>3개</span></div><div class="slot"><span>3:30</span><span class="on">4:00</span><span>4:30</span></div><div class="ap-btn" style="font-size:10px;padding:8px">6,000원 주문하기</div></div><span class="label">주문하기</span></div>
+          <div class="card"><div class="scr"><div class="notch"></div><div class="ap-head"><small>주문 번호</small><b style="font-size:20px">A-12</b></div><div class="ap-hero"><b style="font-size:11px">오후 4시에 찾아가요</b></div></div><span class="label">내 주문</span></div>
+          <div class="card"><div class="scr"><div class="notch"></div><div class="ap-head"><small>사장님</small><b style="font-size:14px">오늘 주문 18건</b></div><div class="ap-list"><div class="ap-item"><div><b style="font-size:10px">A-12 소금빵 2</b></div></div><div class="ap-item"><div><b style="font-size:10px">A-13 식빵 1</b></div></div><div class="ap-item"><div><b style="font-size:10px">A-14 깜빠뉴 1</b></div></div></div></div><span class="label">오늘 주문</span></div>
+        </div>
+      </div>
+
+      <ol class="stages" id="stages">
+        <li><span class="mark">1</span><div><b>설계서 읽기</b><span>기능 4개와 화면 4개를 확인했어요</span></div><em></em></li>
+        <li><span class="mark">2</span><div><b>저장할 칸 만들기</b><span>빵, 주문, 손님 정보를 담을 곳</span></div><em></em></li>
+        <li><span class="mark">3</span><div><b>화면 그리기</b><span>네 화면을 분위기에 맞춰 그려요</span></div><em></em></li>
+        <li><span class="mark">4</span><div><b>버튼과 기능 연결하기</b><span>누르면 실제로 주문이 저장되게</span></div><em></em></li>
+        <li><span class="mark">5</span><div><b>직접 눌러 보며 점검하기</b><span>안 되는 곳이 있으면 스스로 고쳐요</span></div><em></em></li>
+        <li><span class="mark">6</span><div><b>미리보기 준비하기</b><span>휴대폰 화면으로 띄워요</span></div><em></em></li>
+      </ol>
+
+      <div class="made"><h3>설계서의 기능이 하나씩 만들어지고 있어요</h3>
+        <ul id="madeList"><li data-k="1">오늘 구운 빵 목록</li><li data-k="3">미리 주문하기</li><li data-k="4">찾으러 갈 시간 고르기</li><li data-k="5">사장님 주문 확인</li></ul>
+      </div>
+
+      <div class="leave">
+        <p><b>창을 닫아도 계속 만들어요</b>다 되면 내 앱 목록에 ‘완성’으로 표시돼요. 메일로도 알려 드릴 수 있어요.</p>
+        <button class="btn btn-ink" type="button" id="notify" aria-pressed="false"><svg class="i"><use href="#i-bell"/></svg>다 되면 메일 받기</button>
+      </div>
+    </section>
+
+    <!-- d : 완성 -->
+    <section class="view" id="v-built" aria-label="완성된 앱 미리보기">
+      <div class="stagephone">
+        <div class="ph-bar"><span class="live"><i></i>지금 버전 3이 열려 있어요</span><button class="btn btn-quiet" type="button"><svg class="i"><use href="#i-retry"/></svg>처음 화면으로</button></div>
+        <div class="big-phone">
+          <div class="scr" id="app">
+            <div class="notch"></div>
+            <div class="pscreen on" data-p="home">
+              <div class="ap-head"><small>오늘의 빵</small><b>오늘 구운 빵</b></div>
+              <div class="ap-hero"><b>오후 3시에 소금빵이 나와요</b><br><span style="opacity:.92">지금 주문하면 따뜻할 때 찾아가요</span></div>
+              <div class="ap-list">
+                <button class="ap-item" data-go="order"><span class="ap-thumb" style="--mt:#F0CFA4"></span><div><b>소금빵</b><em>남은 개수 12개</em></div><span class="ap-price">3,000원</span></button>
+                <button class="ap-item" data-go="order"><span class="ap-thumb" style="--mt:#E7B98A"></span><div><b>무화과 깜빠뉴</b><em>남은 개수 4개</em></div><span class="ap-price">7,500원</span></button>
+                <button class="ap-item" data-go="order"><span class="ap-thumb" style="--mt:#F6DDB8"></span><div><b>우유 식빵</b><em>남은 개수 7개</em></div><span class="ap-price">5,000원</span></button>
+                <button class="ap-item" data-go="order"><span class="ap-thumb" style="--mt:#EFC28F"></span><div><b>앙버터</b><em>남은 개수 0개</em></div><span class="ap-price" style="color:#8a7a6a">다 팔렸어요</span></button>
+              </div>
+            </div>
+            <div class="pscreen" data-p="order">
+              <div class="ap-head"><small>소금빵 · 3,000원</small><b>주문하기</b></div>
+              <p style="padding:8px 16px 4px;font-weight:700">몇 개 주문할까요?</p>
+              <div class="slot"><span>1개</span><span class="on">2개</span><span>3개</span></div>
+              <p style="padding:12px 16px 4px;font-weight:700">언제 찾으러 오세요?</p>
+              <div class="slot"><span>3:30</span><span class="on">4:00</span><span>4:30</span><span>5:00</span><span>5:30</span><span>6:00</span></div>
+              <button class="ap-btn" style="margin-top:auto;margin-bottom:12px" data-go="mine">6,000원 주문하기</button>
+            </div>
+            <div class="pscreen" data-p="mine">
+              <div class="ap-head"><small>주문 번호</small><b style="font-size:34px">A-12</b></div>
+              <div class="ap-hero"><b>오후 4시에 찾으러 오세요</b><br>소금빵 2개 · 값은 가게에서 내요</div>
+              <div class="ap-list"><div class="ap-item"><div><b>찾기 전까지 취소할 수 있어요</b></div><span class="ap-price">취소</span></div></div>
+            </div>
+            <div class="ap-tabs" role="group" aria-label="앱 화면">
+              <button type="button" data-go="home" aria-pressed="true"><i></i>빵 목록</button>
+              <button type="button" data-go="order" aria-pressed="false"><i></i>주문</button>
+              <button type="button" data-go="mine" aria-pressed="false"><i></i>내 주문</button>
+            </div>
+          </div>
+        </div>
+        <p style="font-size:14px;color:var(--muted);text-align:center;max-width:30em">실제로 눌러 볼 수 있어요. 여기서 한 주문은 연습용이라 사장님 화면에 남지 않아요.</p>
+      </div>
+      <div class="next">
+        <div class="nx share">
+          <h3>친구에게 보내기</h3>
+          <p>링크를 받은 사람은 휴대폰에서 바로 열어요. 설치하지 않아도 돼요.</p>
+          <div class="linkbox"><span>app-builder.kr/a/today-bread</span><button class="btn btn-main" type="button"><svg class="i"><use href="#i-copy"/></svg>복사</button></div>
+        </div>
+        <div class="nx">
+          <h3>내 휴대폰에 설치하기</h3>
+          <p>안드로이드 휴대폰에 진짜 앱처럼 설치해요. 만드는 데 5분쯤 걸려요.</p>
+          <div class="acts"><button class="btn btn-quiet" type="button"><svg class="i"><use href="#i-phone"/></svg>설치 파일 만들기</button></div>
+        </div>
+        <div class="nx">
+          <h3>바뀐 기록</h3>
+          <ul class="hist">
+            <li class="bad"><b>방금</b><span>주문 알림 넣기 — 못 했어요, 버전 3 그대로예요</span></li>
+            <li><b>버전 3</b><span>빵이 다 팔리면 ‘다 팔렸어요’ 표시</span></li>
+            <li><b>버전 2</b><span>버튼 글자를 크게</span></li>
+            <li><b>버전 1</b><span>설계서대로 처음 만듦</span></li>
+          </ul>
+          <div class="acts"><button class="btn btn-ghost" type="button" style="padding:0 12px"><svg class="i"><use href="#i-doc"/></svg>이 앱의 설계서 보기</button></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- e : 앱 관리 -->
+    <section class="view" id="v-dash" aria-label="앱 관리">
+      <div class="d-head">
+        <h1>오늘의 빵 관리</h1>
+        <span class="status"><i></i>누구나 열 수 있어요</span>
+        <button class="btn btn-quiet" type="button"><svg class="i"><use href="#i-pause"/></svg>잠시 멈추기</button>
+      </div>
+      <div class="d-grid">
+        <div class="d-card sharebig">
+          <div>
+            <h2>손님에게 이 링크를 보내세요</h2>
+            <p class="sub" style="color:var(--ink-2);margin-top:8px">카톡이나 문자로 보내도 되고, 가게에 QR 코드를 붙여 둬도 돼요.</p>
+            <div class="linkbox"><span>app-builder.kr/a/today-bread</span><button class="btn btn-main" type="button"><svg class="i"><use href="#i-copy"/></svg>복사</button></div>
+            <div class="acts"><button class="btn btn-quiet" type="button">QR 코드 내려받기</button><button class="btn btn-ghost" type="button">새 링크 만들기</button></div>
+          </div>
+          <div class="qr" role="img" aria-label="앱 주소 QR 코드 (목업)"><svg viewBox="0 0 29 29" id="qr" shape-rendering="crispEdges"></svg></div>
+        </div>
+        <div class="d-card stats">
+          <div class="stat"><span>쓰는 사람</span><b>23명</b><span class="delta">이번 주 +6명</span></div>
+          <div class="stat"><span>이번 주 주문</span><b>41건</b><span class="delta">지난주보다 +12건</span></div>
+        </div>
+        <div class="d-card">
+          <h2>날짜별 주문</h2><p class="sub">최근 7일</p>
+          <div class="chart" role="img" aria-label="최근 7일 주문 수: 3, 5, 4, 8, 6, 9, 6건">
+            <div><i style="height:30%"></i><small>목</small></div><div><i style="height:50%"></i><small>금</small></div><div><i style="height:40%"></i><small>토</small></div><div><i style="height:80%"></i><small>일</small></div><div><i style="height:60%"></i><small>월</small></div><div><i style="height:90%"></i><small>화</small></div><div><i style="height:60%"></i><small>오늘</small></div>
+          </div>
+        </div>
+        <div class="d-card d-wide">
+          <div style="display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px"><div><h2>앱에 저장된 것</h2><p class="sub">손님 이름과 연락처 대신 ‘손님 1, 2’처럼 번호로 보여 줘요.</p></div></div>
+          <div class="tabs2" role="group" aria-label="데이터 종류"><button type="button" aria-pressed="true">주문 41</button><button type="button" aria-pressed="false">빵 6</button><button type="button" aria-pressed="false">손님 23</button></div>
+          <table class="tbl">
+            <thead><tr><th>주문 번호</th><th>손님</th><th>빵</th><th class="hide-s">찾을 시간</th><th>상태</th><th><span class="sr">고치기</span></th></tr></thead>
+            <tbody>
+              <tr><td><b>A-14</b></td><td>손님 7</td><td>깜빠뉴 1</td><td class="hide-s">오후 5:00</td><td><span class="pill p-wait">기다려요</span></td><td><button class="rowbtn" aria-label="A-14 고치기"><svg class="i"><use href="#i-more"/></svg></button></td></tr>
+              <tr><td><b>A-13</b></td><td>손님 3</td><td>우유 식빵 1</td><td class="hide-s">오후 4:30</td><td><span class="pill p-wait">기다려요</span></td><td><button class="rowbtn" aria-label="A-13 고치기"><svg class="i"><use href="#i-more"/></svg></button></td></tr>
+              <tr><td><b>A-12</b></td><td>손님 12</td><td>소금빵 2</td><td class="hide-s">오후 4:00</td><td><span class="pill p-done">찾아감</span></td><td><button class="rowbtn" aria-label="A-12 고치기"><svg class="i"><use href="#i-more"/></svg></button></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="manage">
+        <div class="d-card"><h2>로그인 방식</h2><p>지금은 <b>이메일</b>이에요. 바꾸면 앱도 새로 만들어요.</p><button class="btn btn-quiet" type="button">바꾸기</button></div>
+        <div class="d-card"><h2>내 휴대폰에 설치</h2><p>마지막으로 만든 설치 파일은 버전 2예요. 지금 앱은 버전 3이에요.</p><button class="btn btn-quiet" type="button"><svg class="i"><use href="#i-phone"/></svg>새로 만들기</button></div>
+        <div class="d-card danger"><h2>앱 지우기</h2><p>미리보기와 대화, 저장된 내용이 모두 사라지고 되돌릴 수 없어요.</p><button class="btn btn-quiet" type="button">이 앱 지우기</button></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<nav class="tabbar" aria-label="화면 고르기">
+  <button type="button" id="tbChat" aria-pressed="false"><svg class="i"><use href="#i-chat"/></svg>대화</button>
+  <button type="button" id="tbCanvas" aria-pressed="true"><svg class="i"><use href="#i-doc"/></svg><span id="tbCanvasLabel">설계서</span></button>
+  <button type="button" id="tbManage" aria-pressed="false"><svg class="i"><use href="#i-people"/></svg>앱 관리</button>
+</nav>
+
+<script>
+(function(){
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const body=document.body, log=$('#log'), suggest=$('#suggest');
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const ai=(t,extra='')=>`<div class="msg ai"><div class="by"><i></i>AI</div>${t}${extra}</div>`;
+const me=t=>`<div class="msg me">${t}</div>`;
+const first=me('동네 빵집을 하는데요, 손님이 빵을 미리 주문하고 정해진 시간에 찾으러 오는 앱이 있으면 좋겠어요. 사장님인 저는 오늘 주문을 한눈에 보고 싶어요.');
+const chats={
+ a: first + ai('좋아요! 주문하는 손님 화면과 사장님이 주문을 보는 화면으로 나눠서 설계서를 쓰고 있어요. 오른쪽에서 채워지는 걸 볼 수 있어요.','<div class="mini"><span class="dots"><i></i><i></i><i></i></span>설계서를 쓰는 중이에요</div>'),
+ b: first + ai('설계서를 다 썼어요. 말씀하지 않았지만 필요해 보이는 기능 3개는 보라색으로 표시해 뒀어요. 고칠 곳이 있으면 직접 바꾸거나 말해 주세요.')
+    + me('카카오로 로그인할 수 있어요?')
+    + ai('카카오 로그인은 아직 안 돼요. 대신 이메일로 가입하게 해 뒀어요. 설계서의 ‘아직 안 되는 것’에도 적어 뒀어요.'),
+ c: first + ai('설계서를 다 썼어요.') + me('이대로 만들어 주세요') + ai('만들기 시작했어요. 보통 4~6분 걸려요. 창을 닫아도 계속 만들고, 다 되면 알려 드릴게요.'),
+ d: '<span class="day">오늘</span>' + ai('다 만들었어요! 가운데 미리보기에서 직접 눌러 볼 수 있어요.') + me('빵이 다 팔리면 표시해 줘') + ai('‘다 팔렸어요’ 표시를 넣었어요. 버전 3이에요.')
+    + me('손님이 주문하면 제 휴대폰으로 알림이 오게 해 줘')
+    + `<div class="fail" role="alert"><h4><svg class="i"><use href="#i-alert"/></svg>주문 알림은 넣지 못했어요</h4><p>앱은 바꾸기 전 그대로예요(버전 3). 다시 해 보거나, 아래 방법으로 바꿔 말해 주세요.</p>
+      <div class="acts"><button class="btn btn-ink" type="button"><svg class="i"><use href="#i-retry"/></svg>다시 해 보기</button><button class="btn btn-quiet" type="button">‘새 주문’ 표시로 바꾸기</button></div>
+      <details><summary>자세히<svg class="i" style="width:16px;height:16px"><use href="#i-down"/></svg></summary><div class="more"><p>휴대폰 알림은 앱을 휴대폰에 설치했을 때만 보낼 수 있어요. 지금은 링크로 여는 앱이라 알림을 넣을 곳이 없었어요.</p><p>대신 사장님 화면에 새 주문이 오면 숫자 표시가 뜨게 할 수 있어요.</p><code>도움 요청 번호 R-0412</code></div></details></div>`
+};
+const sugg={a:[],b:['기능 하나 더 넣어 줘','사장님만 쓰는 화면 더','색을 더 밝게'],c:[],d:['버튼 색 바꾸기','첫 화면에 가게 위치','주문 마감 시간 넣기']};
+const hints={a:'AI가 설계서를 다 쓰면 고칠 수 있어요.',b:'설계서를 직접 고쳐도 되고, 말로 해도 돼요.',c:'만드는 동안 적어 두면, 다 만든 뒤에 이어서 고쳐요.',d:'Enter로 보내고, Shift+Enter로 줄을 바꿔요.'};
+const subs={a:'AI가 설계서를 쓰고 있어요',b:'설계서를 확인하는 중이에요',c:'만들고 있어요 · 2분째',d:'완성 · 버전 3',e:'완성 · 버전 3'};
+const canvasLabel={a:'설계서',b:'설계서',c:'진행',d:'미리보기',e:'미리보기'};
+let timers=[];
+function clear(){timers.forEach(t=>{clearInterval(t);clearTimeout(t)});timers=[];}
+
+function setState(s, pane){
+  clear();
+  body.dataset.state=s;
+  if(pane) body.dataset.pane=pane;
+  $$('.mock button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.s===s)));
+  log.innerHTML=chats[s]||chats.d;
+  log.scrollTop=log.scrollHeight;
+  suggest.innerHTML=(sugg[s]||[]).map(t=>`<button type="button">${t}</button>`).join('');
+  suggest.style.display=(sugg[s]||[]).length?'flex':'none';
+  $('#hint').textContent=hints[s]||'';
+  $('#appSub').textContent=subs[s];
+  $('#tbCanvasLabel').textContent=canvasLabel[s];
+  const step={a:1,b:1,c:2,d:3,e:3}[s];
+  [1,2,3].forEach(n=>{const el=$('#pp'+n);el.className=n<step?'done':n===step?'now':'';});
+  $('#tabMake').setAttribute('aria-pressed',String(s!=='e'));
+  $('#tabManage').setAttribute('aria-pressed',String(s==='e'));
+  const built=(s==='d'||s==='e');
+  $('#tabManage').setAttribute('aria-disabled',String(!built));
+  $('#tabManage').title=built?'':'앱을 다 만들면 열려요';
+  syncTabbar();
+  $('#canvas').scrollTop=0;
+  $('#buildBtn').textContent=s==='a'?'AI가 다 쓰면 만들 수 있어요':'이대로 만들기';
+  if(s==='a') runWriting(); else $$('.fill').forEach(f=>f.classList.add('shown'));
+  if(s==='c') runBuild();
+  if(s==='e') drawQR();
+  if(location.hash.slice(1,2)!==s) history.replaceState(null,'','#'+s+(pane?'-'+pane:''));
+}
+function syncTabbar(){
+  const e=body.dataset.state==='e', chat=!e&&body.dataset.pane==='chat';
+  $('#tbChat').setAttribute('aria-pressed',String(chat));
+  $('#tbCanvas').setAttribute('aria-pressed',String(!chat&&!e));
+  $('#tbManage').setAttribute('aria-pressed',String(e));
+}
+function runWriting(){
+  const fills=$$('.fill'); fills.forEach(f=>f.classList.remove('shown'));
+  const sks=$$('.sk'); sks.forEach(k=>k.style.display='');
+  const n=reduce?fills.length:3; // show the first sections, keep the rest "being written"
+  fills.forEach((f,i)=>{ if(i<n) timers.push(setTimeout(()=>f.classList.add('shown'), reduce?0:300+i*900)); });
+}
+const steps=[
+ ['설계서를 읽고 있어요','기능 4개와 화면 4개를 확인하는 중'],
+ ['저장할 칸을 만들고 있어요','빵, 주문, 손님 정보를 담을 곳'],
+ ['‘주문하기’ 화면을 그리고 있어요','개수 고르는 버튼과 시간 고르기 칸을 놓는 중'],
+ ['‘주문하기’ 버튼을 연결하고 있어요','누르면 주문이 실제로 저장되게 하는 중'],
+ ['직접 눌러 보며 점검하고 있어요','주문을 넣어 보고, 사장님 화면에 뜨는지 확인하는 중'],
+ ['미리보기를 준비하고 있어요','거의 다 됐어요']];
+const madeAt=[0,2,3,3,4,4];
+function runBuild(){
+  let secs=134, stage=2;
+  const clock=$('#clock'), lis=$$('#stages li'), cards=$$('#fan .card'), made=$$('#madeList li');
+  const times=['0:08','0:41','','','',''];
+  function paint(){
+    lis.forEach((li,i)=>{li.className=i<stage?'done':i===stage?'now':'todo';
+      li.querySelector('.mark').innerHTML=i<stage?'<svg class="i" style="width:16px;height:16px"><use href="#i-check"/></svg>':String(i+1);
+      li.querySelector('em').textContent=i<stage?(times[i]||''):i===stage?'지금':'';});
+    $('#nowText').textContent=steps[stage][0]; $('#nowSub').textContent=steps[stage][1];
+    $('#pbarFill').style.width=Math.round((stage+.5)/6*100)+'%'; $('#pbar').setAttribute('aria-valuenow',stage+1);
+    const ac=stage<2?-1:stage===2?1:stage===3?1:stage===4?3:3;
+    cards.forEach((c,i)=>{c.classList.toggle('active',i===ac);c.classList.toggle('todo',stage<=2?i>1:false);});
+    made.forEach((m,i)=>{const ok=i<madeAt[stage];m.classList.toggle('ok',ok);m.innerHTML=(ok?'<svg class="i" style="width:16px;height:16px"><use href="#i-check"/></svg>':'')+m.textContent;});
+  }
+  paint();
+  timers.push(setInterval(()=>{secs++;clock.textContent=Math.floor(secs/60)+':'+String(secs%60).padStart(2,'0');},1000));
+  if(!reduce) timers.push(setInterval(()=>{ if(stage<5){times[stage]=clock.textContent; stage++; paint();} },7000));
+}
+function drawQR(){
+  const svg=$('#qr'); if(svg.childElementCount) return;
+  let seed=7, r=()=> (seed=(seed*9301+49297)%233280)/233280, out='';
+  const finder=(x,y)=>`<rect x="${x}" y="${y}" width="7" height="7" fill="#241A12"/><rect x="${x+1}" y="${y+1}" width="5" height="5" fill="#fff"/><rect x="${x+2}" y="${y+2}" width="3" height="3" fill="#241A12"/>`;
+  for(let y=0;y<29;y++)for(let x=0;x<29;x++){
+    const inF=(x<8&&y<8)||(x>20&&y<8)||(x<8&&y>20); if(inF) continue;
+    if(r()>.52) out+=`<rect x="${x}" y="${y}" width="1" height="1" fill="#241A12"/>`;
+  }
+  svg.innerHTML=out+finder(0,0)+finder(22,0)+finder(0,22)+'<rect x="11.5" y="11.5" width="6" height="6" rx="1.6" fill="#FF6B2C" stroke="#fff" stroke-width=".8"/>';
+}
+// events
+$$('.mock button').forEach(b=>b.addEventListener('click',()=>setState(b.dataset.s)));
+$('#buildBtn').addEventListener('click',()=>setState('c'));
+$('#tabMake').addEventListener('click',()=>setState('d'));
+$('#tabManage').addEventListener('click',e=>{ if(e.currentTarget.getAttribute('aria-disabled')==='true') return; setState('e','canvas'); });
+$('#tbChat').addEventListener('click',()=>{ if(body.dataset.state==='e') setState('d','chat'); else {body.dataset.pane='chat';syncTabbar();} });
+$('#tbCanvas').addEventListener('click',()=>{ if(body.dataset.state==='e') setState('d','canvas'); else {body.dataset.pane='canvas';syncTabbar();} });
+$('#tbManage').addEventListener('click',()=>setState('e','canvas'));
+$('#notify').addEventListener('click',e=>{const on=e.currentTarget.getAttribute('aria-pressed')!=='true';e.currentTarget.setAttribute('aria-pressed',String(on));e.currentTarget.lastChild.textContent=on?'메일로 알려 드릴게요':'다 되면 메일 받기';});
+$$('.feat input').forEach(i=>i.addEventListener('change',()=>{i.closest('.feat').classList.toggle('off',!i.checked);
+  const n=$$('.feat input:checked').length;   $('#buildNote b').textContent=n+'개';}));
+$$('.seg button').forEach(b=>b.addEventListener('click',()=>{b.parentElement.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));}));
+$$('.tabs2 button').forEach(b=>b.addEventListener('click',()=>{b.parentElement.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));}));
+// fake app navigation
+$('#app').addEventListener('click',e=>{const t=e.target.closest('[data-go]'); if(!t) return;
+  const p=t.dataset.go; $$('#app .pscreen').forEach(s=>s.classList.toggle('on',s.dataset.p===p));
+  $$('#app .ap-tabs button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.go===p)));});
+$('#msg').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();}});
+// initial
+const h=location.hash.slice(1).split('-');
+setState(['a','b','c','d','e'].includes(h[0])?h[0]:'b', h[1]==='chat'?'chat':'canvas');
+})();
+</script>
+</body>
+</html>

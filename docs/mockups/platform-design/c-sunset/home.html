@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="ko" data-sky="sunset">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script>(function(){try{var s=localStorage.getItem('ab-sky');var q=/[?&]sky=(night|sunset)/.exec(location.search);if(q)s=q[1];if(s)document.documentElement.setAttribute('data-sky',s);}catch(e){}})();</script>
+<style>
+/* ===== Tokens ===== */
+:root {
+  /* reading surfaces: same in both skies */
+  --panel: #171229;          /* solid panel */
+  --panel-glass: rgba(23, 18, 41, .9);
+  --panel-2: #211a38;        /* raised inside a panel */
+  --panel-3: #2c2348;        /* inputs, hover */
+  --line: #8576ad;           /* input and control edges: 4.5:1 on panel, 3.6:1 on input fill */
+  --line-soft: #2f2747;
+  --ink: #f6f1ff;            /* body text 16.6:1 on panel */
+  --ink-2: #cfc4e4;          /* secondary 11:1 */
+  --ink-3: #a99cc4;          /* tertiary 6.9:1 */
+  --sun: #ffc65c;            /* primary action fill */
+  --sun-ink: #24102a;        /* text on sun 11.9:1 */
+  --pink: #ff6b9e;           /* AI marks 6.4:1 on panel */
+  --teal: #48e3d2;           /* on / ok 10.5:1 */
+  --coral: #ff8a6b;          /* warnings 7.4:1 */
+  --focus: #fff1a8;
+  --r-s: 10px; --r-m: 16px; --r-l: 24px;
+  --f-display: 'Black Han Sans', 'IBM Plex Sans KR', sans-serif;
+  --f-num: 'Anton', 'Black Han Sans', sans-serif;
+  --f-body: 'IBM Plex Sans KR', 'Apple SD Gothic Neo', sans-serif;
+  /* scene: 노을 */
+  --sky0: #1a1440; --sky1: #4b1f6b; --sky2: #c23a78; --sky3: #ff6168; --sky4: #ffb072;
+  --sun-core: #fff6d8; --sun-mid: #ffd27a; --sun-edge: #ff8a55;
+  --glow: #ff8a5c;
+  --city-far: #a2497f; --city-far2: #c5577a;
+  --city-near: #2b1238; --win: #ffd98a; --win-off: #3a1a46;
+  --neon-a: #ff5fae; --neon-b: #5ff2e4; --neon-op: .55;
+  --water0: #ff9a6e; --water1: #8a3570; --water2: #160f33;
+  --haze: #ffb79a; --haze-op: .55; --cloud: #ff9aa6; --cloud-under: #ffcf9a;
+  --palm: #13081c;
+  --refl: #ffe2a6;
+  --star-op: 0; --moon-op: 0; --sun-op: 1;
+  --scene-dim: rgba(14, 8, 28, 0);
+  color-scheme: dark;
+}
+:root[data-sky="night"] {
+  --sky0: #02051a; --sky1: #071233; --sky2: #161452; --sky3: #3d1766; --sky4: #a4227c;
+  --sun-core: #ff4fd0; --sun-mid: #c02bb0; --sun-edge: #5a1a7a;
+  --glow: #e02bd0;
+  --city-far: #1c1a4e; --city-far2: #2a1a5c;
+  --city-near: #070a22; --win: #ffcf73; --win-off: #12163a;
+  --neon-a: #ff2bd6; --neon-b: #22e6ff; --neon-op: 1;
+  --water0: #6a1670; --water1: #170d3e; --water2: #02041a;
+  --haze: #8a2be0; --haze-op: .35; --cloud: #2a2470; --cloud-under: #3c2a80;
+  --palm: #01020b;
+  --refl: #ff6ad8;
+  --star-op: .9; --moon-op: 1; --sun-op: 0;
+}
+
+/* ===== Base ===== */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: #0e0a1e; color: var(--ink);
+  font-family: var(--f-body); font-size: 16px; line-height: 1.6;
+  word-break: keep-all; overflow-wrap: anywhere; overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+button, input, textarea, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+a { color: inherit; }
+img, svg { display: block; max-width: 100%; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; border-radius: 6px; }
+[hidden] { display: none !important; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.skip { position: absolute; left: 12px; top: -60px; z-index: 100; background: var(--sun); color: var(--sun-ink); padding: 10px 14px; border-radius: 10px; font-weight: 700; }
+.skip:focus { top: 12px; }
+
+/* ===== Scene ===== */
+.sky { position: fixed; inset: 0; z-index: 0; overflow: hidden; background: var(--sky2); }
+.sky-svg { max-width: none; position: absolute; inset: -30px; width: calc(100% + 60px); height: calc(100% + 60px); }
+.sky-svg .px { transition: transform .9s cubic-bezier(.2, .7, .2, 1); will-change: transform; }
+.sky-svg stop { transition: stop-color 1.2s ease; }
+.l-stars circle { fill: #fff; opacity: var(--star-op); transition: opacity 1.2s; animation: twinkle 5s ease-in-out infinite; }
+.l-moon { fill: #f3eaff; opacity: var(--moon-op); filter: drop-shadow(0 0 18px rgba(230, 200, 255, .8)); transition: opacity 1.2s; }
+.l-sun { opacity: var(--sun-op); transition: opacity 1.2s, cy 1.6s cubic-bezier(.3, .6, .2, 1); }
+.l-bloom { mix-blend-mode: screen; transition: cy 1.6s; }
+.l-clouds ellipse { fill: var(--cloud); transition: fill 1.2s; }
+.l-clouds ellipse.under { fill: var(--cloud-under); opacity: .5; mix-blend-mode: screen; }
+.l-city, .l-cityrefl use { fill: var(--city-near); transition: fill 1.2s; }
+.l-cityrefl { opacity: .55; }
+.l-win rect { fill: var(--win-off); transition: fill .8s; }
+.l-win rect.on { fill: var(--win); }
+.l-neon rect { fill: none; stroke-width: 2; opacity: var(--neon-op); transition: opacity 1.2s; }
+.l-neon .na, .l-nrefl .na { stroke: var(--neon-a); fill: var(--neon-a); fill-opacity: .15; }
+.l-neon .nb, .l-nrefl .nb { stroke: var(--neon-b); fill: var(--neon-b); fill-opacity: .15; }
+.l-neon .na { animation: flicker 7s steps(1) infinite; }
+.l-nrefl rect { opacity: calc(var(--neon-op) * .8); fill-opacity: 1; stroke: none; animation: shimmer 3.2s ease-in-out infinite; }
+.l-refl rect { fill: var(--refl); mix-blend-mode: screen; opacity: .8; animation: shimmer 2.8s ease-in-out infinite; }
+.l-refl { transition: opacity 1.6s; }
+.l-horizon { fill: var(--sky4); opacity: .6; }
+.l-haze ellipse { fill: var(--haze); opacity: var(--haze-op); mix-blend-mode: screen; }
+.l-palm { fill: var(--palm); stroke: var(--palm); transition: fill 1.2s, stroke 1.2s; }
+.sky-grain {
+  position: absolute; inset: 0; opacity: .16; mix-blend-mode: overlay; pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1.4 -.2'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.sky-vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(120% 90% at 60% 55%, transparent 55%, rgba(8, 4, 20, .55)), var(--scene-dim); transition: background 1s; }
+@keyframes shimmer { 0%, 100% { opacity: .85; transform: translateX(0); } 50% { opacity: .35; transform: translateX(6px); } }
+@keyframes twinkle { 0%, 100% { opacity: var(--star-op); } 50% { opacity: calc(var(--star-op) * .35); } }
+@keyframes flicker { 0%, 61%, 64%, 100% { opacity: var(--neon-op); } 62%, 63.5% { opacity: calc(var(--neon-op) * .25); } }
+
+/* ===== Shared bits ===== */
+.brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; min-height: 44px; }
+.brand-mark { width: 30px; height: 30px; border-radius: 50%; position: relative; overflow: hidden; flex: none;
+  background: linear-gradient(180deg, #ffd27a 0 46%, #ff6168 46% 56%, #c23a78 56% 64%, #4b1f6b 64% 72%, #1a1440 72%); box-shadow: 0 0 18px rgba(255, 140, 90, .5); }
+.brand-name { font-family: var(--f-num); font-size: 21px; letter-spacing: .01em; text-transform: uppercase; line-height: 1; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 999px; border: 0; font-weight: 600; font-size: 15px; text-decoration: none; white-space: nowrap; transition: transform .15s, background .2s, box-shadow .2s; }
+.btn:active { transform: translateY(1px); }
+.btn-sun { background: var(--sun); color: var(--sun-ink); box-shadow: 0 6px 30px -6px rgba(255, 170, 80, .7); }
+.btn-sun:hover { background: #ffd27e; }
+.btn-ghost { background: rgba(20, 12, 40, .55); color: var(--ink); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .35); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.btn-ghost:hover { background: rgba(20, 12, 40, .75); }
+.btn-quiet { background: var(--panel-3); color: var(--ink); }
+.btn-quiet:hover { background: #382d58; }
+.btn-lg { min-height: 56px; padding: 0 28px; font-size: 17px; }
+
+.skyswitch { display: inline-flex; padding: 3px; border-radius: 999px; background: rgba(15, 8, 32, .6); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .22); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.skyswitch button { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; min-width: 44px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; font-size: 14px; font-weight: 600; color: #e9def9; }
+.skyswitch button svg { width: 16px; height: 16px; }
+.skyswitch button[aria-pressed="true"] { background: #fff4dc; color: #2a1236; }
+:root[data-sky="night"] .skyswitch button[aria-pressed="true"] { background: #2be6ff; color: #04112a; }
+
+.panel { background: var(--panel-glass); backdrop-filter: blur(22px) saturate(1.2); -webkit-backdrop-filter: blur(22px) saturate(1.2); border-radius: var(--r-l); box-shadow: 0 30px 80px -30px rgba(5, 0, 20, .8), inset 0 0 0 1px rgba(255, 255, 255, .07); }
+.tag-ai { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--pink); background: rgba(255, 107, 158, .12); padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.tag-ai::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+@media (max-width: 720px) {
+  .skyswitch button { min-height: 44px; }
+  .skyswitch .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .skyswitch button { padding: 0 13px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
+}
+
+</style>
+<title>내 앱 - App Builder</title>
+<style>
+.top { position: relative; z-index: 3; display: flex; align-items: center; gap: 12px; padding: 12px clamp(16px, 4vw, 48px); }
+.top .spacer { flex: 1; }
+.avatar { width: 44px; height: 44px; border-radius: 50%; border: 0; background: linear-gradient(135deg, #ff9a6e, #c23a78); color: #fff; font-weight: 700; }
+
+.hero { position: relative; z-index: 1; padding: clamp(40px, 9vh, 110px) clamp(16px, 4vw, 48px) clamp(48px, 9vh, 100px); }
+.hero-in { max-width: 860px; }
+.hero h1 { font-family: var(--f-display); font-weight: 400; font-size: clamp(44px, 6.4vw, 92px); line-height: .98; letter-spacing: -.035em; margin: 0 0 26px; color: #fff4e4; text-shadow: 0 0 50px rgba(255, 120, 90, .45), 0 2px 0 rgba(90, 10, 60, .35); }
+.ask { padding: 10px; border-radius: 26px; }
+.ask textarea { display: block; width: 100%; min-height: 96px; resize: vertical; border: 0; border-radius: 18px; background: var(--panel-3); box-shadow: inset 0 0 0 1.5px var(--line); padding: 16px 18px; font-size: 17px; line-height: 1.55; outline: none; }
+.ask textarea:focus { box-shadow: inset 0 0 0 2px var(--focus); }
+.ask textarea::placeholder { color: var(--ink-3); }
+.ask-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 4px 2px; }
+.ask-row p { flex: 1; margin: 0; font-size: 14px; color: var(--ink-2); min-width: 200px; }
+.ideas { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.ideas > span { width: 100%; font-size: 14px; font-weight: 600; color: #fff3ea; text-shadow: 0 1px 8px rgba(30,0,40,.8); }
+.idea { border: 0; min-height: 44px; padding: 0 16px; border-radius: 999px; background: rgba(15, 8, 32, .62); color: #fff6ee; font-size: 14.5px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); text-align: left; }
+.idea:hover { background: rgba(15, 8, 32, .82); }
+
+.list { position: relative; z-index: 2; background: rgba(16, 10, 34, .92); backdrop-filter: blur(26px); -webkit-backdrop-filter: blur(26px); border-radius: 32px 32px 0 0; min-height: 60vh; padding: 36px clamp(16px, 4vw, 48px) 64px; }
+.list-h { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-bottom: 22px; }
+.list-h h2 { font-family: var(--f-display); font-weight: 400; font-size: 36px; letter-spacing: -.02em; margin: 0; color: #fff4e4; }
+.list-h h2 small { font-family: var(--f-num); font-size: 24px; color: var(--ink-3); margin-left: 6px; }
+.list-h .spacer { flex: 1; }
+.filters { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 999px; background: var(--panel-2); }
+.filters button { border: 0; background: transparent; min-height: 40px; padding: 0 14px; border-radius: 999px; color: var(--ink-2); font-weight: 600; font-size: 14px; }
+.filters button[aria-pressed="true"] { background: var(--panel-3); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+.find { min-height: 44px; width: 240px; max-width: 100%; border: 0; border-radius: 12px; padding: 0 14px; background: var(--panel-3); box-shadow: inset 0 0 0 1.5px var(--line); outline: none; }
+.find:focus { box-shadow: inset 0 0 0 2px var(--focus); }
+.find::placeholder { color: var(--ink-3); }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 18px; list-style: none; margin: 0; padding: 0; }
+.app { position: relative; border-radius: 22px; background: var(--panel-2); overflow: hidden; display: flex; flex-direction: column; box-shadow: inset 0 0 0 1px rgba(255,255,255,.05); transition: transform .2s, box-shadow .2s; }
+.app:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), 0 20px 40px -20px rgba(0,0,0,.6); }
+.app .poster { height: 150px; background: linear-gradient(180deg, transparent 30%, rgba(20, 12, 40, .72)), var(--g); display: flex; align-items: flex-end; padding: 0 118px 12px 18px; }
+.app .mini { position: absolute; right: 22px; top: 16px; width: 80px; height: 134px; border-radius: 18px; padding: 4px; background: #07040f; transform: rotate(7deg); box-shadow: 0 20px 30px -12px rgba(0,0,0,.6); }
+.app .mini i { display: block; height: 100%; border-radius: 14px; background: linear-gradient(var(--h) 0 30%, var(--bg) 30%); position: relative; }
+.app .mini i::before { content: ''; position: absolute; left: 7px; right: 7px; top: 38%; height: 16px; border-radius: 6px; background: var(--a); }
+.app .mini i::after { content: ''; position: absolute; left: 7px; right: 20px; top: 56%; height: 34px; background: repeating-linear-gradient(var(--line-c) 0 6px, transparent 6px 12px); opacity: .25; --line-c: #000; }
+.app h3 { margin: 0; font-family: var(--f-display); font-weight: 400; font-size: 28px; line-height: 1.05; letter-spacing: -.02em; color: #fff; text-shadow: 0 2px 14px rgba(20, 0, 30, .6); }
+.app h3 a { text-decoration: none; }
+.app h3 a::after { content: ''; position: absolute; inset: 0; z-index: 1; }
+.app h3 a:focus-visible { outline: none; }
+.app:has(h3 a:focus-visible) { outline: 3px solid var(--focus); outline-offset: 3px; }
+.app .body { padding: 14px 18px 16px; display: grid; gap: 8px; }
+.st { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 600; }
+.st::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.st.ok { color: var(--teal); } .st.run { color: var(--sun); } .st.bad { color: var(--coral); } .st.draft { color: var(--pink); } .st.paused { color: var(--ink-2); }
+.app .sum { margin: 0; font-size: 14.5px; color: var(--ink-2); }
+.app .foot { display: flex; align-items: center; gap: 8px; margin-top: 2px; position: relative; z-index: 2; }
+.app .foot time { flex: 1; font-size: 13px; color: var(--ink-3); }
+.app .more { width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; color: var(--ink-2); display: grid; place-items: center; }
+.app .more:hover, .app .more[aria-expanded="true"] { background: var(--panel-3); color: var(--ink); }
+.app .go { position: relative; z-index: 2; min-height: 40px; padding: 0 14px; font-size: 14px; }
+.runbar { height: 4px; border-radius: 2px; background: #3a2f58; overflow: hidden; }
+.runbar i { display: block; height: 100%; width: 54%; background: linear-gradient(90deg, var(--pink), var(--sun)); }
+.menu { position: absolute; right: 12px; bottom: 60px; z-index: 5; min-width: 180px; padding: 6px; border-radius: 14px; background: #2a2146; box-shadow: 0 20px 40px rgba(0,0,0,.5), inset 0 0 0 1px var(--line); display: grid; }
+.menu button { border: 0; background: transparent; text-align: left; min-height: 44px; padding: 0 12px; border-radius: 10px; font-size: 14.5px; }
+.menu button:hover, .menu button:focus-visible { background: var(--panel-3); }
+.menu button.danger { color: var(--coral); }
+.moreall { display: flex; justify-content: center; margin-top: 28px; }
+.empty { display: none; padding: 40px 0; text-align: center; color: var(--ink-2); }
+
+@media (max-width: 720px) {
+  .top { padding: 8px 12px 8px 16px; }
+  .hero { padding: 28px 16px 40px; }
+  .hero h1 { font-size: 44px; }
+  .ask-row .btn { width: 100%; }
+  .list { padding: 28px 16px 48px; border-radius: 24px 24px 0 0; }
+  .list-h h2 { font-size: 30px; }
+  .list-h .spacer { display: none; }
+  .filters { width: 100%; justify-content: space-between; }
+  .filters button { min-height: 44px; flex: 1 0 auto; padding: 0 10px; }
+  .find { width: 100%; }
+  .grid { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#ask">새 앱 설명으로 건너뛰기</a>
+<div class="sky" id="sky"></div>
+
+<header class="top">
+  <a class="brand" href="landing.html" aria-label="App Builder 소개"><span class="brand-mark" aria-hidden="true"></span><span class="brand-name">App Builder</span></a>
+  <span class="spacer"></span>
+  <div class="skyswitch" role="group" aria-label="배경 분위기">
+  <button type="button" data-sky-set="sunset" aria-pressed="true" aria-label="노을"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="9" r="3.6" fill="currentColor"/><path d="M1 13h14M3.5 4.5l1.2 1.2M8 2v1.8M12.5 4.5l-1.2 1.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="lbl">노을</span></button>
+  <button type="button" data-sky-set="night" aria-pressed="false" aria-label="밤"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11.8 10.6A5.4 5.4 0 0 1 5.4 4.2a5.6 5.6 0 1 0 6.4 6.4Z" fill="currentColor"/></svg><span class="lbl">밤</span></button>
+</div>
+  <button class="avatar" type="button" aria-label="내 계정">준</button>
+</header>
+
+<main>
+  <section class="hero" aria-labelledby="h">
+    <div class="hero-in">
+      <h1 id="h">오늘은 어떤 앱을<br>만들어 볼까요?</h1>
+      <form class="ask panel" onsubmit="location.href='workspace.html';return false">
+        <label class="sr" for="ask">만들고 싶은 앱 설명</label>
+        <textarea id="ask" placeholder="누가 쓰는지, 무엇을 하고 싶은지 편하게 적어 주세요. 예: 우리 동아리 회원들이 모임 때마다 출석을 누르는 앱"></textarea>
+        <div class="ask-row">
+          <p>보내면 AI가 설계서를 먼저 보여 드려요. 만들기 전에 얼마든지 고칠 수 있어요.</p>
+          <button class="btn btn-sun btn-lg" type="submit">설계서 받기</button>
+        </div>
+      </form>
+      <div class="ideas">
+        <button class="idea" type="button">손님이 미리 담아 두는 빵집 예약 앱</button>
+        <button class="idea" type="button">반 아이들이 매일 푸는 단어 퀴즈 게임</button>
+        <button class="idea" type="button">유통기한을 알려 주는 냉장고 관리 앱</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="list" aria-labelledby="mine">
+    <div class="list-h">
+      <h2 id="mine">내 앱<small>6</small></h2>
+      <span class="spacer"></span>
+      <div class="filters" role="group" aria-label="상태로 보기">
+        <button type="button" aria-pressed="true" data-f="all">전체</button>
+        <button type="button" aria-pressed="false" data-f="ok">열려 있어요</button>
+        <button type="button" aria-pressed="false" data-f="run">만드는 중</button>
+        <button type="button" aria-pressed="false" data-f="need">손볼 것</button>
+      </div>
+      <label class="sr" for="find">내 앱 찾기</label>
+      <input class="find" id="find" type="search" placeholder="앱 이름으로 찾기">
+    </div>
+    <ul class="grid" id="grid"></ul>
+    <p class="empty" id="empty">찾는 앱이 없어요. 위에서 새로 만들어 보세요.</p>
+    <div class="moreall"><button class="btn btn-quiet" type="button">이전 앱 더 보기</button></div>
+  </section>
+</main>
+
+<script>
+/* Scene engine: builds the dusk bay as inline SVG. No images, no requests.
+   Layers (back to front): sky, stars, moon, bloom, sun, clouds, far city,
+   near city (+windows, neon), water, reflections, haze, palms. Colours come
+   from CSS variables so the 노을/밤 toggle only swaps variables. */
+(function () {
+  var NS = 'http://www.w3.org/2000/svg';
+  var W = 1600, H = 900, HZ = 640; // horizon
+  function rng(seed) { var s = seed % 2147483647; if (s <= 0) s += 2147483646; return function () { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
+  function f(n) { return Math.round(n * 10) / 10; }
+
+  /* ---------- palms: tapered trunk + feathered fronds ---------- */
+  function palm(x, baseY, h, lean, sc, seed) {
+    var r = rng(seed), out = '';
+    var tx = x + lean, ty = baseY - h, cx = x + lean * 0.1 + 10 * sc, cy = baseY - h * 0.5;
+    var L = [], R = [];
+    for (var i = 0; i <= 24; i++) {
+      var t = i / 24, mt = 1 - t;
+      var px = mt * mt * x + 2 * mt * t * cx + t * t * tx, py = mt * mt * baseY + 2 * mt * t * cy + t * t * ty;
+      var dx = 2 * mt * (cx - x) + 2 * t * (tx - cx), dy = 2 * mt * (cy - baseY) + 2 * t * (ty - cy);
+      var len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
+      var w = (13 - 7.5 * t) * sc + (i % 3 === 0 ? 1.4 * sc : 0); // ring bumps
+      L.push(f(px + nx * w) + ' ' + f(py + ny * w)); R.unshift(f(px - nx * w) + ' ' + f(py - ny * w));
+    }
+    out += '<path d="M' + L.join(' L') + ' L' + R.join(' L') + 'Z"/>';
+    // crown boss
+    out += '<ellipse cx="' + f(tx) + '" cy="' + f(ty + 4 * sc) + '" rx="' + f(12 * sc) + '" ry="' + f(9 * sc) + '"/>';
+    var n = 11, lines = '', spines = '';
+    for (var k = 0; k < n; k++) {
+      var a = (-178 + k * (176 / (n - 1)) + (r() - 0.5) * 16) * Math.PI / 180;
+      var Lf = (120 + r() * 80) * sc;
+      var ux = Math.cos(a), uy = Math.sin(a);
+      var droop = Lf * (0.55 + r() * 0.25) * (1 - Math.abs(uy) * 0.35);
+      var ex = tx + ux * Lf, ey = ty + uy * Lf * 0.55 + droop;
+      var qx = tx + ux * Lf * 0.55, qy = ty + uy * Lf * 0.7 - Lf * 0.12;
+      spines += 'M' + f(tx) + ' ' + f(ty) + ' Q' + f(qx) + ' ' + f(qy) + ' ' + f(ex) + ' ' + f(ey);
+      for (var j = 2; j <= 26; j++) {
+        var t2 = j / 26, m2 = 1 - t2;
+        var sx = m2 * m2 * tx + 2 * m2 * t2 * qx + t2 * t2 * ex, sy = m2 * m2 * ty + 2 * m2 * t2 * qy + t2 * t2 * ey;
+        var ddx = 2 * m2 * (qx - tx) + 2 * t2 * (ex - qx), ddy = 2 * m2 * (qy - ty) + 2 * t2 * (ey - qy);
+        var dl = Math.hypot(ddx, ddy) || 1; ddx /= dl; ddy /= dl;
+        var ll = (30 - 18 * t2) * sc * (0.8 + r() * 0.4);
+        // leaflets hang: rotate spine dir by +-55deg, then pull down
+        for (var sgn = -1; sgn <= 1; sgn += 2) {
+          var ang = sgn * 0.95;
+          var lx = ddx * Math.cos(ang) - ddy * Math.sin(ang), ly = ddx * Math.sin(ang) + ddy * Math.cos(ang);
+          ly += 0.9; var lm = Math.hypot(lx, ly); lx /= lm; ly /= lm;
+          lines += 'M' + f(sx) + ' ' + f(sy) + 'l' + f(lx * ll) + ' ' + f(ly * ll);
+        }
+      }
+    }
+    out += '<path d="' + spines + '" fill="none" stroke-width="' + f(3.2 * sc) + '" stroke-linecap="round"/>';
+    out += '<path d="' + lines + '" fill="none" stroke-width="' + f(2.1 * sc) + '" stroke-linecap="round"/>';
+    return out;
+  }
+
+  /* ---------- city ---------- */
+  function city(seed, opts) {
+    var r = rng(seed), b = '', wins = [], neon = '', x = opts.x0;
+    while (x < opts.x1) {
+      var w = opts.wMin + r() * (opts.wMax - opts.wMin);
+      var bell = Math.exp(-Math.pow((x - opts.peak) / opts.spread, 2));
+      var h = opts.hMin + (opts.hMax - opts.hMin) * (0.35 + 0.65 * bell) * (0.45 + r() * 0.55);
+      var top = HZ - h;
+      b += '<rect x="' + f(x) + '" y="' + f(top) + '" width="' + f(w + 0.6) + '" height="' + f(h + 2) + '"/>';
+      if (opts.deco && r() < 0.55) { // stepped art-deco crown
+        var s1 = w * 0.7, s2 = w * 0.4, sh = 8 + r() * 12;
+        b += '<rect x="' + f(x + (w - s1) / 2) + '" y="' + f(top - sh) + '" width="' + f(s1) + '" height="' + f(sh + 1) + '"/>';
+        b += '<rect x="' + f(x + (w - s2) / 2) + '" y="' + f(top - sh * 1.9) + '" width="' + f(s2) + '" height="' + f(sh + 1) + '"/>';
+        if (r() < 0.5) b += '<rect x="' + f(x + w / 2 - 1.2) + '" y="' + f(top - sh * 1.9 - 28) + '" width="2.4" height="30"/>';
+      }
+      if (opts.windows) {
+        for (var wy = top + 8; wy < HZ - 6; wy += 9) {
+          for (var wx = x + 4; wx < x + w - 5; wx += 7) {
+            if (r() < 0.62) wins.push([f(wx), f(wy), r()]);
+          }
+        }
+      }
+      if (opts.neon && h > opts.hMin + 40 && r() < 0.35) {
+        var nw = Math.min(w - 8, 46), ny = top + 14 + r() * 30, cls = r() < 0.5 ? 'na' : 'nb';
+        neon += '<rect class="' + cls + '" x="' + f(x + (w - nw) / 2) + '" y="' + f(ny) + '" width="' + f(nw) + '" height="9" rx="4.5"/>';
+        if (r() < 0.6) neon += '<rect class="' + (cls === 'na' ? 'nb' : 'na') + '" x="' + f(x + w - 7) + '" y="' + f(ny + 18) + '" width="5" height="' + f(30 + r() * 30) + '" rx="2.5"/>';
+      }
+      x += w + (r() < 0.2 ? r() * 14 : 0);
+    }
+    wins.sort(function (a, c) { return a[2] - c[2]; });
+    return { b: b, wins: wins, neon: neon };
+  }
+
+  function build(el, o) {
+    o = o || {};
+    // fit the composition to the visible slice of the 1600x900 canvas
+    var aw = el.clientWidth || innerWidth, ah = el.clientHeight || innerHeight;
+    var visW = Math.min(W, H * aw / ah), vx0 = (W - visW) / 2, vx1 = vx0 + visW;
+    var narrow = visW < 900;
+    var sunX = o.sunX || Math.round(vx0 + visW * (narrow ? 0.62 : 0.68));
+    var pl = narrow ? [vx0 - 40, vx0 + 30, vx1 + 40, vx1 - 10] : [vx0 + 70, vx0 + 205, vx1 - 75, vx1 - 190];
+    var ps = narrow ? 0.62 : 1;
+    var far = city(7, { x0: -20, x1: 1240, wMin: 18, wMax: 46, hMin: 26, hMax: 120, peak: 520, spread: 420, deco: false });
+    var near = city(31, { x0: 140, x1: 980, wMin: 26, wMax: 64, hMin: 40, hMax: 230, peak: 520, spread: 230, deco: true, windows: true, neon: true });
+    var winSvg = near.wins.map(function (w, i) { return '<rect data-i="' + i + '" x="' + w[0] + '" y="' + w[1] + '" width="3.4" height="4.4"/>'; }).join('');
+    var rs = rng(99), stars = '';
+    for (var i = 0; i < 110; i++) stars += '<circle cx="' + f(rs() * W) + '" cy="' + f(rs() * 420) + '" r="' + f(0.5 + rs() * 1.3) + '" style="animation-delay:' + f(rs() * 5) + 's"/>';
+    var rr = rng(5), refl = '';
+    for (var k = 0; k < 34; k++) {
+      var yy = HZ + 6 + Math.pow(k / 34, 1.35) * 250, ww = (150 - k * 2.6) * (0.55 + rr() * 0.7);
+      refl += '<rect x="' + f(-ww / 2 + (rr() - 0.5) * 24) + '" y="' + f(yy) + '" width="' + f(ww) + '" height="' + f(1.6 + k * 0.1) + '" rx="1" style="animation-delay:-' + f(rr() * 4) + 's"/>';
+    }
+    var rn = rng(17), nrefl = '';
+    for (var q = 0; q < 26; q++) { var nx = 220 + rn() * 740; nrefl += '<rect class="' + (rn() < 0.5 ? 'na' : 'nb') + '" x="' + f(nx) + '" y="' + f(HZ + 6 + rn() * 120) + '" width="' + f(6 + rn() * 26) + '" height="2" rx="1" style="animation-delay:-' + f(rn() * 4) + 's"/>'; }
+    var clouds = '';
+    [[300, 250, 420, 9], [760, 205, 520, 7], [1280, 300, 380, 10], [520, 360, 600, 6], [1060, 420, 460, 5], [180, 470, 300, 4]].forEach(function (c, i) {
+      clouds += '<ellipse cx="' + c[0] + '" cy="' + c[1] + '" rx="' + c[2] + '" ry="' + c[3] + '" style="opacity:' + (0.55 - i * 0.05) + '"/>';
+      clouds += '<ellipse class="under" cx="' + (c[0] + 30) + '" cy="' + (c[1] + c[3] * 0.9) + '" rx="' + (c[2] * 0.7) + '" ry="' + Math.max(2, c[3] * 0.35) + '"/>';
+    });
+
+    el.innerHTML =
+      '<svg class="sky-svg" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="xMidYMax slice" aria-hidden="true" focusable="false">' +
+      '<defs>' +
+      '<linearGradient id="gSky" x1="0" y1="0" x2="0" y2="1">' +
+      '<stop offset="0" style="stop-color:var(--sky0)"/><stop offset=".3" style="stop-color:var(--sky1)"/><stop offset=".52" style="stop-color:var(--sky2)"/><stop offset=".64" style="stop-color:var(--sky3)"/><stop offset=".711" style="stop-color:var(--sky4)"/><stop offset="1" style="stop-color:var(--sky4)"/></linearGradient>' +
+      '<linearGradient id="gWater" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--water0)"/><stop offset=".25" style="stop-color:var(--water1)"/><stop offset="1" style="stop-color:var(--water2)"/></linearGradient>' +
+      '<radialGradient id="gSun"><stop offset="0" style="stop-color:var(--sun-core)"/><stop offset=".55" style="stop-color:var(--sun-mid)"/><stop offset="1" style="stop-color:var(--sun-edge)"/></radialGradient>' +
+      '<radialGradient id="gBloom"><stop offset="0" style="stop-color:var(--glow);stop-opacity:.85"/><stop offset=".35" style="stop-color:var(--glow);stop-opacity:.35"/><stop offset="1" style="stop-color:var(--glow);stop-opacity:0"/></radialGradient>' +
+      '<linearGradient id="gCityFar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--city-far)"/><stop offset="1" style="stop-color:var(--city-far2)"/></linearGradient>' +
+      '<filter id="fBlur" x="-20%" y="-200%" width="140%" height="500%"><feGaussianBlur stdDeviation="10"/></filter>' +
+      '<filter id="fSoft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3"/></filter>' +
+      '<filter id="fGlow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>' +
+      '<clipPath id="cAbove"><rect x="0" y="0" width="' + W + '" height="' + HZ + '"/></clipPath>' +
+      '<clipPath id="cBelow"><rect x="0" y="' + HZ + '" width="' + W + '" height="' + (H - HZ) + '"/></clipPath>' +
+      '</defs>' +
+      '<rect width="' + W + '" height="' + H + '" fill="url(#gSky)"/>' +
+      '<g class="l-stars">' + stars + '</g>' +
+      '<circle class="l-moon" cx="' + Math.round(vx0 + visW * (narrow ? 0.3 : 0.62)) + '" cy="' + (narrow ? 230 : 310) + '" r="24"/>' +
+      '<g class="px" data-d="6"><circle class="l-bloom" cx="' + sunX + '" cy="560" r="560" fill="url(#gBloom)"/>' +
+      '<g clip-path="url(#cAbove)"><circle class="l-sun" cx="' + sunX + '" cy="540" r="96" fill="url(#gSun)"/></g></g>' +
+      '<g class="px l-clouds" data-d="10" filter="url(#fBlur)">' + clouds + '</g>' +
+      '<g class="px" data-d="14"><g class="l-cityfar" fill="url(#gCityFar)">' + far.b + '</g></g>' +
+      '<g class="px" data-d="22"><g class="l-city" id="cityNear">' + near.b + '</g><g class="l-win">' + winSvg + '</g><g class="l-neon" filter="url(#fGlow)">' + near.neon + '</g></g>' +
+      '<rect class="l-water" x="0" y="' + HZ + '" width="' + W + '" height="' + (H - HZ) + '" fill="url(#gWater)"/>' +
+      '<g class="px" data-d="22" clip-path="url(#cBelow)"><g class="l-cityrefl" transform="translate(0 ' + (2 * HZ) + ') scale(1 -1)" filter="url(#fSoft)"><use href="#cityNear"/></g></g>' +
+      '<g class="l-refl" transform="translate(' + sunX + ' 0)">' + refl + '</g>' +
+      '<g class="l-nrefl" filter="url(#fSoft)">' + nrefl + '</g>' +
+      '<rect class="l-horizon" x="0" y="' + (HZ - 1) + '" width="' + W + '" height="2"/>' +
+      '<g class="l-haze" filter="url(#fBlur)"><ellipse cx="560" cy="' + (HZ - 8) + '" rx="760" ry="26"/><ellipse cx="' + sunX + '" cy="' + (HZ + 10) + '" rx="520" ry="18"/></g>' +
+      '<g class="px l-palm" data-d="40">' +
+      palm(pl[0], 940, 560 * ps, 120 * ps, 1.05 * ps, 3) + palm(pl[1], 960, 430 * ps, 60 * ps, 0.82 * ps, 11) +
+      palm(pl[2], 950, 600 * ps, -150 * ps, 1.12 * ps, 23) + palm(pl[3], 980, 380 * ps, -40 * ps, 0.7 * ps, 41) +
+      '</g>' +
+      '</svg>' +
+      '<div class="sky-grain"></div><div class="sky-vignette"></div>';
+
+    var svg = el.querySelector('svg');
+    var winEls = Array.prototype.slice.call(el.querySelectorAll('.l-win rect'));
+    var sun = el.querySelector('.l-sun'), bloom = el.querySelector('.l-bloom'), refG = el.querySelector('.l-refl');
+    var api = {
+      el: el,
+      /* p in 0..1: dusk falls as the build progresses. sun sinks, windows light. */
+      setProgress: function (p, base) {
+        p = Math.max(0, Math.min(1, p));
+        base = base == null ? 0.18 : base;
+        sun.setAttribute('cy', f(470 + p * 250));
+        bloom.setAttribute('cy', f(520 + p * 120));
+        refG.style.opacity = String(1 - p * 0.75);
+        var lit = Math.round(winEls.length * (base + (1 - base) * p * 0.85));
+        for (var i = 0; i < winEls.length; i++) winEls[i].classList.toggle('on', i < lit);
+      }
+    };
+    api.setProgress(o.progress == null ? 0.25 : o.progress, o.base);
+
+    // parallax on pointer + scroll, skipped when reduced motion
+    var mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    var layers = Array.prototype.slice.call(svg.querySelectorAll('.px'));
+    var mx = 0, my = 0, sy = 0, raf = 0;
+    function apply() {
+      raf = 0;
+      layers.forEach(function (g) { var d = +g.getAttribute('data-d'); g.style.transform = 'translate(' + f(mx * d) + 'px,' + f(my * d * 0.4 + sy * d * 1.1) + 'px)'; });
+    }
+    function queue() { if (!raf) raf = requestAnimationFrame(apply); }
+    if (!mq.matches && !o.still) {
+      window.addEventListener('pointermove', function (e) { mx = (e.clientX / innerWidth - 0.5) * -1; my = (e.clientY / innerHeight - 0.5) * -1; queue(); }, { passive: true });
+      if (o.scroll) window.addEventListener('scroll', function () { sy = Math.min(scrollY / innerHeight, 1); queue(); }, { passive: true });
+    }
+    if (!el.__rs) {
+      el.__rs = true; var band = narrow, t = 0;
+      addEventListener('resize', function () { clearTimeout(t); t = setTimeout(function () {
+        var w2 = Math.min(W, H * el.clientWidth / el.clientHeight) < 900;
+        if (w2 !== band) { band = w2; var p = api.__p; var na = build(el, o); if (p != null) na.setProgress(p, o.base); if (o.onRebuild) o.onRebuild(na); }
+      }, 200); });
+    }
+    var sp = api.setProgress; api.setProgress = function (p, b) { api.__p = p; sp(p, b); };
+    return api;
+  }
+
+  /* 노을 / 밤 toggle, remembered per viewer */
+  function initSkyToggle() {
+    var root = document.documentElement, saved = null;
+    try { saved = localStorage.getItem('ab-sky'); } catch (e) {}
+    var q = /[?&]sky=(night|sunset)/.exec(location.search);
+    if (q) saved = q[1];
+    if (saved === 'night' || saved === 'sunset') root.setAttribute('data-sky', saved);
+    function sync() {
+      var cur = root.getAttribute('data-sky') || 'sunset';
+      document.querySelectorAll('[data-sky-set]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-sky-set') === cur)); });
+    }
+    document.querySelectorAll('[data-sky-set]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var v = b.getAttribute('data-sky-set'); root.setAttribute('data-sky', v);
+        try { localStorage.setItem('ab-sky', v); } catch (e) {}
+        sync();
+      });
+    });
+    sync();
+  }
+
+  window.Scene = { build: build, initSkyToggle: initSkyToggle };
+})();
+
+</script>
+<script>
+(function () {
+  Scene.build(document.getElementById('sky'), { progress: 0.3 });
+  Scene.initSkyToggle();
+  var APPS = [
+    ['동아리 출석부', 'ok', '열려 있어요', '회원 14명, 오늘 출석 9개', '오늘 오후 9:31에 바꿨어요', '열기', 'linear-gradient(160deg,#ffb04a,#ff5f7e 50%,#6a2280)', ['#ff5f7e', '#ffd23f', '#fff8ef']],
+    ['우리 반 단어 게임', 'run', '만드는 중, 2분 41초째', '화면 4개 중 3번째를 그리고 있어요', '보통 4~6분 걸려요', '보러 가기', 'linear-gradient(160deg,#22e6ff,#6b2bd6 50%,#140a3a)', ['#140a3a', '#22e6ff', '#0b0820']],
+    ['골목 빵집 예약', 'bad', '바꾸다가 멈췄어요', '바꾸기 전 앱은 그대로 열려 있어요', '어제 오후 6:02', '이어서 하기', 'linear-gradient(160deg,#ffd9a0,#d98a4e 50%,#4a2418)', ['#8a4b2a', '#f2c47a', '#fbf3e8']],
+    ['냉장고 재료 관리', 'draft', '설계서만 있어요', '기능 6개, 아직 만들지 않았어요', '12월 8일', '설계서 보기', 'linear-gradient(160deg,#d7f26b,#38c79a 50%,#0f4253)', ['#1f9e78', '#d7f26b', '#f3fbf5']],
+    ['아침 호흡 타이머', 'ok', '열려 있어요', '사용자 32명, 이번 주 118번 열렸어요', '12월 2일에 바꿨어요', '열기', 'linear-gradient(160deg,#c9d6ff,#8a8fd6 50%,#232a5a)', ['#5a63b8', '#c9d6ff', '#f2f3fb']],
+    ['음반 감상 기록', 'paused', '잠시 멈춰 있어요', '링크로 들어와도 열리지 않아요', '11월 14일', '다시 시작하기', 'linear-gradient(160deg,#f2e3c9,#c9655a 50%,#2a1730)', ['#1b1418', '#e0533d', '#f6efe4']]
+  ];
+  var grid = document.getElementById('grid');
+  grid.innerHTML = APPS.map(function (a, i) {
+    return '<li class="app" data-k="' + a[1] + '" data-n="' + a[0] + '">' +
+      '<div class="poster" style="--g:' + a[6] + '"><span class="mini" aria-hidden="true" style="--h:' + a[7][0] + ';--a:' + a[7][1] + ';--bg:' + a[7][2] + '"><i></i></span>' +
+      '<h3><a href="workspace.html?state=' + ({ ok: 'built', run: 'build', bad: 'built', draft: 'sheet', paused: 'dash' })[a[1]] + '">' + a[0] + '</a></h3></div>' +
+      '<div class="body"><span class="st ' + a[1] + '">' + a[2] + '</span>' + (a[1] === 'run' ? '<div class="runbar" aria-hidden="true"><i></i></div>' : '') +
+      '<p class="sum">' + a[3] + '</p>' +
+      '<div class="foot"><time>' + a[4] + '</time><button class="more" type="button" aria-label="' + a[0] + ' 메뉴" aria-expanded="false" aria-haspopup="true"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="4" cy="9" r="1.6" fill="currentColor"/><circle cx="9" cy="9" r="1.6" fill="currentColor"/><circle cx="14" cy="9" r="1.6" fill="currentColor"/></svg></button></div></div></li>';
+  }).join('');
+
+  /* always-visible menu: works with touch and keyboard */
+  var open = null;
+  function close() { if (!open) return; open.btn.setAttribute('aria-expanded', 'false'); open.menu.remove(); open.btn.focus(); open = null; }
+  grid.addEventListener('click', function (e) {
+    var b = e.target.closest('.more'); if (!b) return;
+    var was = open && open.btn === b; if (open) close(); if (was) return;
+    var m = document.createElement('div'); m.className = 'menu'; m.setAttribute('role', 'menu');
+    m.innerHTML = '<button role="menuitem" type="button">이름 바꾸기</button><button role="menuitem" type="button">복사해서 새로 만들기</button><button role="menuitem" type="button" class="danger">앱 지우기</button>';
+    b.closest('.app').appendChild(m); b.setAttribute('aria-expanded', 'true'); open = { btn: b, menu: m };
+    m.firstChild.focus();
+    m.addEventListener('keydown', function (ev) {
+      var items = [].slice.call(m.children), i = items.indexOf(document.activeElement);
+      if (ev.key === 'ArrowDown') { ev.preventDefault(); items[(i + 1) % items.length].focus(); }
+      if (ev.key === 'ArrowUp') { ev.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+      if (ev.key === 'Escape') close();
+    });
+    m.addEventListener('click', function () { close(); });
+  });
+  document.addEventListener('click', function (e) { if (open && !e.target.closest('.menu') && !e.target.closest('.more')) close(); });
+
+  /* filter + find */
+  var f = 'all', q = '';
+  function apply() {
+    var shown = 0;
+    [].forEach.call(grid.children, function (li) {
+      var k = li.dataset.k, okF = f === 'all' || (f === 'ok' && k === 'ok') || (f === 'run' && k === 'run') || (f === 'need' && (k === 'bad' || k === 'draft' || k === 'paused'));
+      var vis = okF && li.dataset.n.indexOf(q) !== -1; li.hidden = !vis; if (vis) shown++;
+    });
+    document.getElementById('empty').style.display = shown ? 'none' : 'block';
+  }
+  document.querySelector('.filters').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return; f = b.dataset.f;
+    this.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); }); apply();
+  });
+  document.getElementById('find').addEventListener('input', function () { q = this.value.trim(); apply(); });
+  document.querySelectorAll('.idea').forEach(function (b) { b.addEventListener('click', function () { var t = document.getElementById('ask'); t.value = b.textContent + '을 만들고 싶어요.'; t.focus(); }); });
+})();
+</script>
+</body>
+</html>

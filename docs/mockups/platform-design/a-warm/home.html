@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>내 앱 — App Builder</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Gothic+A1:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#FFF8F0; --paper-deep:#FBEEDD; --card:#FFFFFF;
+  --ink:#241A12; --ink-2:#4A3E33; --muted:#6B5D50;
+  --line:#EADCC9; --line-strong:#8C7660;
+  --accent:#FF6B2C; --accent-ink:#B13F0B; --accent-soft:#FFE3D3;
+  --butter:#FFE9A8; --mint:#CDEBD9; --sky:#D6E8FA; --lilac:#E6DDF7; --peach:#FFD9C2;
+  --ok:#1E7A45; --ok-soft:#DDF1E4; --bad:#B42318; --bad-soft:#FFF1EE;
+  --r-pill:999px; --r-card:24px;
+  --shadow:0 1px 0 rgba(36,26,18,.04), 0 10px 30px -12px rgba(120,70,30,.22);
+  --display:"Black Han Sans","Gothic A1",sans-serif;
+  --body:"Gothic A1",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.6;word-break:keep-all;overflow-wrap:break-word;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+h1,h2,h3,p{margin:0;font-weight:inherit}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px;border-radius:12px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+svg.i{width:20px;height:20px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.wrap{max-width:1160px;margin:0 auto;padding-left:32px;padding-right:32px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 20px;border-radius:var(--r-pill);font-weight:700;font-size:15px;line-height:1;text-decoration:none;border:0;cursor:pointer;white-space:nowrap;background:transparent}
+.btn-main{background:var(--accent);color:var(--ink);box-shadow:inset 0 -3px 0 rgba(36,26,18,.18)}
+.btn-main:hover{background:#FF7C42}
+.btn-quiet{border:1.5px solid var(--line-strong);background:var(--card)}
+
+.top{display:flex;align-items:center;gap:16px;height:72px}
+.logo{display:flex;align-items:center;gap:10px;min-height:44px;font:800 18px/1 var(--body);text-decoration:none}
+.logo-mark{width:34px;height:34px;border-radius:11px;background:var(--accent);position:relative;flex:none}
+.logo-mark::before{content:"";position:absolute;left:8px;top:7px;width:12px;height:20px;border-radius:4px;border:3px solid var(--ink)}
+.logo-mark::after{content:"";position:absolute;right:6px;top:7px;width:8px;height:8px;border-radius:50%;background:var(--ink)}
+.top .help{margin-left:auto;font-weight:500;font-size:15px;color:var(--ink-2);text-decoration:none;min-height:44px;display:inline-flex;align-items:center;padding:0 12px;border-radius:var(--r-pill)}
+.top .help:hover{background:var(--paper-deep)}
+.avatar{width:44px;height:44px;border-radius:50%;background:var(--butter);display:grid;place-items:center;font-weight:800;border:0;cursor:pointer}
+
+/* new app */
+.start{margin-top:24px;background:var(--card);border-radius:36px;box-shadow:var(--shadow);padding:44px 48px;display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:40px;position:relative;overflow:hidden}
+.start::before{content:"";position:absolute;width:300px;height:300px;border-radius:50%;background:var(--butter);right:-90px;top:-120px}
+.start::after{content:"";position:absolute;width:150px;height:150px;border-radius:38px;background:var(--mint);transform:rotate(16deg);right:150px;bottom:-80px}
+.start > *{position:relative;z-index:1}
+.start h1{font-family:var(--display);font-size:clamp(32px,4.2vw,52px);line-height:1.18}
+.start .lead{margin-top:10px;color:var(--ink-2);font-size:17px}
+.prompt{margin-top:24px;border:1.5px solid var(--line-strong);border-radius:24px;padding:14px 14px 14px 20px;background:var(--paper);display:flex;align-items:flex-end;gap:12px}
+.prompt:focus-within{border-color:var(--ink);box-shadow:0 0 0 3px var(--accent-soft)}
+.prompt textarea{flex:1;min-width:0;border:0;outline:none;background:transparent;resize:none;font-size:17px;line-height:1.55;min-height:56px}
+.prompt textarea::placeholder{color:var(--muted)}
+.prompt .btn{min-height:52px;font-size:16px;padding:0 26px}
+.ideas{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.ideas button{min-height:44px;padding:0 16px;border-radius:var(--r-pill);border:1.5px solid var(--line);background:var(--card);font-size:14px;font-weight:500;color:var(--ink-2);cursor:pointer}
+.ideas button:hover{border-color:var(--line-strong)}
+.tip{align-self:center;background:var(--paper);border-radius:24px;padding:20px}
+.tip h2{font-size:15px;font-weight:800}
+.tip ol{margin:10px 0 0;padding-left:20px;display:grid;gap:6px;font-size:14px;color:var(--ink-2)}
+
+/* list */
+.list-head{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;margin-top:64px}
+.list-head h2{font-family:var(--display);font-size:32px;line-height:1.2}
+.list-head .count{font-size:15px;color:var(--muted);font-weight:700}
+.tools{display:flex;gap:10px;margin-left:auto;flex-wrap:wrap}
+.seg{display:inline-flex;background:var(--paper-deep);border-radius:var(--r-pill);padding:4px}
+.seg button{min-height:40px;padding:0 14px;border-radius:var(--r-pill);border:0;background:transparent;font-weight:700;font-size:14px;cursor:pointer;color:var(--ink-2)}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(36,26,18,.15)}
+.find{display:flex;align-items:center;gap:8px;min-height:48px;border:1.5px solid var(--line-strong);border-radius:var(--r-pill);padding:0 16px;background:var(--card)}
+.find:focus-within{border-color:var(--ink)}
+.find input{border:0;outline:none;background:transparent;width:150px;font-size:15px}
+.find input::placeholder{color:var(--muted)}
+
+.apps{list-style:none;margin:24px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.app{background:var(--card);border-radius:28px;box-shadow:var(--shadow);overflow:hidden;display:flex;flex-direction:column;position:relative}
+.app:hover{box-shadow:0 1px 0 rgba(36,26,18,.04),0 16px 36px -14px rgba(120,70,30,.32)}
+.app a.cover{position:absolute;inset:0;z-index:1;border-radius:28px}
+.app a.cover:focus-visible{outline-offset:-3px}
+.shot{height:150px;background:var(--tint);position:relative;overflow:hidden}
+.shot .ph{position:absolute;left:28px;top:26px;width:118px;height:190px;border-radius:24px;background:var(--ink);padding:5px;transform:rotate(-6deg)}
+.shot .ph i{display:block;width:100%;height:100%;border-radius:19px;background:var(--mbg);position:relative;overflow:hidden}
+.shot .ph i::before{content:"";position:absolute;left:10px;right:10px;top:26px;height:34px;border-radius:9px;background:var(--m)}
+.shot .ph i::after{content:"";position:absolute;left:10px;right:10px;top:68px;height:16px;border-radius:6px;background:#fff;box-shadow:0 22px 0 #fff,0 44px 0 #fff}
+.shot .blob{position:absolute;right:-30px;bottom:-40px;width:150px;height:150px;border-radius:50%;background:rgba(255,255,255,.45)}
+.app .body{padding:18px 22px 20px;display:flex;flex-direction:column;gap:6px;flex:1}
+.app h3{font-size:19px;font-weight:800;line-height:1.35}
+.app .desc{font-size:14px;color:var(--muted)}
+.state{display:inline-flex;align-items:center;gap:7px;font-size:14px;font-weight:700;margin-top:6px}
+.state i{width:9px;height:9px;border-radius:50%;background:currentColor;flex:none}
+.s-live{color:var(--ok)} .s-build{color:var(--accent-ink)} .s-draft{color:#5B4A9E} .s-fail{color:var(--bad)} .s-pause{color:var(--muted)}
+.meta{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:auto;padding-top:12px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+.meta b{color:var(--ink-2)}
+.mini-bar{height:8px;border-radius:var(--r-pill);background:var(--paper-deep);overflow:hidden;margin-top:4px}
+.mini-bar span{display:block;height:100%;width:55%;background:var(--accent);border-radius:var(--r-pill)}
+.app .act{position:relative;z-index:2;align-self:flex-start;margin-top:8px}
+.menu{position:absolute;top:12px;right:12px;z-index:2;width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.85);display:grid;place-items:center;cursor:pointer}
+.menu:hover{background:#fff}
+.more-row{display:flex;justify-content:center;margin:32px 0 80px}
+
+@media (max-width:1100px){
+  .apps{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .start{grid-template-columns:minmax(0,1fr)}
+  .tip{display:none}
+}
+@media (max-width:640px){
+  .wrap{padding-left:16px;padding-right:16px}
+  .top{height:60px}
+  .top .help{display:none}
+  .avatar{margin-left:auto}
+  .start{margin-top:8px;padding:26px 18px;border-radius:28px}
+  .start::after{display:none}
+  .prompt{flex-direction:column;align-items:stretch;padding:12px}
+  .prompt .btn{width:100%}
+  .prompt textarea{min-height:84px}
+  .list-head{margin-top:44px}
+  .list-head h2{font-size:26px}
+  .tools{margin-left:0;width:100%}
+  .find{flex:1}
+  .find input{width:100%}
+  .seg{width:100%}
+  .seg button{flex:1}
+  .apps{grid-template-columns:minmax(0,1fr);gap:12px}
+  .app{flex-direction:row;border-radius:22px}
+  .app a.cover{border-radius:22px}
+  .shot{width:92px;height:auto;flex:none}
+  .shot .ph{left:16px;top:18px;width:70px;height:120px;border-radius:16px;padding:4px}
+  .shot .ph i{border-radius:12px}
+  .shot .ph i::before{top:16px;left:6px;right:6px;height:20px}
+  .shot .ph i::after{top:42px;left:6px;right:6px;height:10px;box-shadow:0 14px 0 #fff}
+  .shot .blob{display:none}
+  .app .body{padding:14px 14px 14px 16px;gap:2px;min-width:0}
+  .app h3{font-size:17px;padding-right:40px}
+  .app .desc{display:none}
+  .meta{padding-top:8px;margin-top:8px}
+  .menu{top:6px;right:6px;background:transparent}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+</svg>
+<header class="wrap top">
+  <a class="logo" href="landing.html"><span class="logo-mark" aria-hidden="true"></span>App Builder</a>
+  <a class="help" href="landing.html#faq">도움말</a>
+  <button class="avatar" type="button" aria-label="내 계정">나</button>
+</header>
+
+<main class="wrap">
+  <section class="start" aria-labelledby="newTitle">
+    <div>
+      <h1 id="newTitle">오늘은 어떤 앱을 만들까요?</h1>
+      <p class="lead">누가 쓰는지, 무엇을 하고 싶은지 편하게 적어 주세요. 설계서를 먼저 보여 드릴게요.</p>
+      <form class="prompt" action="workspace.html#a">
+        <label class="sr" for="idea">만들고 싶은 앱 설명</label>
+        <textarea id="idea" name="q" rows="2" placeholder="예: 우리 동호회 회비를 누가 냈는지 보는 앱. 총무인 저만 고칠 수 있으면 좋겠어요."></textarea>
+        <button class="btn btn-main" type="submit">설계서 받기</button>
+      </form>
+      <div class="ideas" aria-label="예시로 채우기">
+        <button type="button">우리 반 단어 퀴즈</button>
+        <button type="button">가게 미리 주문</button>
+        <button type="button">모임 출석 체크</button>
+        <button type="button">가족 장보기 목록</button>
+      </div>
+    </div>
+    <aside class="tip" aria-label="잘 쓰는 방법">
+      <h2>이렇게 적으면 더 잘 만들어요</h2>
+      <ol>
+        <li>누가 쓰는지 (손님, 반 친구들)</li>
+        <li>무엇을 저장하는지 (주문, 점수)</li>
+        <li>누가 고칠 수 있는지 (나만, 모두)</li>
+      </ol>
+    </aside>
+  </section>
+
+  <section aria-labelledby="mine">
+    <div class="list-head">
+      <h2 id="mine">내 앱</h2><span class="count">6개</span>
+      <div class="tools">
+        <div class="seg" role="group" aria-label="보기">
+          <button type="button" aria-pressed="true">전체</button><button type="button" aria-pressed="false">완성</button><button type="button" aria-pressed="false">만드는 중</button>
+        </div>
+        <label class="find"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><span class="sr">앱 이름으로 찾기</span><input type="search" placeholder="앱 이름으로 찾기"></label>
+      </div>
+    </div>
+
+    <ul class="apps">
+      <li class="app" style="--tint:#F9DEC6;--m:#B4532A;--mbg:#FBF1E4">
+        <a class="cover" href="workspace.html#d" aria-label="오늘의 빵 열기"></a>
+        <div class="shot" aria-hidden="true"><span class="ph"><i></i></span><span class="blob"></span></div>
+        <button class="menu" type="button" aria-label="오늘의 빵 메뉴"><svg class="i"><use href="#i-more"/></svg></button>
+        <div class="body">
+          <h3>오늘의 빵</h3>
+          <p class="desc">빵을 미리 주문하고 찾아가는 앱</p>
+          <span class="state s-live"><i></i>완성 · 누구나 열 수 있어요</span>
+          <div class="meta"><span><b>23명</b>이 써요</span><span>오늘 고침</span></div>
+        </div>
+      </li>
+      <li class="app" style="--tint:#FFE9A8;--m:#6B4EFF;--mbg:#F4F0FF">
+        <a class="cover" href="workspace.html#c" aria-label="단어 퀴즈 3-2 열기"></a>
+        <div class="shot" aria-hidden="true"><span class="ph"><i></i></span><span class="blob"></span></div>
+        <button class="menu" type="button" aria-label="단어 퀴즈 3-2 메뉴"><svg class="i"><use href="#i-more"/></svg></button>
+        <div class="body">
+          <h3>단어 퀴즈 3-2</h3>
+          <p class="desc">반 친구들과 영단어 점수 겨루기</p>
+          <span class="state s-build"><i></i>만드는 중 · 3분째</span>
+          <div class="mini-bar" aria-hidden="true"><span></span></div>
+          <div class="meta"><span>‘퀴즈 풀기’ 화면을 그리는 중</span></div>
+        </div>
+      </li>
+      <li class="app" style="--tint:#E6DDF7;--m:#2D7931;--mbg:#F1F8EA">
+        <a class="cover" href="workspace.html#b" aria-label="같이 뛰어요 열기"></a>
+        <div class="shot" aria-hidden="true"><span class="ph"><i></i></span><span class="blob"></span></div>
+        <button class="menu" type="button" aria-label="같이 뛰어요 메뉴"><svg class="i"><use href="#i-more"/></svg></button>
+        <div class="body">
+          <h3>같이 뛰어요</h3>
+          <p class="desc">러닝 모임 기록 모아 보기</p>
+          <span class="state s-draft"><i></i>설계서 확인을 기다려요</span>
+          <div class="meta"><span>AI가 정한 것 2개를 봐 주세요</span></div>
+        </div>
+      </li>
+      <li class="app" style="--tint:#FFE3D3;--m:#3550E0;--mbg:#F5F6FB">
+        <a class="cover" href="workspace.html#d-chat" aria-label="산악회 총무 열기"></a>
+        <div class="shot" aria-hidden="true"><span class="ph"><i></i></span><span class="blob"></span></div>
+        <button class="menu" type="button" aria-label="산악회 총무 메뉴"><svg class="i"><use href="#i-more"/></svg></button>
+        <div class="body">
+          <h3>산악회 총무</h3>
+          <p class="desc">회비 낸 사람과 남은 돈 한눈에</p>
+          <span class="state s-fail"><i></i>만들지 못했어요</span>
+          <div class="meta"><span>대화에서 이어서 고칠 수 있어요</span></div>
+        </div>
+      </li>
+      <li class="app" style="--tint:#CDEBD9;--m:#D63A20;--mbg:#FFFFFF">
+        <a class="cover" href="workspace.html#e" aria-label="주말 캠핑장 열기"></a>
+        <div class="shot" aria-hidden="true"><span class="ph"><i></i></span><span class="blob"></span></div>
+        <button class="menu" type="button" aria-label="주말 캠핑장 메뉴"><svg class="i"><use href="#i-more"/></svg></button>
+        <div class="body">
+          <h3>주말 캠핑장</h3>
+          <p class="desc">자리 예약과 체크인</p>
+          <span class="state s-pause"><i></i>잠시 멈춰 있어요</span>
+          <div class="meta"><span><b>112명</b>이 써요</span><span>11월 28일 고침</span></div>
+        </div>
+      </li>
+      <li class="app" style="--tint:#D6E8FA;--m:#2D5BE3;--mbg:#F5F6F8">
+        <a class="cover" href="workspace.html#d" aria-label="가족 장보기 열기"></a>
+        <div class="shot" aria-hidden="true"><span class="ph"><i></i></span><span class="blob"></span></div>
+        <button class="menu" type="button" aria-label="가족 장보기 메뉴"><svg class="i"><use href="#i-more"/></svg></button>
+        <div class="body">
+          <h3>가족 장보기</h3>
+          <p class="desc">살 것 적고 산 사람 표시하기</p>
+          <span class="state s-live"><i></i>완성 · 링크가 있는 사람만</span>
+          <div class="meta"><span><b>4명</b>이 써요</span><span>11월 14일 고침</span></div>
+        </div>
+      </li>
+    </ul>
+    <div class="more-row"><button class="btn btn-quiet" type="button">지난 앱 더 보기</button></div>
+  </section>
+</main>
+<script>
+document.querySelectorAll('.ideas button').forEach(b=>b.addEventListener('click',()=>{const t=document.getElementById('idea');t.value=b.textContent+' 앱을 만들고 싶어요. ';t.focus();}));
+document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>b.parentElement.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)))));
+</script>
+</body>
+</html>

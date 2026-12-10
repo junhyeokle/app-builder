@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>플랫폼 디자인 시안</title>
+<style>
+  :root { --bg:#f6f5f2; --card:#fff; --text:#1b1b1d; --muted:#5d5d63; --line:#dcdad4; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#141416; --card:#1e1e22; --text:#f2f2f3; --muted:#a9a9b2; --line:#34343a; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.6 -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; word-break:keep-all; }
+  main { max-width:1040px; margin:0 auto; padding:40px 16px 64px; }
+  h1 { font-size:28px; margin:0 0 6px; }
+  p.lead { color:var(--muted); margin:0 0 28px; }
+  .grid { display:grid; gap:16px; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; overflow:hidden; display:flex; flex-direction:column; }
+  .swatch { height:96px; }
+  .a .swatch { background:linear-gradient(135deg,#FFF8F0 0 55%,#FF6B2C 55% 75%,#FBEEDD 75%); }
+  .b .swatch { background:linear-gradient(135deg,#ffffff 0 55%,#00775F 55% 70%,#0f1113 70%); }
+  .c .swatch { background:linear-gradient(180deg,#1a1040 0%,#7a2a9a 45%,#ff5c8a 70%,#ffb347 100%); }
+  .body { padding:16px 18px 18px; display:flex; flex-direction:column; gap:10px; flex:1; }
+  h2 { font-size:19px; margin:0; }
+  .desc { color:var(--muted); font-size:14.5px; margin:0; flex:1; }
+  .links { display:flex; flex-wrap:wrap; gap:8px; }
+  .links a { display:inline-flex; align-items:center; min-height:44px; padding:0 14px; border:1px solid var(--line); border-radius:10px; color:var(--text); text-decoration:none; font-weight:600; font-size:14.5px; }
+  .links a:hover, .links a:focus-visible { border-color:var(--text); outline:none; }
+  .note { margin-top:28px; color:var(--muted); font-size:14px; }
+</style>
+</head>
+<body>
+<main>
+  <p class="links" style="margin:0 0 20px"><a href="board.html">대략 시안 8가지</a></p>
+  <h1>플랫폼 디자인 시안</h1>
+  <p class="lead">같은 화면 세 개(랜딩, 작업 화면, 홈)를 세 가지 방향으로 만든 임시 화면이에요. 실제 서비스 화면은 바뀌지 않았어요.</p>
+  <div class="grid">
+    <section class="card a">
+      <div class="swatch"></div>
+      <div class="body">
+        <h2>A · 따뜻한 쪽</h2>
+        <p class="desc">따뜻한 흰 바탕에 귤색 하나. 둥근 카드와 굵은 제목. 작업 화면은 대화 + 큰 영역 하나.</p>
+        <div class="links"><a href="a-warm/landing.html">랜딩</a><a href="a-warm/workspace.html">작업 화면</a><a href="a-warm/home.html">홈</a></div>
+      </div>
+    </section>
+    <section class="card b">
+      <div class="swatch"></div>
+      <div class="body">
+        <h2>B · 깔끔한 쪽</h2>
+        <p class="desc">중성색에 짙은 청록 하나, 얇은 테두리. 밝은 화면과 어두운 화면. 작업 화면은 세 칸.</p>
+        <div class="links"><a href="b-clean/landing.html">랜딩</a><a href="b-clean/workspace.html">작업 화면</a><a href="b-clean/home.html">홈</a></div>
+      </div>
+    </section>
+    <section class="card c">
+      <div class="swatch"></div>
+      <div class="body">
+        <h2>C · 노을 도시</h2>
+        <p class="desc">해 질 녘 하늘, 야자수와 도시 불빛, 포스터 같은 제목. 노을과 밤 두 배경. 만드는 동안 해가 져요.</p>
+        <div class="links"><a href="c-sunset/landing.html">랜딩</a><a href="c-sunset/workspace.html">작업 화면</a><a href="c-sunset/home.html">홈</a><a href="c-sunset/landing.html?sky=night">랜딩 (밤)</a></div>
+      </div>
+    </section>
+  </div>
+  <p class="note">작업 화면은 맨 위의 상태 막대로 첫 대화 → 설계서 고치기 → 만드는 중 → 만든 뒤 → 앱 관리를 넘겨 볼 수 있어요.</p>
+</main>
+</body>
+</html>

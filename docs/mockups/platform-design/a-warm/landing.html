@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>App Builder — 말로 설명하면 앱이 돼요</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Gothic+A1:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#FFF8F0; --paper-deep:#FBEEDD; --card:#FFFFFF;
+  --ink:#241A12; --ink-2:#4A3E33; --muted:#6B5D50;
+  --line:#EADCC9; --line-strong:#8C7660;
+  --accent:#FF6B2C; --accent-ink:#B13F0B; --accent-soft:#FFE3D3;
+  --butter:#FFE9A8; --mint:#CDEBD9; --sky:#D6E8FA; --lilac:#E6DDF7; --peach:#FFD9C2;
+  --ok:#1E7A45; --bad:#B42318;
+  --r-pill:999px; --r-card:24px; --r-inner:16px; --r-chip:10px;
+  --shadow:0 1px 0 rgba(36,26,18,.04), 0 10px 30px -12px rgba(120,70,30,.22);
+  --display:"Black Han Sans","Gothic A1",sans-serif;
+  --body:"Gothic A1",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--body);font-size:17px;line-height:1.65;word-break:keep-all;overflow-wrap:break-word;overflow-x:clip}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px;border-radius:12px}
+.wrap{max-width:1200px;margin:0 auto;padding:0 32px}
+h1,h2,h3{margin:0;font-weight:400}
+p{margin:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 24px;border-radius:var(--r-pill);font:700 16px/1 var(--body);text-decoration:none;border:0;cursor:pointer;white-space:nowrap}
+.btn-main{background:var(--accent);color:var(--ink);box-shadow:inset 0 -3px 0 rgba(36,26,18,.18)}
+.btn-main:hover{background:#FF7C42}
+.btn-quiet{background:transparent;color:var(--ink);border:1.5px solid var(--line-strong)}
+.btn-quiet:hover{background:var(--card)}
+
+/* nav */
+.nav{display:flex;align-items:center;gap:28px;height:76px}
+.logo{display:flex;align-items:center;gap:10px;min-height:44px;font:800 19px/1 var(--body);text-decoration:none;letter-spacing:-.01em}
+.logo-mark{width:34px;height:34px;border-radius:11px;background:var(--accent);position:relative;flex:none}
+.logo-mark::before{content:"";position:absolute;left:8px;top:7px;width:12px;height:20px;border-radius:4px;border:3px solid var(--ink);border-right-width:3px}
+.logo-mark::after{content:"";position:absolute;right:6px;top:7px;width:8px;height:8px;border-radius:50%;background:var(--ink)}
+.nav-links{display:flex;gap:4px;margin-left:auto}
+.nav-links a{padding:12px 14px;border-radius:var(--r-pill);text-decoration:none;font-weight:500;font-size:15px;color:var(--ink-2)}
+.nav-links a:hover{background:var(--paper-deep)}
+.nav .login{font-weight:700;font-size:15px;text-decoration:none;padding:12px 14px;min-height:44px;display:inline-flex;align-items:center}
+
+/* hero */
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:48px;align-items:center;padding-top:40px;padding-bottom:72px}
+.hero h1{text-wrap:balance;font-family:var(--display);font-size:clamp(44px,6vw,80px);line-height:1.12;letter-spacing:-.01em}
+.hero-sub{margin-top:24px;font-size:19px;color:var(--ink-2);max-width:30em}
+.ask{margin-top:36px;display:flex;align-items:center;gap:8px;background:var(--card);border:1.5px solid var(--line);border-radius:var(--r-pill);padding:8px 8px 8px 24px;box-shadow:var(--shadow);max-width:560px}
+.ask label{flex:1;min-width:0}
+.ask input{width:100%;border:0;background:transparent;font:500 17px/1.4 var(--body);color:var(--ink);padding:12px 0;outline:none}
+.ask:focus-within{border-color:var(--ink)}
+.ask input::placeholder{color:var(--muted)}
+.ask-note{margin-top:14px;font-size:14px;color:var(--muted)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.chip{min-height:44px;padding:0 16px;border-radius:var(--r-pill);border:1.5px solid var(--line);background:transparent;font:500 15px/1 var(--body);color:var(--ink-2);cursor:pointer}
+.chip:hover{background:var(--card);border-color:var(--line-strong)}
+
+/* demo stage */
+.stage{position:relative;background:var(--paper-deep);border-radius:36px;padding:28px;min-height:560px;overflow:hidden}
+.stage::before{content:"";position:absolute;width:340px;height:340px;border-radius:50%;background:var(--butter);right:-120px;top:-140px}
+.stage::after{content:"";position:absolute;width:220px;height:220px;border-radius:44% 56% 60% 40%;background:var(--mint);left:-90px;bottom:-80px}
+.steps{position:relative;z-index:2;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:var(--card);border-radius:var(--r-pill);padding:6px;box-shadow:var(--shadow)}
+.steps button{min-height:44px;border:0;border-radius:var(--r-pill);background:transparent;font:700 14px/1.2 var(--body);color:var(--muted);cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 8px}
+.steps button .n{width:22px;height:22px;border-radius:50%;background:var(--paper-deep);display:grid;place-items:center;font-size:12px;color:var(--ink);flex:none}
+.steps button[aria-selected=true]{background:var(--ink);color:#fff}
+.steps button[aria-selected=true] .n{background:var(--accent)}
+.scene{position:relative;z-index:1;height:460px;margin-top:22px}
+.pane{position:absolute;transition:transform .6s cubic-bezier(.2,.8,.2,1),opacity .5s;background:var(--card);border-radius:var(--r-card);box-shadow:var(--shadow)}
+.p-chat{left:0;top:0;width:58%;padding:20px}
+.p-sheet{left:18%;top:70px;width:60%;padding:20px 22px}
+.p-phone{right:0;top:18px;width:230px;height:440px;border-radius:38px;background:var(--ink);padding:9px;box-shadow:0 24px 50px -20px rgba(36,26,18,.5)}
+.scene[data-step="1"] .p-sheet{transform:translate(30px,60px) scale(.9);opacity:.0}
+.scene[data-step="1"] .p-phone{transform:translate(40px,30px) scale(.86);opacity:.0}
+.scene[data-step="2"] .p-chat{transform:translate(-20px,-10px) scale(.92);opacity:.35}
+.scene[data-step="2"] .p-phone{transform:translate(50px,40px) scale(.86);opacity:.0}
+.scene[data-step="3"] .p-chat{transform:translate(-30px,-20px) scale(.86);opacity:0}
+.scene[data-step="3"] .p-sheet{transform:translate(-70px,20px) scale(.9);opacity:.55}
+.bub{padding:12px 16px;border-radius:20px;font-size:15px;line-height:1.55;max-width:92%}
+.bub.me{background:var(--accent-soft);margin-left:auto;border-bottom-right-radius:6px}
+.bub.ai{background:var(--paper);margin-top:12px;border-bottom-left-radius:6px;color:var(--ink-2)}
+.who{font-size:12px;font-weight:700;color:var(--muted);margin:14px 0 4px}
+.typing::after{content:"";display:inline-block;width:2px;height:1em;background:var(--ink);vertical-align:-2px;margin-left:2px;animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:0}}
+.sheet-h{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.sheet-h b{font-size:20px;font-weight:800}
+.tag{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:var(--r-pill);font-size:12px;font-weight:700;line-height:1.4}
+.tag-ai{background:var(--lilac);color:#4A3A86}
+.tag-doc{background:var(--butter);color:#6B4A07}
+.row{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--line);font-size:15px}
+.row:first-of-type{border-top:0}
+.row span.grow{flex:1;min-width:0}
+.sw{width:42px;height:26px;border-radius:var(--r-pill);background:#D9CBB8;position:relative;flex:none;transition:background .3s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .3s;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.sw.on{background:var(--ink)}
+.sw.on::after{transform:translateX(16px)}
+.mood-row{display:flex;gap:8px;margin-top:6px}
+.mood-row i{width:30px;height:30px;border-radius:10px;display:block}
+.mood-row i.sel{outline:3px solid var(--ink);outline-offset:2px}
+.sheet-cta{margin-top:14px;display:flex;justify-content:flex-end}
+.sheet-cta .btn{min-height:40px;font-size:14px;padding:0 18px}
+.pulse{animation:pulse 1.4s ease-in-out 2}
+@keyframes pulse{50%{transform:scale(1.06)}}
+
+/* drawn app (shared) */
+.scr{width:100%;height:100%;border-radius:30px;overflow:hidden;background:var(--mbg,#FFF6EC);color:#2A1E14;display:flex;flex-direction:column;font-size:11px;line-height:1.35}
+.scr .notch{height:22px;display:flex;justify-content:center;align-items:center}
+.scr .notch::before{content:"";width:60px;height:14px;border-radius:9px;background:#1b1410}
+.ap-head{padding:8px 14px 6px}
+.ap-head b{display:block;font-size:17px;font-weight:800;letter-spacing:-.02em}
+.ap-head small{color:rgba(42,30,20,.75);font-size:11px}
+.ap-hero{margin:6px 12px;border-radius:16px;background:var(--m);color:#fff;padding:12px;min-height:74px;position:relative;overflow:hidden}
+.ap-hero::after{content:"";position:absolute;right:-16px;bottom:-22px;width:70px;height:70px;border-radius:50%;background:rgba(255,255,255,.22)}
+.ap-hero b{font-size:14px}
+.ap-list{padding:4px 12px;display:grid;gap:7px}
+.ap-item{background:#fff;border-radius:12px;padding:8px;display:flex;gap:8px;align-items:center;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.ap-thumb{width:34px;height:34px;border-radius:9px;background:var(--mt,#F3D9BD);flex:none;position:relative}
+.ap-item div{flex:1;min-width:0}
+.ap-item b{display:block;font-size:11.5px}
+.ap-item em{font-style:normal;color:rgba(42,30,20,.7);font-size:10px}
+.ap-price{font-weight:800;font-size:11px;color:var(--m)}
+.ap-tabs{margin-top:auto;display:flex;justify-content:space-around;padding:8px 6px 12px;background:#fff}
+.ap-tabs i{width:22px;height:5px;border-radius:3px;background:#E2D6C8;display:block}
+.ap-tabs i.on{background:var(--m)}
+.ap-btn{margin:8px 12px;border-radius:12px;background:var(--m);color:#fff;text-align:center;padding:9px;font-weight:800;font-size:12px}
+
+/* sections */
+section.band{padding:96px 0}
+.sec-h{text-wrap:balance;font-family:var(--display);font-size:clamp(32px,4vw,52px);line-height:1.18}
+.sec-sub{margin-top:14px;color:var(--ink-2);font-size:18px;max-width:36em}
+
+/* examples shelf */
+.shelf{margin-top:56px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px;align-items:end}
+.ex .phone{width:100%;max-width:220px;aspect-ratio:9/18;border-radius:34px;background:var(--ink);padding:8px;margin:0 auto}
+.ex:nth-child(2) .phone{transform:translateY(-28px)}
+.ex:nth-child(4) .phone{transform:translateY(-14px)}
+.ex figcaption{margin-top:20px;text-align:center}
+.ex figcaption b{display:block;font-size:18px;font-weight:800}
+.ex figcaption span{display:block;color:var(--muted);font-size:15px;margin-top:2px}
+.ex .maker{display:inline-block;margin-top:10px;font-size:13px;font-weight:700;padding:4px 12px;border-radius:var(--r-pill);background:var(--paper-deep);color:var(--ink-2)}
+.shelf-note{margin-top:40px;text-align:center;color:var(--muted);font-size:14px}
+
+/* how */
+.how{background:var(--card);border-radius:40px;padding:72px 64px;position:relative;overflow:hidden}
+.path{list-style:none;margin:56px 0 0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:32px;position:relative}
+.path::before{content:"";position:absolute;left:28px;right:28px;top:27px;border-top:3px dashed var(--line)}
+.path li{position:relative}
+.dot{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;font:400 24px/1 var(--display);position:relative;background:var(--paper-deep)}
+.path li:nth-child(1) .dot{background:var(--peach)}
+.path li:nth-child(2) .dot{background:var(--butter)}
+.path li:nth-child(3) .dot{background:var(--sky)}
+.path li:nth-child(4) .dot{background:var(--accent)}
+.path h3{margin-top:20px;font-size:21px;font-weight:800}
+.path p{margin-top:8px;color:var(--ink-2);font-size:16px}
+.path .time{display:inline-block;margin-top:12px;font-size:13px;font-weight:700;color:var(--accent-ink)}
+
+/* faq */
+.faq{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:64px;align-items:start}
+details{border-top:1.5px solid var(--line)}
+details:last-child{border-bottom:1.5px solid var(--line)}
+summary{list-style:none;cursor:pointer;min-height:64px;display:flex;align-items:center;justify-content:space-between;gap:16px;font-size:19px;font-weight:700;padding:12px 0}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"";width:28px;height:28px;flex:none;border-radius:50%;background:var(--paper-deep) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cpath d='M9 14h10M14 9v10' stroke='%23241A12' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E") center/28px no-repeat;transition:transform .25s}
+details[open] summary::after{transform:rotate(45deg)}
+details p{padding:0 0 22px;color:var(--ink-2);max-width:36em}
+
+/* end band */
+.end{background:var(--accent-soft);border-radius:40px;padding:80px 48px;text-align:center;position:relative;overflow:hidden}
+.end::before{content:"";position:absolute;width:180px;height:180px;border-radius:38px;background:var(--peach);transform:rotate(18deg);left:-50px;top:-40px}
+.end::after{content:"";position:absolute;width:140px;height:140px;border-radius:50%;background:var(--butter);right:-30px;bottom:-50px}
+.end > *{position:relative;z-index:1}
+.end .sec-h{max-width:14em;margin:0 auto}
+.end .btn{margin-top:32px;min-height:56px;font-size:18px;padding:0 34px}
+footer{padding-top:48px;padding-bottom:64px;color:var(--muted);font-size:14px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+
+@media (max-width:1100px){
+  .hero{grid-template-columns:1fr;gap:40px}
+  .stage{max-width:none}
+  .p-chat{width:46%}.p-sheet{left:26%;width:44%}
+  .shelf{gap:18px}
+  .how{padding:56px 40px}
+  .path{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:44px}
+  .path::before{display:none}
+  .faq{grid-template-columns:1fr;gap:32px}
+}
+@media (max-width:860px){
+  .shelf{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:48px}
+  .ex:nth-child(n) .phone{transform:none}
+}
+@media (max-width:640px){
+  body{font-size:16px}
+  .wrap{padding:0 16px}
+  .nav{height:64px;gap:8px}
+  .nav-links{display:none}
+  .nav .login{margin-left:auto}
+  .nav .btn{display:none}
+  .hero{padding-top:20px;padding-bottom:48px}
+  .steps button .n{display:none}
+  .hero-sub{font-size:17px}
+  .ask{flex-direction:column;align-items:stretch;border-radius:24px;padding:8px 8px 8px 8px}
+  .ask label{padding:0 12px}
+  .ask .btn{width:100%}
+  .stage{padding:14px;border-radius:28px;min-height:0}
+  .steps button{font-size:13px;gap:5px;padding:0 4px}
+  .scene{height:430px}
+  .p-chat{width:92%}
+  .p-sheet{left:4%;width:92%;top:40px}
+  .p-phone{width:220px;height:400px;left:50%;right:auto;margin-left:-110px;top:6px}
+  .p-phone .ap-hero span,.p-phone .ap-item em{display:none}
+  .scene[data-step="2"] .p-chat,.scene[data-step="3"] .p-chat,.scene[data-step="3"] .p-sheet{opacity:0}
+  section.band{padding:64px 0}
+  .shelf{gap:16px;row-gap:36px}
+  .ex .phone{border-radius:26px;padding:6px}
+  .ex .scr{border-radius:21px}
+  .ex figcaption b{font-size:16px}
+  .ex figcaption span{font-size:13px}
+  .how{padding:40px 20px;border-radius:28px}
+  .path{grid-template-columns:1fr;row-gap:32px}
+  .end{padding:56px 20px;border-radius:28px}
+  summary{font-size:17px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header class="wrap nav">
+  <a class="logo" href="#" aria-label="App Builder 처음으로"><span class="logo-mark" aria-hidden="true"></span>App Builder</a>
+  <nav class="nav-links" aria-label="소개 메뉴">
+    <a href="#examples">만들어진 앱</a>
+    <a href="#how">만드는 순서</a>
+    <a href="#faq">궁금한 점</a>
+  </nav>
+  <a class="login" href="home.html">로그인</a>
+  <a class="btn btn-main" href="workspace.html">앱 만들어 보기</a>
+</header>
+
+<main>
+<div class="wrap hero">
+  <div>
+    <h1>말로 설명하면<br>진짜 앱이 돼요</h1>
+    <p class="hero-sub">코딩을 몰라도 괜찮아요. 어떤 앱인지 이야기하면 AI가 설계서를 먼저 보여 드리고, 고친 그대로 휴대폰에서 바로 열리는 앱을 만들어요.</p>
+    <form class="ask" action="workspace.html" onsubmit="return true">
+      <label><span class="sr" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">만들고 싶은 앱 설명</span>
+        <input id="ask" name="q" autocomplete="off" placeholder="예: 우리 빵집 미리 주문 받는 앱"></label>
+      <button class="btn btn-main" type="submit">이 앱 만들기</button>
+    </form>
+    <div class="chips" aria-label="예시로 채우기">
+      <button class="chip" type="button">모임 회비 정산</button>
+      <button class="chip" type="button">우리 반 단어 퀴즈</button>
+      <button class="chip" type="button">러닝 기록 함께 보기</button>
+    </div>
+    <p class="ask-note">시작하려면 가입이 필요해요. 이메일만 있으면 돼요.</p>
+  </div>
+
+  <div class="stage" aria-label="만드는 과정 미리 보기">
+    <div class="steps" role="tablist" aria-label="만드는 과정">
+      <button role="tab" aria-selected="true" data-go="1"><span class="n">1</span>말하기</button>
+      <button role="tab" aria-selected="false" data-go="2"><span class="n">2</span>설계서 고치기</button>
+      <button role="tab" aria-selected="false" data-go="3"><span class="n">3</span>앱 받기</button>
+    </div>
+    <div class="scene" id="scene" data-step="1" aria-live="polite">
+      <div class="pane p-chat">
+        <div class="who" style="margin-top:0;text-align:right">나</div>
+        <div class="bub me">동네 빵집인데요, 손님이 빵을 미리 주문하고 찾으러 오는 앱이 있으면 좋겠어요.</div>
+        <div class="who">AI</div>
+        <div class="bub ai"><span id="aiText">좋아요! 주문하는 손님 화면과 사장님이 주문을 보는 화면으로 설계서를 써 볼게요.</span></div>
+      </div>
+      <div class="pane p-sheet">
+        <div class="sheet-h"><b>오늘의 빵</b><span class="tag tag-doc">설계서</span></div>
+        <p style="font-size:13px;color:var(--muted);margin:2px 0 8px">빵을 미리 주문하고 가게에서 찾아가요</p>
+        <div class="row"><span class="grow">빵 목록과 남은 개수</span><i class="sw on" aria-hidden="true"></i></div>
+        <div class="row"><span class="grow">미리 주문하기</span><i class="sw on" aria-hidden="true"></i></div>
+        <div class="row"><span class="grow">찾으러 갈 시간 고르기 <span class="tag tag-ai">AI가 추가</span></span><i class="sw" id="demoSw" aria-hidden="true"></i></div>
+        <div class="row"><span class="grow">분위기</span><span class="mood-row" aria-hidden="true"><i style="background:#B4532A" class="sel"></i><i style="background:#D63A20"></i><i style="background:#2D7931"></i></span></div>
+        <div class="sheet-cta"><span class="btn btn-main" id="demoBuild">이대로 만들기</span></div>
+      </div>
+      <div class="pane p-phone" aria-hidden="true">
+        <div class="scr" style="--m:#B4532A;--mbg:#FBF1E4">
+          <div class="notch"></div>
+          <div class="ap-head"><small>오늘의 빵</small><b>오늘 구운 빵</b></div>
+          <div class="ap-hero"><b>오후 3시에 소금빵이 나와요</b><br><span style="opacity:.9">지금 주문하면 따뜻할 때 찾아가요</span></div>
+          <div class="ap-list">
+            <div class="ap-item"><span class="ap-thumb" style="--mt:#F0CFA4"></span><div><b>소금빵</b><em>남은 개수 12개</em></div><span class="ap-price">3,000원</span></div>
+            <div class="ap-item"><span class="ap-thumb" style="--mt:#E7B98A"></span><div><b>무화과 깜빠뉴</b><em>남은 개수 4개</em></div><span class="ap-price">7,500원</span></div>
+            <div class="ap-item"><span class="ap-thumb" style="--mt:#F6DDB8"></span><div><b>우유 식빵</b><em>남은 개수 7개</em></div><span class="ap-price">5,000원</span></div>
+          </div>
+          <div class="ap-btn">찾으러 갈 시간 고르기</div>
+          <div class="ap-tabs"><i class="on"></i><i></i><i></i></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<section class="band" id="examples" style="padding-top:48px">
+  <div class="wrap">
+    <h2 class="sec-h">이런 앱이 만들어졌어요</h2>
+    <p class="sec-sub">빵집 사장님, 선생님, 동호회 총무처럼 코딩을 해 본 적 없는 분들이 대화로 만든 앱이에요. 앱마다 분위기도 직접 골랐어요.</p>
+    <div class="shelf">
+      <figure class="ex" style="margin:0">
+        <div class="phone" aria-hidden="true"><div class="scr" style="--m:#B4532A;--mbg:#FBF1E4">
+          <div class="notch"></div><div class="ap-head"><small>오늘의 빵</small><b>미리 주문</b></div>
+          <div class="ap-hero"><b>오늘 픽업 18건</b></div>
+          <div class="ap-list"><div class="ap-item"><span class="ap-thumb" style="--mt:#F0CFA4"></span><div><b>소금빵 2개</b><em>오후 4시 찾기</em></div></div>
+          <div class="ap-item"><span class="ap-thumb" style="--mt:#E7B98A"></span><div><b>깜빠뉴 1개</b><em>오후 5시 찾기</em></div></div></div>
+          <div class="ap-tabs"><i class="on"></i><i></i><i></i></div></div></div>
+        <figcaption><b>오늘의 빵</b><span>미리 주문하고 찾아가는 빵집</span><span class="maker">빵집 사장님</span></figcaption>
+      </figure>
+      <figure class="ex" style="margin:0">
+        <div class="phone" aria-hidden="true"><div class="scr" style="--m:#6B4EFF;--mbg:#F4F0FF">
+          <div class="notch"></div><div class="ap-head"><small>3학년 2반</small><b>오늘의 단어</b></div>
+          <div class="ap-hero" style="min-height:96px"><b style="font-size:22px">apple</b><br>뜻을 골라요</div>
+          <div class="ap-list"><div class="ap-item" style="justify-content:center"><b>사과</b></div><div class="ap-item" style="justify-content:center;background:#E9E2FF"><b>바나나</b></div><div class="ap-item" style="justify-content:center"><b>포도</b></div></div>
+          <div class="ap-tabs"><i class="on"></i><i></i><i></i></div></div></div>
+        <figcaption><b>단어 퀴즈 3-2</b><span>반 친구들과 점수 겨루기</span><span class="maker">초등학교 선생님</span></figcaption>
+      </figure>
+      <figure class="ex" style="margin:0">
+        <div class="phone" aria-hidden="true"><div class="scr" style="--m:#2D7931;--mbg:#F1F8EA">
+          <div class="notch"></div><div class="ap-head"><small>한강 러닝 모임</small><b>이번 주 기록</b></div>
+          <div style="margin:6px 12px;background:#fff;border-radius:14px;padding:10px;display:flex;align-items:flex-end;gap:6px;height:90px">
+            <i style="flex:1;height:40%;background:#BFE3A6;border-radius:4px"></i><i style="flex:1;height:70%;background:#BFE3A6;border-radius:4px"></i><i style="flex:1;height:55%;background:#BFE3A6;border-radius:4px"></i><i style="flex:1;height:95%;background:#2D7931;border-radius:4px"></i><i style="flex:1;height:30%;background:#BFE3A6;border-radius:4px"></i></div>
+          <div class="ap-list"><div class="ap-item"><span class="ap-thumb" style="--mt:#CDEBB8"></span><div><b>민지 5.2km</b><em>27분</em></div></div><div class="ap-item"><span class="ap-thumb" style="--mt:#E0F1D2"></span><div><b>도윤 3.8km</b><em>21분</em></div></div></div>
+          <div class="ap-tabs"><i class="on"></i><i></i><i></i></div></div></div>
+        <figcaption><b>같이 뛰어요</b><span>모임 사람들의 러닝 기록 모아 보기</span><span class="maker">러닝 모임장</span></figcaption>
+      </figure>
+      <figure class="ex" style="margin:0">
+        <div class="phone" aria-hidden="true"><div class="scr" style="--m:#3550E0;--mbg:#F5F6FB">
+          <div class="notch"></div><div class="ap-head"><small>등산 동호회</small><b>12월 회비</b></div>
+          <div class="ap-hero"><b style="font-size:20px">240,000원</b><br>12명 중 9명 냈어요</div>
+          <div class="ap-list"><div class="ap-item"><div><b>김*수</b><em>12월 2일</em></div><span class="ap-price">20,000원</span></div><div class="ap-item"><div><b>이*아</b><em>아직이에요</em></div><span class="ap-price" style="color:#8a8f9c">-</span></div></div>
+          <div class="ap-tabs"><i class="on"></i><i></i><i></i></div></div></div>
+        <figcaption><b>산악회 총무</b><span>회비 낸 사람과 남은 돈 한눈에</span><span class="maker">동호회 총무</span></figcaption>
+      </figure>
+    </div>
+    <p class="shelf-note">목업용 예시예요. 실제 서비스에서는 만든 분이 공개를 허락한 앱만 보여 줘요.</p>
+  </div>
+</section>
+
+<section class="band" id="how" style="padding-top:24px">
+  <div class="wrap">
+    <div class="how">
+      <h2 class="sec-h">만드는 순서는 이게 다예요</h2>
+      <p class="sec-sub">무엇을 만들지는 끝까지 직접 정해요. AI가 대신 정한 것은 설계서에 표시해 두니까 마음에 안 들면 끄면 돼요.</p>
+      <ol class="path">
+        <li><span class="dot">1</span><h3>이야기하기</h3><p>누가 쓰는 앱인지, 무엇을 하고 싶은지 편하게 말해요.</p><span class="time">1~2분</span></li>
+        <li><span class="dot">2</span><h3>설계서 확인하기</h3><p>기능을 켜고 끄고, 로그인 방식과 분위기를 골라요.</p><span class="time">원하는 만큼</span></li>
+        <li><span class="dot">3</span><h3>만드는 동안 지켜보기</h3><p>어떤 화면을 만들고 있는지 하나씩 보여 드려요. 창을 닫아도 계속 만들어요.</p><span class="time">보통 4~6분</span></li>
+        <li><span class="dot">4</span><h3>보내기</h3><p>링크나 QR 코드를 보내면 친구 휴대폰에서 바로 열려요.</p><span class="time">바로</span></li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="faq" style="padding-top:24px">
+  <div class="wrap faq">
+    <div>
+      <h2 class="sec-h">처음이면 궁금한 것들</h2>
+      <p class="sec-sub">더 궁금한 건 만들면서 AI에게 물어봐도 돼요.</p>
+    </div>
+    <div>
+      <details open><summary>코딩을 전혀 몰라도 되나요?</summary><p>네. 화면에는 코드가 나오지 않아요. 말로 설명하고, 설계서의 스위치를 켜고 끄고, 미리보기를 눌러 보는 게 전부예요.</p></details>
+      <details><summary>말한 기능을 못 만들면 어떻게 돼요?</summary><p>설계서에 ‘아직 안 되는 것’으로 따로 적어 둬요. 만들 수 있는 것만 만들고, 몰래 빼거나 흉내만 내지 않아요.</p></details>
+      <details><summary>다 만든 뒤에도 고칠 수 있나요?</summary><p>대화로 “버튼을 더 크게 해 줘”처럼 말하면 바로 고쳐요. 고치다가 실패하면 앱은 고치기 전 그대로 남아요.</p></details>
+      <details><summary>쓰는 사람과 저장된 내용은 어디서 봐요?</summary><p>앱마다 관리 화면이 있어요. 몇 명이 쓰는지, 무엇이 저장됐는지 보고, 링크와 QR 코드도 거기서 보내요.</p></details>
+    </div>
+  </div>
+</section>
+
+<section class="wrap" style="padding-bottom:24px">
+  <div class="end">
+    <h2 class="sec-h">떠오른 앱이 있다면, 지금 말해 보세요</h2>
+    <a class="btn btn-main" href="workspace.html">앱 만들어 보기</a>
+  </div>
+</section>
+</main>
+<footer class="wrap"><span>App Builder</span><span>이용약관 · 개인정보 처리방침</span></footer>
+
+<script>
+(function(){
+  const scene=document.getElementById('scene');
+  const tabs=[...document.querySelectorAll('.steps button')];
+  const sw=document.getElementById('demoSw'), build=document.getElementById('demoBuild');
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let step=1, timer, auto=!reduce;
+  function go(n,fromUser){
+    step=n; scene.dataset.step=n;
+    tabs.forEach(t=>t.setAttribute('aria-selected', String(+t.dataset.go===n)));
+    sw.classList.remove('on'); build.classList.remove('pulse');
+    if(n===2){ setTimeout(()=>sw.classList.add('on'),900); setTimeout(()=>build.classList.add('pulse'),1700); }
+    if(n===3){ sw.classList.add('on'); }
+    if(fromUser){ auto=false; clearInterval(timer); }
+  }
+  tabs.forEach(t=>t.addEventListener('click',()=>go(+t.dataset.go,true)));
+  if(auto) timer=setInterval(()=>go(step%3+1),4200);
+  const ask=document.getElementById('ask');
+  document.querySelectorAll('.chip').forEach(c=>c.addEventListener('click',()=>{ask.value=c.textContent+' 앱을 만들고 싶어요';ask.focus();}));
+})();
+</script>
+</body>
+</html>

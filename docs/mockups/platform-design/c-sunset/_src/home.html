@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="ko" data-sky="sunset">
+<head>
+<!--@head-->
+<title>내 앱 - App Builder</title>
+<style>
+.top { position: relative; z-index: 3; display: flex; align-items: center; gap: 12px; padding: 12px clamp(16px, 4vw, 48px); }
+.top .spacer { flex: 1; }
+.avatar { width: 44px; height: 44px; border-radius: 50%; border: 0; background: linear-gradient(135deg, #ff9a6e, #c23a78); color: #fff; font-weight: 700; }
+
+.hero { position: relative; z-index: 1; padding: clamp(40px, 9vh, 110px) clamp(16px, 4vw, 48px) clamp(48px, 9vh, 100px); }
+.hero-in { max-width: 860px; }
+.hero h1 { font-family: var(--f-display); font-weight: 400; font-size: clamp(44px, 6.4vw, 92px); line-height: .98; letter-spacing: -.035em; margin: 0 0 26px; color: #fff4e4; text-shadow: 0 0 50px rgba(255, 120, 90, .45), 0 2px 0 rgba(90, 10, 60, .35); }
+.ask { padding: 10px; border-radius: 26px; }
+.ask textarea { display: block; width: 100%; min-height: 96px; resize: vertical; border: 0; border-radius: 18px; background: var(--panel-3); box-shadow: inset 0 0 0 1.5px var(--line); padding: 16px 18px; font-size: 17px; line-height: 1.55; outline: none; }
+.ask textarea:focus { box-shadow: inset 0 0 0 2px var(--focus); }
+.ask textarea::placeholder { color: var(--ink-3); }
+.ask-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 4px 2px; }
+.ask-row p { flex: 1; margin: 0; font-size: 14px; color: var(--ink-2); min-width: 200px; }
+.ideas { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.ideas > span { width: 100%; font-size: 14px; font-weight: 600; color: #fff3ea; text-shadow: 0 1px 8px rgba(30,0,40,.8); }
+.idea { border: 0; min-height: 44px; padding: 0 16px; border-radius: 999px; background: rgba(15, 8, 32, .62); color: #fff6ee; font-size: 14.5px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); text-align: left; }
+.idea:hover { background: rgba(15, 8, 32, .82); }
+
+.list { position: relative; z-index: 2; background: rgba(16, 10, 34, .92); backdrop-filter: blur(26px); -webkit-backdrop-filter: blur(26px); border-radius: 32px 32px 0 0; min-height: 60vh; padding: 36px clamp(16px, 4vw, 48px) 64px; }
+.list-h { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-bottom: 22px; }
+.list-h h2 { font-family: var(--f-display); font-weight: 400; font-size: 36px; letter-spacing: -.02em; margin: 0; color: #fff4e4; }
+.list-h h2 small { font-family: var(--f-num); font-size: 24px; color: var(--ink-3); margin-left: 6px; }
+.list-h .spacer { flex: 1; }
+.filters { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 999px; background: var(--panel-2); }
+.filters button { border: 0; background: transparent; min-height: 40px; padding: 0 14px; border-radius: 999px; color: var(--ink-2); font-weight: 600; font-size: 14px; }
+.filters button[aria-pressed="true"] { background: var(--panel-3); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+.find { min-height: 44px; width: 240px; max-width: 100%; border: 0; border-radius: 12px; padding: 0 14px; background: var(--panel-3); box-shadow: inset 0 0 0 1.5px var(--line); outline: none; }
+.find:focus { box-shadow: inset 0 0 0 2px var(--focus); }
+.find::placeholder { color: var(--ink-3); }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 18px; list-style: none; margin: 0; padding: 0; }
+.app { position: relative; border-radius: 22px; background: var(--panel-2); overflow: hidden; display: flex; flex-direction: column; box-shadow: inset 0 0 0 1px rgba(255,255,255,.05); transition: transform .2s, box-shadow .2s; }
+.app:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), 0 20px 40px -20px rgba(0,0,0,.6); }
+.app .poster { height: 150px; background: linear-gradient(180deg, transparent 30%, rgba(20, 12, 40, .72)), var(--g); display: flex; align-items: flex-end; padding: 0 118px 12px 18px; }
+.app .mini { position: absolute; right: 22px; top: 16px; width: 80px; height: 134px; border-radius: 18px; padding: 4px; background: #07040f; transform: rotate(7deg); box-shadow: 0 20px 30px -12px rgba(0,0,0,.6); }
+.app .mini i { display: block; height: 100%; border-radius: 14px; background: linear-gradient(var(--h) 0 30%, var(--bg) 30%); position: relative; }
+.app .mini i::before { content: ''; position: absolute; left: 7px; right: 7px; top: 38%; height: 16px; border-radius: 6px; background: var(--a); }
+.app .mini i::after { content: ''; position: absolute; left: 7px; right: 20px; top: 56%; height: 34px; background: repeating-linear-gradient(var(--line-c) 0 6px, transparent 6px 12px); opacity: .25; --line-c: #000; }
+.app h3 { margin: 0; font-family: var(--f-display); font-weight: 400; font-size: 28px; line-height: 1.05; letter-spacing: -.02em; color: #fff; text-shadow: 0 2px 14px rgba(20, 0, 30, .6); }
+.app h3 a { text-decoration: none; }
+.app h3 a::after { content: ''; position: absolute; inset: 0; z-index: 1; }
+.app h3 a:focus-visible { outline: none; }
+.app:has(h3 a:focus-visible) { outline: 3px solid var(--focus); outline-offset: 3px; }
+.app .body { padding: 14px 18px 16px; display: grid; gap: 8px; }
+.st { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 600; }
+.st::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.st.ok { color: var(--teal); } .st.run { color: var(--sun); } .st.bad { color: var(--coral); } .st.draft { color: var(--pink); } .st.paused { color: var(--ink-2); }
+.app .sum { margin: 0; font-size: 14.5px; color: var(--ink-2); }
+.app .foot { display: flex; align-items: center; gap: 8px; margin-top: 2px; position: relative; z-index: 2; }
+.app .foot time { flex: 1; font-size: 13px; color: var(--ink-3); }
+.app .more { width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; color: var(--ink-2); display: grid; place-items: center; }
+.app .more:hover, .app .more[aria-expanded="true"] { background: var(--panel-3); color: var(--ink); }
+.app .go { position: relative; z-index: 2; min-height: 40px; padding: 0 14px; font-size: 14px; }
+.runbar { height: 4px; border-radius: 2px; background: #3a2f58; overflow: hidden; }
+.runbar i { display: block; height: 100%; width: 54%; background: linear-gradient(90deg, var(--pink), var(--sun)); }
+.menu { position: absolute; right: 12px; bottom: 60px; z-index: 5; min-width: 180px; padding: 6px; border-radius: 14px; background: #2a2146; box-shadow: 0 20px 40px rgba(0,0,0,.5), inset 0 0 0 1px var(--line); display: grid; }
+.menu button { border: 0; background: transparent; text-align: left; min-height: 44px; padding: 0 12px; border-radius: 10px; font-size: 14.5px; }
+.menu button:hover, .menu button:focus-visible { background: var(--panel-3); }
+.menu button.danger { color: var(--coral); }
+.moreall { display: flex; justify-content: center; margin-top: 28px; }
+.empty { display: none; padding: 40px 0; text-align: center; color: var(--ink-2); }
+
+@media (max-width: 720px) {
+  .top { padding: 8px 12px 8px 16px; }
+  .hero { padding: 28px 16px 40px; }
+  .hero h1 { font-size: 44px; }
+  .ask-row .btn { width: 100%; }
+  .list { padding: 28px 16px 48px; border-radius: 24px 24px 0 0; }
+  .list-h h2 { font-size: 30px; }
+  .list-h .spacer { display: none; }
+  .filters { width: 100%; justify-content: space-between; }
+  .filters button { min-height: 44px; flex: 1 0 auto; padding: 0 10px; }
+  .find { width: 100%; }
+  .grid { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#ask">새 앱 설명으로 건너뛰기</a>
+<div class="sky" id="sky"></div>
+
+<header class="top">
+  <a class="brand" href="landing.html" aria-label="App Builder 소개"><span class="brand-mark" aria-hidden="true"></span><span class="brand-name">App Builder</span></a>
+  <span class="spacer"></span>
+  <!--@skyswitch-->
+  <button class="avatar" type="button" aria-label="내 계정">준</button>
+</header>
+
+<main>
+  <section class="hero" aria-labelledby="h">
+    <div class="hero-in">
+      <h1 id="h">오늘은 어떤 앱을<br>만들어 볼까요?</h1>
+      <form class="ask panel" onsubmit="location.href='workspace.html';return false">
+        <label class="sr" for="ask">만들고 싶은 앱 설명</label>
+        <textarea id="ask" placeholder="누가 쓰는지, 무엇을 하고 싶은지 편하게 적어 주세요. 예: 우리 동아리 회원들이 모임 때마다 출석을 누르는 앱"></textarea>
+        <div class="ask-row">
+          <p>보내면 AI가 설계서를 먼저 보여 드려요. 만들기 전에 얼마든지 고칠 수 있어요.</p>
+          <button class="btn btn-sun btn-lg" type="submit">설계서 받기</button>
+        </div>
+      </form>
+      <div class="ideas">
+        <button class="idea" type="button">손님이 미리 담아 두는 빵집 예약 앱</button>
+        <button class="idea" type="button">반 아이들이 매일 푸는 단어 퀴즈 게임</button>
+        <button class="idea" type="button">유통기한을 알려 주는 냉장고 관리 앱</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="list" aria-labelledby="mine">
+    <div class="list-h">
+      <h2 id="mine">내 앱<small>6</small></h2>
+      <span class="spacer"></span>
+      <div class="filters" role="group" aria-label="상태로 보기">
+        <button type="button" aria-pressed="true" data-f="all">전체</button>
+        <button type="button" aria-pressed="false" data-f="ok">열려 있어요</button>
+        <button type="button" aria-pressed="false" data-f="run">만드는 중</button>
+        <button type="button" aria-pressed="false" data-f="need">손볼 것</button>
+      </div>
+      <label class="sr" for="find">내 앱 찾기</label>
+      <input class="find" id="find" type="search" placeholder="앱 이름으로 찾기">
+    </div>
+    <ul class="grid" id="grid"></ul>
+    <p class="empty" id="empty">찾는 앱이 없어요. 위에서 새로 만들어 보세요.</p>
+    <div class="moreall"><button class="btn btn-quiet" type="button">이전 앱 더 보기</button></div>
+  </section>
+</main>
+
+<!--@scene-->
+<script>
+(function () {
+  Scene.build(document.getElementById('sky'), { progress: 0.3 });
+  Scene.initSkyToggle();
+  var APPS = [
+    ['동아리 출석부', 'ok', '열려 있어요', '회원 14명, 오늘 출석 9개', '오늘 오후 9:31에 바꿨어요', '열기', 'linear-gradient(160deg,#ffb04a,#ff5f7e 50%,#6a2280)', ['#ff5f7e', '#ffd23f', '#fff8ef']],
+    ['우리 반 단어 게임', 'run', '만드는 중, 2분 41초째', '화면 4개 중 3번째를 그리고 있어요', '보통 4~6분 걸려요', '보러 가기', 'linear-gradient(160deg,#22e6ff,#6b2bd6 50%,#140a3a)', ['#140a3a', '#22e6ff', '#0b0820']],
+    ['골목 빵집 예약', 'bad', '바꾸다가 멈췄어요', '바꾸기 전 앱은 그대로 열려 있어요', '어제 오후 6:02', '이어서 하기', 'linear-gradient(160deg,#ffd9a0,#d98a4e 50%,#4a2418)', ['#8a4b2a', '#f2c47a', '#fbf3e8']],
+    ['냉장고 재료 관리', 'draft', '설계서만 있어요', '기능 6개, 아직 만들지 않았어요', '12월 8일', '설계서 보기', 'linear-gradient(160deg,#d7f26b,#38c79a 50%,#0f4253)', ['#1f9e78', '#d7f26b', '#f3fbf5']],
+    ['아침 호흡 타이머', 'ok', '열려 있어요', '사용자 32명, 이번 주 118번 열렸어요', '12월 2일에 바꿨어요', '열기', 'linear-gradient(160deg,#c9d6ff,#8a8fd6 50%,#232a5a)', ['#5a63b8', '#c9d6ff', '#f2f3fb']],
+    ['음반 감상 기록', 'paused', '잠시 멈춰 있어요', '링크로 들어와도 열리지 않아요', '11월 14일', '다시 시작하기', 'linear-gradient(160deg,#f2e3c9,#c9655a 50%,#2a1730)', ['#1b1418', '#e0533d', '#f6efe4']]
+  ];
+  var grid = document.getElementById('grid');
+  grid.innerHTML = APPS.map(function (a, i) {
+    return '<li class="app" data-k="' + a[1] + '" data-n="' + a[0] + '">' +
+      '<div class="poster" style="--g:' + a[6] + '"><span class="mini" aria-hidden="true" style="--h:' + a[7][0] + ';--a:' + a[7][1] + ';--bg:' + a[7][2] + '"><i></i></span>' +
+      '<h3><a href="workspace.html?state=' + ({ ok: 'built', run: 'build', bad: 'built', draft: 'sheet', paused: 'dash' })[a[1]] + '">' + a[0] + '</a></h3></div>' +
+      '<div class="body"><span class="st ' + a[1] + '">' + a[2] + '</span>' + (a[1] === 'run' ? '<div class="runbar" aria-hidden="true"><i></i></div>' : '') +
+      '<p class="sum">' + a[3] + '</p>' +
+      '<div class="foot"><time>' + a[4] + '</time><button class="more" type="button" aria-label="' + a[0] + ' 메뉴" aria-expanded="false" aria-haspopup="true"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="4" cy="9" r="1.6" fill="currentColor"/><circle cx="9" cy="9" r="1.6" fill="currentColor"/><circle cx="14" cy="9" r="1.6" fill="currentColor"/></svg></button></div></div></li>';
+  }).join('');
+
+  /* always-visible menu: works with touch and keyboard */
+  var open = null;
+  function close() { if (!open) return; open.btn.setAttribute('aria-expanded', 'false'); open.menu.remove(); open.btn.focus(); open = null; }
+  grid.addEventListener('click', function (e) {
+    var b = e.target.closest('.more'); if (!b) return;
+    var was = open && open.btn === b; if (open) close(); if (was) return;
+    var m = document.createElement('div'); m.className = 'menu'; m.setAttribute('role', 'menu');
+    m.innerHTML = '<button role="menuitem" type="button">이름 바꾸기</button><button role="menuitem" type="button">복사해서 새로 만들기</button><button role="menuitem" type="button" class="danger">앱 지우기</button>';
+    b.closest('.app').appendChild(m); b.setAttribute('aria-expanded', 'true'); open = { btn: b, menu: m };
+    m.firstChild.focus();
+    m.addEventListener('keydown', function (ev) {
+      var items = [].slice.call(m.children), i = items.indexOf(document.activeElement);
+      if (ev.key === 'ArrowDown') { ev.preventDefault(); items[(i + 1) % items.length].focus(); }
+      if (ev.key === 'ArrowUp') { ev.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+      if (ev.key === 'Escape') close();
+    });
+    m.addEventListener('click', function () { close(); });
+  });
+  document.addEventListener('click', function (e) { if (open && !e.target.closest('.menu') && !e.target.closest('.more')) close(); });
+
+  /* filter + find */
+  var f = 'all', q = '';
+  function apply() {
+    var shown = 0;
+    [].forEach.call(grid.children, function (li) {
+      var k = li.dataset.k, okF = f === 'all' || (f === 'ok' && k === 'ok') || (f === 'run' && k === 'run') || (f === 'need' && (k === 'bad' || k === 'draft' || k === 'paused'));
+      var vis = okF && li.dataset.n.indexOf(q) !== -1; li.hidden = !vis; if (vis) shown++;
+    });
+    document.getElementById('empty').style.display = shown ? 'none' : 'block';
+  }
+  document.querySelector('.filters').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return; f = b.dataset.f;
+    this.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); }); apply();
+  });
+  document.getElementById('find').addEventListener('input', function () { q = this.value.trim(); apply(); });
+  document.querySelectorAll('.idea').forEach(function (b) { b.addEventListener('click', function () { var t = document.getElementById('ask'); t.value = b.textContent + '을 만들고 싶어요.'; t.focus(); }); });
+})();
+</script>
+</body>
+</html>
