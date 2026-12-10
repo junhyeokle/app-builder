@@ -1,5 +1,7 @@
 # Capability catalogue for generated apps (2026-12-01)
 
+> **기록 문서 (2026-12-11 표시)** — 2026-12-01 분석이다. 지금 플랫폼이 무엇을 만들 수 있다고 말하는지는 코드 `generator/lib/capabilities.js`가 기준이다. 현황은 [docs/STATUS.md](../STATUS.md).
+
 Scope: what end-user app requests need, decomposed into capabilities, with today's status in this repo and the cheapest honest way to deliver each. Read-only analysis; nothing was executed except file reads and three web searches.
 
 ## Evidence keys used below

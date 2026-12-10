@@ -1,5 +1,7 @@
 # Security review, calculation parts design, round 1 (document only)
 
+> **기록 문서 (2026-12-11 표시)** — 계산 부품 설계(`calc-parts-design.md`) 보안 검토 기록이다. 그 설계는 아직 구현되지 않았다.
+
 Date: 2026-12-10. Reviewer: security-reviewer (independent of the planner).
 Scope: `docs/research/calc-parts-design.md` (no code exists), read against `generator/lib/data-spec/compile.js`, `validate.js`, `action-validator.js`, `specs/cafe.js`, `specs/arcade.js`, and `app_builder.require` in `apps-db/migrations/2026-12-07_app_data_v2.sql:380`.
 Method: reasoning only. Nothing was run (no harness, no Docker, no scripts), as instructed. Anything that can only be settled by running is listed in section 5 as "needs a harness test".

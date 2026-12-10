@@ -1,5 +1,7 @@
 # Adaptive generation pipeline for freeform apps (design, 2026-12-06)
 
+> **현재 상태 (2026-12-11)** — 1단계(파일 단위 스트리밍, 잘린 답 이어 받기, 멈춤 감지, 빌드 예산)는 구현됐다 (`generator/lib/generation-pipeline.js`, `generator/lib/file-stream.js`, `generator/scripts/generation-pipeline-probe.js`). 그 뒤 단계의 구현 여부는 확인 안 됨. 본문은 기록으로 두었다.
+
 Status: design only. Nothing here has been implemented or run. Every claim about today's code cites file:line in
 `generator/` unless another root is named. Numbers marked "measured" come from the heavy-app batches in
 `scratchpad/heavy/out1/` (10-minute ceiling) and `scratchpad/heavy/out/` (45-minute ceiling, first five prompts).

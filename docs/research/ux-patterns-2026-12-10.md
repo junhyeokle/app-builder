@@ -1,5 +1,11 @@
 # UX conventions by app genre: research for a kit and screen frames
 
+> **현재 상태 (2026-12-11)** — 아래 조사 내용은 기록이라 고치지 않았다. 실제 UI 키트(`app-template/src/ui/`) 기준:
+> - ✅ 반영: 부품 목록 (제안 30개보다 많은 55개), 목록의 불러오는 중·비었음·오류 상태 (규칙 1·2), 화면당 주 동작 하나와 44pt 누름 크기 (규칙 3·5), 지우기는 결과를 말하는 확인 창이나 되돌리기 (규칙 4)
+> - ⬜ 남음: `OfflineBanner` 부품 없음
+> - 바뀜: 규칙 9 (첫 화면 전에 로그인 없음) → 2026-12-11부터 로그인 방식은 만든 사람이 설계서에서 정함 ("로그인 없음" 포함)
+> - 확인 안 됨: 규칙 8 (탭 3~5개), 나머지
+
 Date read: 2026-12-10. Method note: the research tool returned search-result excerpts, not full pages. A page-fetch helper was run for ~10 guideline pages but its report never reached me, so full-page reads were NOT completed. Labels used below:
 - [READ] = read in full by the fetch helper on 2026-12-10 (relayed via team lead).
 - [SNIPPET] = stated in a search-result excerpt of the cited URL (page not opened in full; verify before quoting).

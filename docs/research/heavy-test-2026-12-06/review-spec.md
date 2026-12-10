@@ -1,5 +1,7 @@
 # Security review: data-spec compiler M0+M1 and the v2 migration
 
+> **기록 문서 (2026-12-11 표시)** — 데이터 양식 보안 검토 라운드 1 기록이다. 개별 항목의 현재 상태는 확인 안 됨.
+
 Date: 2026-12-07 (harness clock). Everything ran on the local Docker harness (`zz-wall-*` containers, 127.0.0.1, removed after each run). No real database, no `.env`, no model calls, and the repo was not changed.
 
 Scripts and output are in `scratchpad/review-spec/`:

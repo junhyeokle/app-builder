@@ -1,5 +1,7 @@
 # Generation pipeline, stage 1: report
 
+> **기록 문서 (2026-12-11 표시)** — 생성 1단계 작업 기록이다. 이 코드는 커밋됐다 (`a2d6a33`).
+
 Branch `fix/p0-audit-findings`, nothing committed. No paid call, no network call to a model provider, no `.env` value read, no database touched, no `eas`, dev server on :3000 untouched.
 
 ## NOT done (read first)

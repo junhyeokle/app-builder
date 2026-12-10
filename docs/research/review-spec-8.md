@@ -1,5 +1,7 @@
 # Security review, data spec round 8 (R7-1, R7-2, R7-3 fixes)
 
+> **기록 문서 (2026-12-11 표시)** — 데이터 양식 보안 검토 라운드 기록이다. 지적 사항은 다음 라운드 문서에서 다뤘다. 개별 항목의 현재 상태는 확인 안 됨.
+
 Date: 2026-12-09. Reviewer: security-reviewer (independent of the fix author).
 Scope: `generator/lib/data-spec/action-validator.js` (`analyseWrites`, `plain`, `refs`/`resolveRef`), `generator/lib/data-spec/validate.js` (foreign-fed and client-writable-fed fixed points, `= aggregate` exemption), `generator/lib/data-spec/compile.js` (`app_builder_serial_i/_u/_d`, BI/BU trigger templates), `verify_app` in `generator/apps-db/migrations/2026-12-07_app_data_v2.sql`, dedicated target `generator/apps-db/dedicated/base.sql`.
 Method: local Docker harness only (throwaway `zz-wall-*` containers, removed after each run; `contract-xray-db-1` untouched), foreground runs, no hosted DB, no paid calls, no `.env` reads, no source edits. The author's claims were treated as claims; the author's probes were not used as evidence.

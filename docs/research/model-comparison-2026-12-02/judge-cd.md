@@ -1,5 +1,7 @@
 # Judge C/D: map app and cookie-order app (son / gem / opu)
 
+> **기록 문서 (2026-12-11 표시)** — 2026-12-02 시험의 판정 기록이다.
+
 Paths are relative to `/Users/junhyeokle/Desktop/app-builder-generated-projects/cmp-<x>/`. This review only read code. Nothing was built or run.
 
 ## 1. What the specifications did to the user's request

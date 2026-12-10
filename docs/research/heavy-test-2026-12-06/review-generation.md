@@ -1,5 +1,7 @@
 # Review: generation pipeline stage 1 (uncommitted). Verdict: APPROVE WITH FIXES
 
+> **기록 문서 (2026-12-11 표시)** — 생성 1단계 검토 기록이다. 개별 지적의 현재 상태는 확인 안 됨.
+
 Checks run: all probes except app-wall (9 probes: 0 failures), tsc app-template + platform clean.
 Own tests: scratchpad/meter-test.js (metering), scratchpad/parse-test.js (parser/paths).
 

@@ -1,5 +1,7 @@
 # 기기 연결 설계 (초안, 2026-12-04)
 
+> **현재 상태 (2026-12-11)** — 코드가 있다: `generator/lib/devices.js`, `generator/lib/device-feed.js`, `generator/scripts/device-admin.js`, 플랫폼 `platform/lib/device-link.ts`와 작업 화면의 기기 패널. 앱 DB 마이그레이션 `generator/apps-db/migrations/2026-12-04_device_link.sql`의 머리말은 "NOT APPLIED"이고, 실제 DB 적용 여부는 확인 안 됨. 본문은 기록으로 두었다.
+
 상태: 설계만 있음. 코드와 데이터베이스에는 아무것도 적용하지 않았다.
 
 ## 목표

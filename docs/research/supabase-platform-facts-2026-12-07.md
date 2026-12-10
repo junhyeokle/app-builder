@@ -1,5 +1,7 @@
 # Supabase as creator-owned backend for a third-party app builder (verified 2026-12-07)
 
+> **기록 문서 (2026-12-11 표시)** — 2026-12-07에 확인한 Supabase 사실이다. 그 뒤 바뀌었는지는 확인 안 됨.
+
 Sources: official supabase.com / github.com pages fetched directly. DOC = https://supabase.com/docs/guides
 
 ## 1. Third-party connection (OAuth apps)

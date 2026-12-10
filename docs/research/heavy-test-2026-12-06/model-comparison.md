@@ -1,5 +1,7 @@
 # Opus 5.5 vs Sonnet 5.5 builds: cafe, ledger, match3, aitutor (read-only, code reading + tsc)
 
+> **기록 문서 (2026-12-11 표시)** — 2026-12 초 모델 비교 기록이다. 지금은 기본 모델이 없고 만든 사람이 모델을 고른다.
+
 Paths: Opus = ~/Desktop/app-builder-generated-projects/heavy2-<n>/src, Sonnet = .../heavy4-<n>/src. Statuses as in coverage-audit.md: WL works-likely, PA partial, ST stub, AD absent-declared, AS absent-silent. Nothing was run on a device; "WL" means the code path exists and reads correct.
 
 Corrections to the earlier Opus audit found while re-verifying:

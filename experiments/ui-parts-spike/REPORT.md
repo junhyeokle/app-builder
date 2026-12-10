@@ -1,5 +1,7 @@
 # UI parts spike: report (2026-12-10)
 
+> **현재 상태 (2026-12-11)** — 실험 기록이다. 실제 UI 키트는 이 실험을 바탕으로 `app-template/src/ui/`에 만들어졌다 (부품 55개, 분위기 14개, 커밋 `34444f3`, `866f816`). 이 폴더는 생성 과정에서 쓰지 않는다.
+
 Written down by the lead session from the spike agent's replies. "Seen" = observed in the spike; "inferred" = not observed.
 
 ## Unfinished or failed

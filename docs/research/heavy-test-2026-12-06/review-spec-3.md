@@ -1,5 +1,7 @@
 # Data spec security review, round 3 (round-2 fixes + M2), 2026-12-07
 
+> **기록 문서 (2026-12-11 표시)** — 라운드 3 기록이다. 공격은 `generator/scripts/data-spec-r3-probe.js`에 들어가 있다.
+
 Scope: uncommitted working tree on fix/p0-audit-findings (changes since f92f763). Code read: generator/lib/data-spec/{compile,validate,action-validator,apply,mutants,matrix-run,test-env}.js, specs/{arcade,cafe,bazaar,ledger}.js, apps-db/migrations/2026-12-07_app_data_v2.sql (enrol, remove/forgive/decide, invite codes), apps-db/dedicated/base.sql.
 Runs (local Docker harness only, containers zz-wall-*, removed afterwards; no hosted DB, no .env, no model calls, no code edits):
 - `node scripts/app-data-regression.js`: 312/312.

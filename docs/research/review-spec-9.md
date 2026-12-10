@@ -1,5 +1,7 @@
 # Security review, data spec round 9 (class A only: R8-A1 and owner-role skips)
 
+> **기록 문서 (2026-12-11 표시)** — 데이터 양식 보안 검토 라운드 기록이다. 지적 사항은 다음 라운드 문서에서 다뤘다. 개별 항목의 현재 상태는 확인 안 됨.
+
 Date: 2026-12-09. Reviewer: security-reviewer (independent of the fix author).
 Scope: `generator/lib/data-spec/compile.js` (BI/BU templates at lines 328-404, invariant triggers 407-438), `generator/lib/data-spec/validate.js` (`copy_column_written`, line 562), `generator/lib/data-spec/action-validator.js` (B3 alias scoping), both targets.
 Method: local Docker harness only (throwaway `zz-wall-*` containers removed after each run; `contract-xray-db-1` untouched), foreground, no hosted DB, no paid calls, no `.env`, no source edits. Author's rule table treated as a claim.

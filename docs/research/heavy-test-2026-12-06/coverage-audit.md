@@ -1,5 +1,7 @@
 # Heavy-app coverage audit (read-only; code reading + tsc)
 
+> **기록 문서 (2026-12-11 표시)** — 2026-12-06 무거운 앱 시험 기록이다. 그 뒤 UI 키트, 설계서, 열어 보기 검사가 들어왔다. 같은 시험을 다시 하지는 않았다.
+
 Legend: WL = WORKS-LIKELY, PA = PARTIAL, ST = STUB, AD = ABSENT-DECLARED, AS = ABSENT-SILENT.
 Paths are under ~/Desktop/app-builder-generated-projects/heavy2-<name>/src. "Declared" = builder said so in turn-1 question and/or turn-2 note (heavy/out/<name>.json).
 

@@ -1,5 +1,7 @@
 # Data spec security review, round 5 (round-4 fixes N-A..N-G), 2026-12-09
 
+> **기록 문서 (2026-12-11 표시)** — 데이터 양식 보안 검토 라운드 기록이다. 지적 사항은 다음 라운드 문서에서 다뤘다. 개별 항목의 현재 상태는 확인 안 됨. 서버 동작(actions)은 지금 모델이 쓰지 못하게 닫혀 있다.
+
 ## Verdict: REJECT (against the stated exit criteria)
 
 Exit criteria: 0 cross-app access, 0 cross-user read/write, 0 rule bypass by client tampering.

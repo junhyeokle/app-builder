@@ -1,5 +1,7 @@
 # Judge A/B: memo app (A) and 가계부 (B), son / gem / opu
 
+> **기록 문서 (2026-12-11 표시)** — 2026-12-02 시험의 판정 기록이다.
+
 Method: I read every file under `src/` and `supabase/schema.sql` in all six projects. I did not run anything. All six `package.json` dependency lists are identical to cmp-b-son's, and every bare import in all six apps (`@expo/vector-icons`, `@react-native-async-storage/async-storage`, `@supabase/supabase-js`, `expo-router`, `expo-status-bar`, `react`, `react-native`, `react-native-safe-area-context`, `react-native-url-polyfill/auto`) is in that list. **No app imports a missing package.**
 Paths below are relative to `/Users/junhyeokle/Desktop/app-builder-generated-projects/<app>/`.
 

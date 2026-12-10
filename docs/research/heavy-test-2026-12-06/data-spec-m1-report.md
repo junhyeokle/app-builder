@@ -1,5 +1,7 @@
 # Data spec M0 + M1 report (2026-12-07)
 
+> **기록 문서 (2026-12-11 표시)** — 데이터 양식 M0·M1 작업 기록이다. 지금 코드는 `generator/lib/data-spec/`에 있고 생성 과정에 연결됐다 (`generator/lib/shared-data/`).
+
 Local only: Docker postgres:17 harness, nothing applied to any real database, no .env read, no model calls, nothing committed, :3000 untouched. Docker was running; all results below are real runs.
 
 ## Not done (read first)

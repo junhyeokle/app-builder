@@ -1,5 +1,7 @@
 # UI kit (batch one, experiment)
 
+> **기록 문서 (2026-12-11 표시)** — 실험용 키트다. 실제 키트는 `app-template/src/ui/`에 있다.
+
 Parts for apps the AI generates. Plain React Native primitives, one token context, no new packages. Calendar and Sheet wrap libraries behind our own props.
 
 - Read `catalog.json` (generated) for every part: purpose, props with types and defaults, variants, states, tokens read, do and don't, one example.

@@ -1,5 +1,7 @@
 # Judge E: club board (son / gem / opu)
 
+> **기록 문서 (2026-12-11 표시)** — 2026-12-02 시험의 판정 기록이다.
+
 Paths are relative to `/Users/junhyeokle/Desktop/app-builder-generated-projects/cmp-e-<model>/`.
 I only read the code. Nothing was run.
 

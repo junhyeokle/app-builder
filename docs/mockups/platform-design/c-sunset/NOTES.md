@@ -1,5 +1,7 @@
 # C. 노을 (sunset) direction
 
+> **현재 상태 (2026-12-11)** — 시안이다. 실제 플랫폼 화면에는 적용하지 않았다. 3안 중 하나를 고르는 것은 결정이 필요한 일이다 ([docs/STATUS.md](../../../STATUS.md)).
+
 Static mock-up only. Open `landing.html`, `home.html`, `workspace.html` in a browser. The 노을/밤 switch in each top bar changes the sky, and the choice is remembered. Adding `?sky=night` to the address also works, and so does `?state=talk|sheet|build|built|dash` on the workspace.
 The pages are built from `_src/`: edit those files, then run `node _src/build.mjs`, which inlines the shared CSS and scene into each page.
 

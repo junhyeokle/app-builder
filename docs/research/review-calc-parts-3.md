@@ -1,5 +1,7 @@
 # Security review, calculation parts design, round 3 (focused check)
 
+> **기록 문서 (2026-12-11 표시)** — 계산 부품 설계(`calc-parts-design.md`) 보안 검토 기록이다. 그 설계는 아직 구현되지 않았다.
+
 Date: 2026-12-10. Reviewer: security-reviewer.
 Scope: only the sections of `docs/research/calc-parts-design.md` (3차 개정, 865 lines) edited for N1-N8, R2, L-a, and the new section 14. Read against `generator/lib/data-spec/compile.js`, `action-validator.js:186-207`, `generator/apps-db/dedicated/base.sql`, `generator/apps-db/harness/harness.js:21-30`, `docs/research/data-spec-design.md:584,654,679`.
 Method: reasoning only. Nothing was run.

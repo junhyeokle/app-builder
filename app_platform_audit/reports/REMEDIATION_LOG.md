@@ -1,5 +1,7 @@
 # Remediation log (after the audit closed)
 
+> **기록 문서 (2026-12-11 표시)** — 2026-11 수정 기록이다. 감사 항목별 현재 상태는 [FINAL_REPORT.md](FINAL_REPORT.md) 맨 위, 전체 현황은 [docs/STATUS.md](../../docs/STATUS.md).
+
 ## 2026-11-18 — P0 round 1 (branch `fix/p0-audit-findings`, uncommitted working-tree changes on top of baseline `715294cc…`)
 Author: executor agent; independent review: code-reviewer agent (verdict REQUEST CHANGES → 9 code-only follow-ups applied); retests by the auditor with the audit's own fixtures.
 

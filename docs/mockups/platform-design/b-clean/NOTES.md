@@ -1,5 +1,7 @@
 # B — clean, precise, premium
 
+> **현재 상태 (2026-12-11)** — 시안이다. 실제 플랫폼 화면에는 적용하지 않았다. 3안 중 하나를 고르는 것은 결정이 필요한 일이다 ([docs/STATUS.md](../../../STATUS.md)).
+
 A static mock-up only. Nothing here is wired to `platform/`. Open `landing.html`, `home.html` and `workspace.html` directly in a browser. The workspace has a dashed "목업 상태" strip at the top for switching between the five states. It is not product UI. Opening `workspace.html#c` starts in a given state (a–e).
 
 ## Tokens

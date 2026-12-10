@@ -1,5 +1,7 @@
 # App services backend: design (2026-12-01)
 
+> **기록 문서 (2026-12-11 표시)** — 2026-12-01 설계 기록이다. 이 문서의 앱 서비스(서버 중계, 앱 안 AI, 결제)는 아직 만들어지지 않았다 (⬜). 현황은 [docs/STATUS.md](../STATUS.md).
+
 Read-only design. Repo: `mobile_app_dev_platform`, branch `fix/p0-audit-findings`, working tree as of 2026-12-01.
 Evidence is cited as `path:line`. Anything marked **[unverified]** I did not check against a live source. Claude API facts come from the bundled Claude API reference (model table cached 2026-11-03). Gemini facts are not verified against Google docs.
 

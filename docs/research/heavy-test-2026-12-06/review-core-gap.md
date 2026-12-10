@@ -1,4 +1,6 @@
 # Review: core-gap disclosure (verdict: REQUEST CHANGES)
+
+> **현재 상태 (2026-12-11)** — 이 검토의 대상인 빌드 관문과 버튼은 2026-12-11에 없어졌다 (❌). 관문 판정에 대한 지적은 대부분 해당이 없어졌다. 개별 항목은 확인 안 됨.
 Ran: core-gap 52/0, generation-pipeline 81, llm-layer 89, payment-decline 37, device-link 275, app-identity, phone-features, modification-guard, session-cancel, sql-guard all green; platform tsc + eslint clean (no output). Probe drives the REAL freeform-analyze.js/freeform.js with the fake SDK (good). env-constraints.js and lib/capabilities.js have no diff.
 
 ## HIGH

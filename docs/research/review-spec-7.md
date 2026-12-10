@@ -1,5 +1,7 @@
 # Data spec security review, round 7 (R6-1 default-deny, R6-2 is_serializable), 2026-12-09
 
+> **기록 문서 (2026-12-11 표시)** — 데이터 양식 보안 검토 라운드 기록이다. 지적 사항은 다음 라운드 문서에서 다뤘다. 개별 항목의 현재 상태는 확인 안 됨.
+
 ## Verdict: REJECT (narrow)
 
 Against the exit criteria:

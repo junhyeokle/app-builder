@@ -1,5 +1,7 @@
 # Data spec security review, round 4 (round-3 fixes), 2026-12-08
 
+> **기록 문서 (2026-12-11 표시)** — 라운드 4 기록이다. 공격은 `generator/scripts/data-spec-r4-probe.js`에 들어가 있다.
+
 Scope: working tree on fix/p0-audit-findings, round-3 fixes as described in data-spec-m1-report.md "Round 3 fixes". Code read: lib/data-spec/compile.js (copies, limit_log, lock_actor guard), action-validator.js (key rule), validate.js (serialize), mutants.js (same_oracle), matrix.js (refill seeds), apps-db/dedicated/base.sql (roster, wall, join, decide), the migration's budget_fail / decide.
 Runs (local Docker harness only, zz-wall-* containers removed afterwards, foreground; no hosted DB, no .env, no paid calls, no code edits, no commit). Scripts and outputs are in the session scratchpad (/private/tmp/claude-501/-Users-junhyeokle-Desktop-mobile-app-dev-platform/0d20f092-6d18-4794-a509-82f30b7994c8/scratchpad):
 - review-spec-3/r3.js and n1.js re-run unchanged (r3-out.txt; the round-3 output is kept as r3-out.round3.txt);

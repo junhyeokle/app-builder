@@ -1,5 +1,18 @@
 # MVP V0.1 Milestones
 
+> **현재 상태 (2026-12-11)** — V0.1(2026-10) 마일스톤 기록이다. M1~M5는 끝났고 본문은 고치지 않았다. 그 뒤 바뀐 것:
+> - M2·M3의 템플릿 파이프라인(`generate.js`, `analyze.js`): ❌ 새 프로젝트에는 쓰지 않음. 예전 템플릿 프로젝트용으로만 남음
+> - M4 "모든 생성 앱이 Supabase 하나를 공유": 플랫폼 계정은 2026-11-04 별도 DB로 분리. 생성 앱끼리는 B를 공유하고, 여러 사람 앱은 앱별 벽과 로그인 중계로 나눔 (`relay/README.md`)
+> - M5 미리보기: 지금은 별도 주소 + 서명 링크 ([docs/ops/preview-origin.md](docs/ops/preview-origin.md))
+>
+> 아래 "Deferred" 목록의 지금 상태:
+> - ✅ Freeform generation — 유일한 새 프로젝트 경로
+> - ✅ Post-generation modification — 만든 뒤 채팅으로 수정, 실패하면 되돌림
+> - ❌ iOS builds, app store submission — 지금 범위 밖 / ⬜ hosted infra (배포 아직)
+> - 🟡 AI model routing — 만든 사람이 모델을 고름. 자동 라우팅은 없음
+>
+> 지금 상태 전체는 [docs/STATUS.md](docs/STATUS.md).
+
 Each milestone follows the vertical-slice principle (see README.md Section 21 context / Overview): prove the full loop narrowly before broadening coverage.
 
 ## M1. Walking Skeleton (no AI)

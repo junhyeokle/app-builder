@@ -1,5 +1,7 @@
 # Security review, data spec round 12 (class A only: NULL fixes and a three-valued-logic hunt)
 
+> **기록 문서 (2026-12-11 표시)** — 데이터 양식 보안 검토 라운드 기록이다. 지적 사항은 다음 라운드 문서에서 다뤘다. 개별 항목의 현재 상태는 확인 안 됨.
+
 Date: 2026-12-09. Reviewer: security-reviewer (independent of the fix author).
 Scope: `generator/lib/data-spec/compile.js` (`closed()` at line 285 and its uses; BI/limit; invariants at ~430-460; `tableChecks` at 90-111), `generator/lib/data-spec/validate.js` (governed columns `required`), `generator/apps-db/migrations/2026-12-07_app_data_v2.sql` roster functions (enrol, actor_check, grant/revoke role, set_status, decide, leave, remove_member, throttle_take, budget_ok/fail, code_valid, issue_invite_code), `generator/apps-db/dedicated/base.sql` (join, is_creator, set_member_status, forgive, decide, in_app). Shared and dedicated.
 Method: local Docker harness only (throwaway `zz-wall-*` containers removed after each run; `contract-xray-db-1` untouched), foreground, no hosted DB, no paid calls, no `.env`, no source edits.

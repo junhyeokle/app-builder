@@ -1,5 +1,7 @@
 # Security review, data spec round 14 (class A only: R13 fixes and cross-user interference)
 
+> **기록 문서 (2026-12-11 표시)** — 데이터 양식 보안 검토의 마지막 라운드 기록이다. 그 뒤 새 검토는 없다. 개별 항목의 현재 상태는 확인 안 됨.
+
 Date: 2026-12-09. Reviewer: security-reviewer (independent of the fix author).
 Scope: `generator/lib/data-spec/compile.js` (`finiteCond` at line 41, column checks at line 92, the action-prologue argument checks at line 534, `required_if`), `generator/lib/data-spec/validate.js` (`unique_existence_oracle` warning). Shared and dedicated.
 Method: local Docker harness only (throwaway `zz-wall-*` containers removed after the run; `contract-xray-db-1` untouched), foreground, no hosted DB, no paid calls, no `.env`, no source edits.

@@ -1,5 +1,7 @@
 # Phase 5 — Empirical trial plan (DRAFT, NOT APPROVED — no paid call has been made)
 
+> **기록 문서 (2026-12-11 표시)** — 2026-11 감사의 시험 계획이다. 끝났다.
+
 Prepared session 005, 2026-11-16. Purpose: measure what the pipeline actually produces, separately for
 (1) generation completes, (2) builds, (3) each stated requirement is present in the code, (4) preview loads.
 A "success" message is not counted as evidence of any of these.

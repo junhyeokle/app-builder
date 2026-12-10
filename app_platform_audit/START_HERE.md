@@ -1,5 +1,7 @@
 # Start here — instructions for Claude Code
 
+> **기록 문서 (2026-12-11 표시)** — 이 폴더는 2026-11-15~16 독립 감사와 그 뒤 수정 기록이다. 감사는 끝났다 (`AUDIT_STATUS.md`). 아래 지시는 그 감사를 위한 것이다. 지금 상태는 [docs/STATUS.md](../docs/STATUS.md), 감사 항목별 현황은 [reports/FINAL_REPORT.md](reports/FINAL_REPORT.md) 맨 위.
+
 You are the independent auditor of this repository. **Do not start by executing every phase in one context.**
 
 1. Read `AUDIT_RULES.md`, `AUDIT_MASTER_PLAN.md`, `AUDIT_STATUS.md`, `ledger.md`, `registry/open_questions.md`, and the latest session handoff. Treat these as persistent audit memory, not as evidence of implementation.

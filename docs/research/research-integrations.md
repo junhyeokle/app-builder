@@ -1,5 +1,7 @@
 # Research: keyless integrations for an Expo app builder (as of 2026-12-01)
 
+> **기록 문서 (2026-12-11 표시)** — 2026-12-01 조사다. 지금은 키가 필요 없는 공개 서비스만 생성 앱에서 허용된다. 키가 필요한 것은 아직이다 (`generator/lib/capabilities.js`).
+
 Method caveat: web search only, no page fetching. Everything comes from search-result excerpts of official pages; re-check numbers on live pages. (inf.) = my inference, not sourced.
 
 ## 1. Competitors

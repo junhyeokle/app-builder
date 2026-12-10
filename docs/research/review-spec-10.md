@@ -1,5 +1,7 @@
 # Security review, data spec round 10 (class A only: R9-1, R9-2, R9-3 fixes)
 
+> **기록 문서 (2026-12-11 표시)** — 데이터 양식 보안 검토 라운드 기록이다. 지적 사항은 다음 라운드 문서에서 다뤘다. 개별 항목의 현재 상태는 확인 안 됨.
+
 Date: 2026-12-09. Reviewer: security-reviewer (independent of the fix author).
 Scope: `generator/lib/data-spec/compile.js` (BI at 331-345, limit at 346-350, BU owner branch at 371-381 and 395-398), `generator/lib/data-spec/validate.js` (R9 rules at 562-579, `by` at 392), `app_builder.uid()`/`in_app()` in both bases. Shared and dedicated targets.
 Method: local Docker harness only (throwaway `zz-wall-*` containers removed after each run; `contract-xray-db-1` untouched), foreground, no hosted DB, no paid calls, no `.env`, no source edits. Two kinds of test: (a) actions that pass `validateSpec`, called through the API connection; (b) raw statements run as the app owner role with a member's claims. These stand for any action body, and they test the run-time backstop independently of the validator.

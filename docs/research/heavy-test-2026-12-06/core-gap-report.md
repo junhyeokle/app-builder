@@ -1,5 +1,7 @@
 # Core-gap disclosure: report
 
+> **현재 상태 (2026-12-11)** — 이 보고의 "못 만드는 것이 있으면 빌드를 막는" 관문은 2026-12-11 결정으로 없어졌다 (❌). 지금은 대화에서 알리고 대안을 제안한다 (`generator/lib/core-gaps.js`). 본문은 기록으로 두었다.
+
 ## NOT done
 - Not run: app-wall-probe, app-data-regression (Docker in use by another agent).
 - No paid check run yet; no real-model verification that the model classifies cafe/market/study as different_product (see check below).

@@ -1,5 +1,7 @@
 # Security review: app wall (stages 1–2 draft)
 
+> **현재 상태 (2026-12-11)** — 이 검토가 깬 `2026-12-06_app_wall.sql` 초안은 `2026-12-07_app_data_v2.sql`로 대체됐다. 공격 X1~X10은 `generator/scripts/app-data-regression.js`에 회귀 검사로 들어가 있다 (Docker 필요). v2의 실제 B 적용 여부는 확인 안 됨. 본문은 기록으로 두었다.
+
 Date: 2026-12-06. Reviewer role: attacker. Scope: `generator/apps-db/migrations/2026-12-06_app_wall.sql`, `generator/lib/app-wall.js`, `generator/scripts/app-wall-probe.js`, `generator/apps-db/harness/`. Everything ran locally against the harness (`postgres:17-alpine`, `zz-wall-*` containers on 127.0.0.1, removed after each run; confirmed none left). No `.env`, no real DB, no model calls, no repo files changed.
 
 Exploit scripts and raw outputs are in `scratchpad/review-wall/`:

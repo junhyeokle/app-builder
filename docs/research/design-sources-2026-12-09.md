@@ -1,4 +1,6 @@
 # Open sources for app design example styles (read 2026-12-09; not legal advice)
+
+> **기록 문서 (2026-12-11 표시)** — 2026-12-09 조사다. 지금 UI 키트는 Pretendard 글꼴을 쓴다 (`app-template/src/ui/README.md`).
 "Read" = seen on the page/API/file. "Inferred" = my conclusion.
 
 ## 1. Component kits

@@ -1,5 +1,7 @@
 # AUDIT_STATUS
 
+> **기록 문서 (2026-12-11 표시)** — 감사는 2026-11-16에 끝났다. 아래 "Release-blocking candidates"의 현재 상태는 [reports/FINAL_REPORT.md](reports/FINAL_REPORT.md) 맨 위에 있다.
+
 - Overall state: IN_PROGRESS
 - Baseline repository: `/Users/junhyeokle/Desktop/mobile_app_dev_platform` (branch `main`, in sync with `origin/main`)
 - Baseline commit: `b904c1fa99387af53d61a61cbc46ef39219cec6d` (2026-11-05 17:04 +0900) **plus uncommitted working tree**
