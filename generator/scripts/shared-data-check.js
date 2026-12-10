@@ -199,6 +199,13 @@ async function main() {
     }
     const seen = await a.db.db[target.name].get(id);
     ok('customer A: sees the new state', !seen.error && seen.data && seen.data[col] !== def, seen.data && `${col}=${seen.data[col]}`);
+    // child rows follow the parent's state: once the order moved on, the customer can no longer add items to it, but still sees them
+    if (race) {
+      const late = await a.db.db[race.child.name].insert(insertValues(race.child, race.crefs));
+      ok(`customer A: cannot add a ${race.child.name} row after ${col} moved on`, !!late.error, late.error ? late.error.code : 'inserted!');
+      const kept = await a.db.db[race.child.name].list();
+      ok(`customer A: still sees the ${race.child.name} rows of the moved ${target.name} row`, !kept.error && kept.data.some((r) => r[race.child.columns.find((c) => c.type === 'ref' && c.ref.table === target.name).name] === id), kept.error ? JSON.stringify(kept.error) : `${kept.data.length} row(s)`);
+    }
   }
   const anonOther = loadApp(projectDir);
   const anonList = await anonOther.db.db[target.name].list();

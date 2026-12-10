@@ -22,7 +22,10 @@
 //   filter = { column, equals: string | number | boolean }
 // Titles are plain Korean from the proposal (or built from the app's own
 // nouns); every name must exist in the app and must not be a personal,
-// secret or user-id column.
+// secret or user-id column. `fields` ({ table: { column: Korean } }) names
+// the columns; a title that still names a raw table/column is rewritten with
+// those names or rebuilt (koreanTitle), and each section carries
+// `columnLabels` for the columns it shows.
 const { quoteIdent } = require('./app-data');
 
 const SPEC_VERSION = 1;
@@ -76,6 +79,8 @@ function validateSpec(raw, schema) {
   const problems = [];
   const sections = [];
   if (!isObj(raw) || !Array.isArray(raw.sections)) return { spec: null, problems: ['not a spec'] };
+  const labels = cleanLabels(raw.labels, schema);
+  const fields = cleanFields(raw.fields, schema);
   const ids = new Set();
   for (const [i, w] of raw.sections.slice(0, MAX_SECTIONS * 2).entries()) {
     const where = `section ${i + 1}`;
@@ -169,13 +174,22 @@ function validateSpec(raw, schema) {
       }
       out = { ...base, column: col.name, top: Number.isInteger(w.top) ? Math.min(8, Math.max(3, w.top)) : 6 };
     }
+    // The creator reads Korean: a title naming a raw table/column ("item name별") is rewritten with the Korean names, or rebuilt.
+    out.title = koreanTitle(out, table, schema, labels, fields);
+    const used = [out.column, ...(out.columns || []), out.filter && out.filter.column, out.sort && out.sort.column].filter(Boolean);
+    const columnLabels = {};
+    for (const n of used) if (fieldLabel(table.key, n, fields)) columnLabels[n] = fieldLabel(table.key, n, fields);
+    if (Object.keys(columnLabels).length) out.columnLabels = columnLabels;
     ids.add(id);
     sections.push(out);
     if (sections.length >= MAX_SECTIONS) break;
   }
   if (sections.length === 0) return { spec: null, problems: [...problems, 'no usable section'] };
-  return { spec: { version: SPEC_VERSION, source: raw.source === 'ai' ? 'ai' : 'fallback', labels: cleanLabels(raw.labels, schema), sections }, problems };
+  return { spec: { version: SPEC_VERSION, source: raw.source === 'ai' ? 'ai' : 'fallback', labels, fields, sections }, problems };
 }
+
+const HANGUL = /[가-힣]/;
+const RAW_NAME = /[A-Za-z][A-Za-z0-9]*_[A-Za-z0-9_]*/;
 
 /** Plain Korean names for the app's kinds of data ({ tableKey: '주문' }), only for tables that exist. */
 function cleanLabels(raw, schema) {
@@ -186,6 +200,67 @@ function cleanLabels(raw, schema) {
     if (v) out[t.key] = v;
   }
   return out;
+}
+
+/** Plain Korean names for the app's columns ({ tableKey: { column: '메뉴 이름' } }): existing, usable columns, Korean text only. */
+function cleanFields(raw, schema) {
+  const out = {};
+  if (!isObj(raw)) return out;
+  for (const t of schema.tables) {
+    if (!isObj(raw[t.key])) continue;
+    for (const [name, label] of Object.entries(raw[t.key])) {
+      const v = cleanText(label, 20);
+      if (v && HANGUL.test(v) && !RAW_NAME.test(v) && plainColumn(t, name)) (out[t.key] ||= {})[name] = v;
+    }
+  }
+  return out;
+}
+
+const fieldLabel = (tableKey, name, fields) => (fields[tableKey] && fields[tableKey][name]) || FIELDS[name] || null;
+const nounLabel = (key, labels) => labels[key] || KINDS[key] || null;
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * The widget's title with every raw table/column name of the app ("item_name", "item name", "orders") replaced by its Korean
+ * name; when one has no Korean name, or a snake_case word is left, a plain Korean title is built from the widget instead.
+ */
+function koreanTitle(w, table, schema, labels, fields) {
+  const names = [
+    ...table.columns.map((c) => ({ name: c.name, ko: fieldLabel(table.key, c.name, fields) })),
+    ...schema.tables.map((t) => ({ name: t.key, ko: nounLabel(t.key, labels) })),
+  ].sort((a, b) => b.name.length - a.name.length);
+  let title = w.title;
+  let unresolved = false;
+  for (const n of names) {
+    for (const form of new Set([n.name, n.name.replace(/_/g, ' ')])) {
+      if (form.length < 2 || !/[A-Za-z]/.test(form)) continue;
+      const re = new RegExp(`(^|[^A-Za-z0-9_])${escapeRe(form)}(?=$|[^A-Za-z0-9_])`, 'gi');
+      if (!re.test(title)) continue;
+      if (!n.ko) unresolved = true;
+      else title = title.replace(re, (_m, pre) => `${pre}${n.ko}`);
+    }
+  }
+  title = cleanText(title, 40);
+  return unresolved || RAW_NAME.test(title) || !title ? neutralTitle(w, table, labels, fields) : title;
+}
+
+/** A plain Korean title from the widget's shape alone. */
+function neutralTitle(w, table, labels, fields) {
+  const noun = nounLabel(table.key, labels) || '항목';
+  const col = w.column ? fieldLabel(table.key, w.column, fields) : null;
+  const when = { today: '오늘', '7d': '최근 7일', '30d': '최근 30일', all: '전체' }[w.period] || '전체';
+  switch (w.type) {
+    case 'stat':
+      return w.agg === 'count' ? `${when} ${noun} 수` : `${when} ${noun} ${col || '값'} ${w.agg === 'avg' ? '평균' : '합계'}`;
+    case 'trend':
+      return w.agg === 'count' ? `날마다 새 ${noun}` : `날마다 ${noun} ${col || '값'} 합계`;
+    case 'breakdown':
+      return col ? `${noun} ${col}별` : `${noun} 나눠 보기`;
+    case 'action':
+      return col ? `${noun} ${col} 바꾸기` : `${noun} 바꾸기`;
+    default:
+      return `${noun} 목록`;
+  }
 }
 
 // ---------------------------------------------------------------- fallback
@@ -234,7 +309,7 @@ function tableTraits(t) {
  * counts of the app's main kinds, amount sums, status breakdowns with the
  * items in the first status, owner actions, a trend, recent items, people.
  */
-function fallbackSpec(schema, knownLabels = {}) {
+function fallbackSpec(schema, knownLabels = {}, knownFields = {}) {
   // Names: the ones a proposal gave before, else the built-in dictionary.
   const labels = {};
   for (const t of schema.tables) {
@@ -281,7 +356,8 @@ function fallbackSpec(schema, knownLabels = {}) {
     add({ type: 'list', title: `최근 ${r.noun}`, table: r.t.key, columns: r.shown, limit: 10, ...(r.t.timeCol ? { sort: { column: r.t.timeCol, dir: 'desc' } } : {}) });
   }
   // People are in the dashboard's fixed frame already (users card); not repeated here.
-  return validateSpec({ version: SPEC_VERSION, source: 'fallback', labels, sections }, schema).spec;
+  // titles that still name a raw column (one without a Korean name) are rebuilt in validateSpec
+  return validateSpec({ version: SPEC_VERSION, source: 'fallback', labels, fields: knownFields, sections }, schema).spec;
 }
 
 // ---------------------------------------------------------------- queries
@@ -374,7 +450,8 @@ function proposalPrompt(schema, context) {
   return {
     system:
       'You design the management dashboard a non-developer app creator sees for ONE app they built. ' +
-      'Answer with JSON only: {"labels":{...},"sections":[...]}. labels: for EVERY table, a short plain Korean noun for one item of that kind as the app calls it (e.g. "orders" -> "주문", "workflows" -> "워크플로우"). ' +
+      'Answer with JSON only: {"labels":{...},"fields":{...},"sections":[...]}. labels: for EVERY table, a short plain Korean noun for one item of that kind as the app calls it (e.g. "orders" -> "주문", "workflows" -> "워크플로우"). ' +
+      'fields: for every table, a short plain Korean name for each column you use in a section, as {"<table>":{"<column>":"<Korean>"}} (e.g. "order_items":{"item_name":"메뉴 이름","qty":"수량"}). ' +
       'sections: 4 to 12, most useful first, chosen for what THIS app is for ' +
       '(a cafe owner wants waiting orders and today\'s sales; a study app wants recent sessions; a game wants top scores). ' +
       'Section types (use only these fields): ' +
@@ -385,6 +462,7 @@ function proposalPrompt(schema, context) {
       'action {id,type:"action",title,table,column,columns:[0-3 names to identify the item],filter?,limit:5-20} - only for a column marked editable that has "values" or is boolean, and only when canChangeFromDashboard is true (e.g. move an order to the next status, mark a menu item sold out). ' +
       'filter is {column,equals} with equals one of the column\'s values. ' +
       'Use only tables and columns listed. Titles: short plain Korean (해요체 not needed, noun phrases), using the app\'s own words, e.g. "접수 대기 주문", "오늘 매출". ' +
+      'A title never contains a table or column name as written in the schema (no English identifiers, no underscores): write "메뉴 이름별 주문 항목", never "item_name별" or "item name별". ' +
       'People and their activity are already shown elsewhere; do not add sections about users. ' +
       'If "previous" sections are given, keep the same id for any section you keep (the creator arranged them). ' +
       'unit: a short Korean counter like 건, 개, 원, 명, 점. ids: lowercase letters, digits and hyphens. No other text.',

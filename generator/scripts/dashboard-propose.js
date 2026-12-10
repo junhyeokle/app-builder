@@ -46,6 +46,7 @@ function readContext(file) {
     return {
       ...(previous ? { previous } : {}),
       ...(raw.labels && typeof raw.labels === 'object' ? { previousLabels: raw.labels } : {}),
+      ...(raw.fields && typeof raw.fields === 'object' ? { previousFields: raw.fields } : {}),
       appName: text(raw.appName, 60),
       description: text(raw.description, 1500),
       ...(sheet
@@ -72,12 +73,12 @@ async function main() {
   }
   const schema = await withClient(true, async (c) => schemaOf(await loadApp(c, slug)));
   const context = readContext(flag('context-file'));
-  const fallback = () => ({ spec: D.fallbackSpec(schema, context.previousLabels), source: 'fallback' });
+  const fallback = () => ({ spec: D.fallbackSpec(schema, context.previousLabels, context.previousFields), source: 'fallback' });
   const model = args.includes('--fallback-only') || schema.tables.length === 0 ? null : claudeModel(flag('model'));
   if (!model || !process.env.ANTHROPIC_API_KEY) return { ...fallback(), dropped: 0, model: null };
 
-  const { previousLabels: _l, ...appContext } = context;
-  void _l;
+  const { previousLabels: _l, previousFields: _f, ...appContext } = context;
+  void _l, void _f;
   const { system, prompt } = D.proposalPrompt(schema, appContext);
   try {
     const { parsed } = await generateText({ model, role: 'chat', system, prompt, json: {}, effort: 'low', maxOutputTokens: 6000, timeoutMs: 90_000 });

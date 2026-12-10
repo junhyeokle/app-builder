@@ -289,6 +289,34 @@ check('fallback spec from the schema alone', () => {
   assert.ok(renamed.sections.some((x) => x.title.includes('워크플로우')));
 });
 
+check('titles and column names are Korean: raw table/column names in titles are rewritten or rebuilt', () => {
+  const S = {
+    tables: [
+      {
+        key: 'order_items', name: 'proj_a__order_items', pk: 'id', timeCol: 'created_at', ruleChecked: false,
+        columns: A.describeColumns(
+          [{ name: 'id', type: 'uuid' }, { name: 'item_name', type: 'text' }, { name: 'qty', type: 'integer' }, { name: 'created_at', type: 'timestamp with time zone' }],
+          { pk: 'id', ownerColumns: new Set(), tableKey: 'order_items' }
+        ),
+      },
+    ],
+  };
+  const bd = (title) => ({ type: 'breakdown', title, table: 'order_items', column: 'item_name' });
+  // with the proposal's Korean column names: replaced in place, and carried to the page as columnLabels
+  const withNames = D.validateSpec({ labels: { order_items: '주문 항목' }, fields: { order_items: { item_name: '메뉴 이름', qty: 'quantity', ghost: '유령' } }, sections: [bd('item name별'), bd('item_name별 주문'), { type: 'list', title: '최근 order_items', table: 'order_items', columns: ['item_name', 'qty'] }] }, S).spec;
+  assert.deepStrictEqual(withNames.sections.map((x) => x.title), ['메뉴 이름별', '메뉴 이름별 주문', '최근 주문 항목']);
+  assert.deepStrictEqual(withNames.fields, { order_items: { item_name: '메뉴 이름' } }); // English and unknown columns dropped
+  assert.deepStrictEqual(withNames.sections[2].columnLabels, { item_name: '메뉴 이름', qty: '수량' });
+  // without a Korean name for the column: a neutral Korean title from the widget
+  const bare = D.validateSpec({ sections: [bd('item name별'), { type: 'stat', title: 'some_total', table: 'order_items', agg: 'count', period: 'today' }, bd('많이 팔린 메뉴')] }, S).spec;
+  assert.deepStrictEqual(bare.sections.map((x) => x.title), ['주문 항목 나눠 보기', '오늘 주문 항목 수', '많이 팔린 메뉴']);
+  // the fallback never shows a raw column name either
+  const fb = D.fallbackSpec({ tables: [{ ...S.tables[0], columns: S.tables[0].columns.map((c) => (c.name === 'item_name' ? { ...c, allowed: ['a', 'b'] } : c)) }] });
+  assert.ok(fb.sections.every((x) => !/item|_/.test(x.title)), fb.sections.map((x) => x.title).join(' | '));
+  const fbNamed = D.fallbackSpec({ tables: [{ ...S.tables[0], columns: S.tables[0].columns.map((c) => (c.name === 'item_name' ? { ...c, allowed: ['a', 'b'] } : c)) }] }, {}, { order_items: { item_name: '메뉴 이름' } });
+  assert.ok(fbNamed.sections.some((x) => x.type === 'breakdown' && x.title === '주문 항목 메뉴 이름별'), fbNamed.sections.map((x) => x.title).join(' | '));
+});
+
 check('allowed values from CHECK constraints; edits limited to them', () => {
   assert.deepStrictEqual(A.allowedFromCheck("CHECK ((status = ANY (ARRAY['a'::text, 'b'::text])))", 'status'), ['a', 'b']);
   assert.deepStrictEqual(
