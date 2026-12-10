@@ -1,0 +1,522 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>설계서 목업</title>
+<style>
+:root{
+  --background:#eeedea;--foreground:#282a30;--surface:#fbfaf7;--surface-muted:#f3f2ef;
+  --border:#e2e0dc;--border-strong:#d8d6d1;--primary:#4d46d8;--primary-hover:#4039bb;
+  --primary-soft:#f1f0ff;--primary-soft-border:#c7c4eb;--green:#4f8a5b;--green-bg:#ebf2ea;
+  --red:#ad4a4a;--red-bg:#f8eceb;--amber:#8a6a1f;--amber-bg:#fbf3df;--amber-border:#e6d29a;
+  --muted:#777a83;--faint:#a3a2a0;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--surface);color:var(--foreground);font-family:"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;font-size:14px;line-height:1.5;font-synthesis:none}
+button,input,textarea{font-family:inherit;font-size:inherit;color:inherit}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid rgba(77,70,216,.45);outline-offset:2px}
+.app{display:flex;flex-direction:column;height:100vh;height:100dvh}
+.topbar{display:flex;align-items:center;gap:10px;height:52px;padding:0 20px;border-bottom:1px solid var(--border);background:var(--surface-muted);flex:0 0 auto}
+.brand-mark{display:grid;place-items:center;width:28px;height:28px;border-radius:9px 9px 9px 3px;background:var(--primary);color:#fff;font-weight:700;font-size:13px}
+.topbar b{font-weight:700;letter-spacing:-.03em}
+.topbar span{color:var(--muted);font-size:13px}
+.tabs{display:none}
+.main{flex:1;min-height:0;display:flex}
+/* chat */
+.chat{flex:0 0 320px;display:flex;flex-direction:column;border-right:1px solid var(--border);background:var(--surface-muted);min-height:0}
+.chat-log{flex:1;overflow:auto;padding:18px 16px;display:flex;flex-direction:column;gap:10px}
+.msg{max-width:92%;padding:9px 12px;border-radius:12px;font-size:13.5px}
+.msg.ai{background:var(--surface);border:1px solid var(--border);border-bottom-left-radius:4px}
+.msg.me{align-self:flex-end;background:var(--primary);color:#fff;border-bottom-right-radius:4px}
+.msg.note{align-self:center;max-width:100%;background:none;color:var(--muted);font-size:12px;padding:0}
+.composer{display:flex;gap:8px;padding:12px;border-top:1px solid var(--border);background:var(--surface)}
+.composer input{flex:1;min-width:0;height:40px;padding:0 12px;border:1px solid var(--border-strong);border-radius:9px;background:var(--surface)}
+.composer button{height:40px;padding:0 14px;border:0;border-radius:9px;background:var(--primary);color:#fff;font-weight:600}
+.composer button:hover{background:var(--primary-hover)}
+/* board */
+.board{flex:1;min-width:0;overflow:auto;padding:28px 32px 40px;background:var(--surface)}
+.board-in{max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+.board-head h1{margin:0;font-size:22px;letter-spacing:-.03em}
+.board-head p{margin:4px 0 8px;color:var(--muted);font-size:13px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--muted)}
+.card{border:1px solid var(--border);border-radius:12px;background:var(--surface);box-shadow:0 1px 2px rgba(29,28,25,.04)}
+.card.open-items{border-color:var(--amber-border)}
+.card-h{display:flex;align-items:baseline;gap:10px;padding:14px 18px 6px}
+.card-h h2{margin:0;font-size:15px;font-weight:700;letter-spacing:-.02em}
+.card-h small{color:var(--muted);font-size:12px}
+.card-h .new{margin-left:auto;font-size:11px;font-weight:700;color:var(--primary);background:var(--primary-soft);padding:1px 8px;border-radius:99px}
+.items{list-style:none;margin:0;padding:4px 8px 6px}
+.item{border-radius:9px}
+.item-row{display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px;border:0;background:none;text-align:left;border-radius:9px;min-height:44px}
+button.item-row:hover{background:var(--surface-muted)}
+.item-label{flex:0 0 auto;font-weight:600;font-size:13.5px}
+.item-value{flex:1;min-width:0;color:var(--muted);font-size:13.5px;overflow-wrap:anywhere}
+.item.ask{background:var(--amber-bg);border:1px solid var(--amber-border);margin:4px 0}
+.item.ask .item-row{cursor:default}
+.item.unsup .item-value{color:var(--faint)}
+.chip{flex:0 0 auto;display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:99px;font-size:11.5px;font-weight:600;border:1px solid transparent;white-space:nowrap;background:none}
+.chip.user{color:var(--primary);background:var(--primary-soft);border-color:var(--primary-soft-border)}
+.chip.ai{color:var(--muted);background:var(--surface-muted);border-color:var(--border)}
+button.chip.ai{cursor:help}
+button.chip.ai:hover{border-color:var(--border-strong);color:var(--foreground)}
+.chip.ask{color:var(--amber);background:#fff;border-color:var(--amber-border)}
+.chip.unsup{color:var(--red);background:var(--red-bg)}
+.reason{margin:0 10px 6px 10px;padding:7px 10px;border-radius:8px;background:var(--surface-muted);color:var(--muted);font-size:12.5px}
+.reason.rec::before{content:"추천  ";font-weight:700;color:var(--foreground)}
+.reason:not(.rec)::before{content:"AI가 정한 이유  ";font-weight:700;color:var(--foreground)}
+.editor,.ask-body{padding:2px 12px 12px}
+.ask-q{margin:0 0 8px;font-size:13px;color:var(--foreground)}
+.choices{display:flex;flex-wrap:wrap;gap:8px}
+.choice{height:38px;padding:0 14px;border:1px solid var(--border-strong);border-radius:9px;background:var(--surface);font-weight:600;font-size:13px}
+.choice:hover{border-color:var(--primary);color:var(--primary)}
+.choice[aria-pressed="true"]{background:var(--primary-soft);border-color:var(--primary);color:var(--primary)}
+.choice.ghost{border-style:dashed;color:var(--muted);font-weight:500}
+.choice small{display:block;font-weight:400;color:var(--muted);font-size:11.5px;line-height:1.2;margin-top:-1px}
+.choice.two{height:auto;padding:7px 14px;text-align:left}
+.free{display:flex;gap:8px;margin-top:8px}
+.free input{flex:1;min-width:0;height:38px;padding:0 11px;border:1px solid var(--border-strong);border-radius:9px;background:#fff}
+.free button{height:38px;padding:0 14px;border:0;border-radius:9px;background:var(--primary);color:#fff;font-weight:600}
+.free button:hover{background:var(--primary-hover)}
+/* table */
+.tbl-wrap{padding:2px 18px 10px;overflow-x:auto}
+.dsets{display:flex;gap:6px;margin:4px 0 8px}
+.dsets button{height:30px;padding:0 12px;border:1px solid var(--border);border-radius:99px;background:var(--surface);font-size:12.5px;font-weight:600;color:var(--muted)}
+.dsets button[aria-pressed="true"]{background:var(--foreground);border-color:var(--foreground);color:#fff}
+table{border-collapse:collapse;width:100%;min-width:480px}
+th{font-size:12px;color:var(--muted);font-weight:600;text-align:center;padding:6px 4px}
+th:first-child{text-align:left}
+td{padding:4px;text-align:center;border-top:1px solid var(--border)}
+td:first-child{text-align:left;font-weight:600;font-size:13.5px;padding-left:2px;white-space:nowrap}
+td.st{text-align:right;width:1%}
+.perm{width:44px;height:36px;border:1px solid var(--border);border-radius:8px;background:var(--surface);font-size:15px;font-weight:700;color:var(--faint)}
+.perm[aria-pressed="true"]{background:var(--green-bg);border-color:#c5dac8;color:var(--green)}
+.perm:hover{border-color:var(--primary)}
+.perm .t{display:block}
+.perm-note{margin:6px 2px 0;font-size:12px;color:var(--muted)}
+/* suggestions */
+.more{display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:10px 18px 14px;border-top:1px dashed var(--border);margin-top:2px}
+.more>span{font-size:12px;color:var(--muted);font-weight:600;margin-right:2px}
+.sug{height:32px;padding:0 12px;border:1px dashed var(--border-strong);border-radius:99px;background:var(--surface);font-size:12.5px;font-weight:600;color:var(--foreground)}
+.sug:hover{border-color:var(--primary);color:var(--primary);background:var(--primary-soft)}
+.sug.own{color:var(--muted);font-weight:500}
+.sug[disabled]{color:var(--faint);cursor:not-allowed;background:var(--surface-muted)}
+.sug[disabled]:hover{border-color:var(--border-strong);background:var(--surface-muted);color:var(--faint)}
+.sug small{font-weight:400;color:var(--faint);margin-left:4px}
+.addrow{display:flex;gap:8px;padding:0 18px 14px}
+.addrow input{flex:1;min-width:0;height:36px;padding:0 11px;border:1px solid var(--border-strong);border-radius:9px;background:#fff}
+.addrow button{height:36px;padding:0 14px;border:0;border-radius:9px;background:var(--primary);color:#fff;font-weight:600}
+/* footer */
+.foot{flex:0 0 auto;display:flex;align-items:center;gap:16px;padding:12px 24px;border-top:1px solid var(--border);background:var(--surface-muted)}
+.count{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px}
+.count .dot{width:9px;height:9px;border-radius:50%;background:#d9a621}
+.count.zero .dot{background:var(--green)}
+.count button{border:0;background:none;color:var(--primary);font-weight:600;font-size:12.5px;padding:4px;text-decoration:underline}
+.foot-spacer{flex:1}
+.build{display:flex;flex-direction:column;align-items:center;min-width:220px;padding:8px 22px;border:0;border-radius:10px;background:var(--primary);color:#fff;font-weight:700;font-size:15px;line-height:1.25}
+.build:hover{background:var(--primary-hover)}
+.build small{font-weight:400;font-size:11.5px;opacity:.85}
+.toast{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);background:var(--foreground);color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;box-shadow:0 6px 20px rgba(0,0,0,.2);max-width:90vw}
+.toast[hidden]{display:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (prefers-reduced-motion:no-preference){.item,.card{transition:background 140ms,border-color 140ms}.flash{animation:fl 900ms ease}@keyframes fl{from{background:var(--primary-soft)}to{background:transparent}}}
+/* phone */
+@media (max-width:760px){
+  .topbar{padding:0 16px}
+  .topbar span{display:none}
+  .tabs{display:flex;border-bottom:1px solid var(--border);background:var(--surface-muted)}
+  .tabs button{flex:1;height:44px;border:0;background:none;font-weight:600;color:var(--muted);border-bottom:2px solid transparent}
+  .tabs button[aria-selected="true"]{color:var(--primary);border-bottom-color:var(--primary)}
+  .tabs .badge{margin-left:6px;background:#d9a621;color:#fff;border-radius:99px;padding:0 7px;font-size:11px}
+  .chat{flex:1;border-right:0}
+  .board{padding:18px 16px 28px}
+  .main[data-tab="board"] .chat{display:none}
+  .main[data-tab="chat"] .board{display:none}
+  .foot{padding:10px 16px;gap:10px}
+  .build{min-width:0;padding:8px 14px;font-size:14px}
+  .build small{font-size:10.5px}
+  .count{font-size:13px}.count button{display:none}
+  .item-row{flex-wrap:wrap}
+  .item-label{flex:1 1 60%}
+  .item-value{order:3;flex:1 1 100%}
+  .toast{bottom:84px}
+}
+
+/* v2 additions */
+.mockbar{display:flex;align-items:center;gap:8px;padding:7px 20px;border-bottom:1px dashed var(--border-strong);background:#f7f3e6;font-size:12px;flex:0 0 auto;overflow-x:auto}
+.mockbar .tag{flex:0 0 auto;font-weight:700;color:var(--amber);background:#fff;border:1px solid var(--amber-border);border-radius:5px;padding:0 6px}
+.mockbar .lbl{flex:0 0 auto;color:var(--muted)}
+.mockbar button{flex:0 0 auto;height:28px;padding:0 12px;border:1px solid var(--border-strong);border-radius:99px;background:var(--surface);font-weight:600;font-size:12.5px}
+.mockbar button[aria-pressed="true"]{background:var(--foreground);border-color:var(--foreground);color:#fff}
+.mockbar button small{font-weight:400;opacity:.7;margin-left:4px}
+.item-head{display:flex;align-items:center;gap:6px}
+.item-head .item-row{flex:1;min-width:0}
+.item-head .tail{display:flex;align-items:center;gap:8px;padding-right:8px;flex:0 0 auto}
+.tags{display:inline-flex;flex-wrap:wrap;gap:5px;vertical-align:middle}
+.tag-s{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 9px;border-radius:6px;background:var(--surface-muted);border:1px solid var(--border);color:var(--foreground);font-size:12.5px}
+.tag-s button{border:0;background:none;color:var(--muted);padding:0 0 0 2px;font-size:14px;line-height:1}
+.tag-s button:hover{color:var(--red)}
+.empty{color:var(--faint)}
+.sw{position:relative;flex:0 0 auto;width:42px;height:24px;border:1px solid var(--border-strong);border-radius:99px;background:#d9d8d4;padding:0}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform 140ms}
+.sw[aria-checked="true"]{background:var(--primary);border-color:var(--primary)}
+.sw[aria-checked="true"]::after{transform:translateX(18px)}
+.numrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}
+.numrow input[type=range]{flex:1;min-width:140px;accent-color:var(--primary)}
+.numrow input[type=number]{width:76px;height:38px;padding:0 8px;border:1px solid var(--border-strong);border-radius:9px;background:#fff}
+.numrow span{color:var(--muted);font-size:13px}
+.states{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;padding:2px 12px 10px}
+.state{position:relative;text-align:left;border:1px solid var(--border);border-radius:10px;background:var(--surface);padding:10px 12px 10px 16px;overflow:hidden}
+.state::before{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--c)}
+.state:hover,.state[aria-expanded="true"]{border-color:var(--primary)}
+.state b{display:flex;align-items:center;gap:7px;font-size:14px}
+.state b i{width:12px;height:12px;border-radius:50%;background:var(--c);display:inline-block}
+.state dl{margin:6px 0 0;display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:12.5px}
+.state dt{color:var(--faint)}.state dd{margin:0;color:var(--muted)}
+.pf{display:grid;grid-template-columns:90px 1fr;gap:8px;align-items:center;margin-top:6px;font-size:12.5px;color:var(--muted)}
+.pf input{height:36px;padding:0 10px;border:1px solid var(--border-strong);border-radius:8px;background:#fff;color:var(--foreground)}
+.swatches{display:flex;gap:8px;margin-top:2px;flex-wrap:wrap;align-items:center;font-size:12.5px;color:var(--muted)}
+.swatches button{width:28px;height:28px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px var(--border-strong);background:var(--c)}
+.swatches button[aria-pressed="true"]{box-shadow:0 0 0 2px var(--primary)}
+.note{display:flex;gap:10px;align-items:flex-start;margin:4px 10px;padding:10px 12px;border-radius:9px;font-size:13px}
+.note.info{background:var(--primary-soft);border:1px solid var(--primary-soft-border)}
+.note.unsup{background:var(--red-bg);border:1px solid #e8c9c7}
+.note b{display:block;font-size:13.5px}.note span{color:var(--muted)}
+.note .chip{margin-left:auto}
+.permhead{padding:6px 18px 0;font-weight:600;font-size:13.5px}
+.jsonp{margin-top:4px;border:1px dashed var(--amber-border);border-radius:10px;background:#fbf8ee}
+.jsonp summary{cursor:pointer;padding:12px 16px;font-weight:600;font-size:13px;display:flex;gap:8px;align-items:center}
+.jsonp summary em{font-style:normal;font-size:11px;color:var(--amber);border:1px solid var(--amber-border);background:#fff;border-radius:5px;padding:0 6px}
+.jsonp pre{margin:0;padding:0 16px 16px;max-height:420px;overflow:auto;font:12px/1.55 ui-monospace,Menlo,monospace;color:#3b3d44;white-space:pre-wrap;word-break:break-all}
+@media (max-width:760px){.mockbar{padding:6px 12px}.mockbar .lbl{display:none}.item-head{flex-wrap:wrap}.item-head .tail{padding:0 10px 4px}.pf{grid-template-columns:1fr}}
+</style></head>
+<body>
+<div class="app">
+  <header class="topbar"><div class="brand-mark">A</div><b id="appName"></b><span>· 설계 중</span></header>
+  <div class="mockbar" role="group" aria-label="목업 조작: 예시 고르기"><span class="tag">목업 조작</span><span class="lbl">예시 보기</span><span id="switch" style="display:contents"></span></div>
+  <div class="tabs" role="tablist" aria-label="화면 전환">
+    <button role="tab" id="tab-board" aria-selected="true" aria-controls="board">설계서<span class="badge" id="tabBadge">2</span></button>
+    <button role="tab" id="tab-chat" aria-selected="false" aria-controls="chat">대화</button>
+  </div>
+  <div class="main" id="main" data-tab="board">
+    <aside class="chat" id="chat" aria-label="대화">
+      <div class="chat-log" id="log" role="log" aria-live="polite"></div>
+      <form class="composer" id="composer">
+        <label class="sr" for="chatIn">말하기</label>
+        <input id="chatIn" placeholder="바꾸고 싶은 것을 말해 주세요" autocomplete="off">
+        <button type="submit">보내기</button>
+      </form>
+    </aside>
+    <main class="board" id="board" aria-label="설계서"><div class="board-in" id="boardIn"></div></main>
+  </div>
+  <footer class="foot">
+    <div class="count" id="count" aria-live="polite"></div>
+    <div class="foot-spacer"></div>
+    <button class="build" id="build" type="button">이대로 만들기<small>남은 항목은 AI가 정하고 표시해 둘게요</small></button>
+  </footer>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+<script>
+/* ===================== EXAMPLE DOCUMENTS (the only app-specific part) ===================== */
+const perm4=['보기','쓰기','고치기','지우기'];
+const EX={
+club:{label:'동아리 게시판',hint:'짧은 말',doc:{
+ name:'동아리 게시판',
+ chat:['“동아리 게시판”이라고 말씀하셔서 나머지는 동아리 게시판에 보통 쓰는 방식으로 채웠어요.','꼭 물어봐야 하는 건 2가지예요. 오른쪽 설계서에서 눌러 주세요.'],
+ sections:[
+ {title:'앱 소개',sub:'이 앱이 무엇인지',items:[
+  {kind:'text',label:'이름',value:'동아리 게시판',status:'user',opts:['동아리 게시판','우리 동아리','동아리 소식']},
+  {kind:'text',label:'한 줄 소개',value:'동아리 사람들이 소식과 사진을 나누는 곳',status:'ai',reason:'“동아리 게시판”이라는 말에서 정리했어요.',opts:['동아리 사람들이 소식을 나누는 곳']}]},
+ {title:'가입과 역할',sub:'누가 어떻게 들어오는지',items:[
+  {kind:'choice',label:'가입 방식',status:'ask',q:'동아리 사람만 들어오게 할까요, 누구나 들어오게 할까요?',rec:'초대 코드',reason:'동아리 게시판은 보통 초대 코드로 가입해요.',options:[{v:'누구나',d:'링크만 알면 가입해요'},{v:'초대 코드',d:'코드를 아는 사람만 가입해요'}]},
+  {kind:'choice',label:'탈퇴한 사람의 글',status:'ask',q:'회원이 탈퇴하면 그 사람이 쓴 글은 어떻게 할까요?',options:[{v:'남기기',d:'이름은 “탈퇴한 회원”으로 보여요'},{v:'지우기',d:'글도 함께 사라져요'}]},
+  {kind:'list',label:'역할',entries:['회원','운영진'],status:'ai',reason:'동아리에는 관리하는 사람이 따로 있는 경우가 많아요.'},
+  {kind:'text',label:'로그인 방법',value:'이메일과 비밀번호',status:'ai',reason:'가장 널리 쓰이고 따로 준비할 게 없어요.',opts:['이메일과 비밀번호']}],
+  sug:[{t:'프로필 사진',item:{kind:'text',label:'프로필 사진',value:'회원이 사진을 등록해요',reason:'누가 누구인지 알아보기 쉬워요.'}}]},
+ {title:'화면',sub:'앱에서 볼 수 있는 화면',items:[
+  {kind:'text',label:'글 목록',value:'최신 글이 위에 보여요',status:'user',opts:['최신 글이 위에 보여요','공지가 맨 위, 그 아래 최신 글']},
+  {kind:'text',label:'글 쓰기',value:'제목과 내용을 적어요',status:'ai',reason:'게시판에는 글을 쓰는 화면이 꼭 필요해요.',opts:['제목과 내용을 적어요','내용만 짧게 적어요']},
+  {kind:'text',label:'글 보기',value:'글 하나를 크게 보여요',status:'ai',reason:'목록에서 글을 누르면 보통 이렇게 열려요.'},
+  {kind:'text',label:'내 정보',value:'이름과 내가 쓴 글',status:'ai',reason:'회원이 있으면 내 정보를 보는 화면이 흔히 필요해요.',opts:['이름과 내가 쓴 글','이름만']}],
+  sug:[{t:'댓글',item:{kind:'text',label:'댓글 화면',value:'글 아래에서 댓글을 달 수 있어요',reason:'게시판에서 가장 많이 같이 쓰는 기능이에요.'}},
+       {t:'공지 고정',item:{kind:'text',label:'공지 고정',value:'운영진이 고른 글을 맨 위에 둬요',reason:'동아리 소식을 놓치지 않게 해요.'}},
+       {t:'검색',item:{kind:'text',label:'글 검색',value:'제목으로 글을 찾아요',reason:'글이 쌓이면 찾기 어려워져요.'}}]},
+ {title:'데이터',sub:'앱이 기억해 둘 것',items:[
+  {kind:'list',label:'글',entries:['제목','내용','쓴 사람','쓴 날짜'],status:'ai',reason:'게시판의 기본 정보예요.'},
+  {kind:'list',label:'회원',entries:['이름','학과'],status:'ai',reason:'동아리 사람들을 알아보려면 이름이 필요해요.'}],
+  sug:[{t:'사진 올리기',item:{kind:'list',label:'사진',entries:['글에 붙이는 사진'],reason:'사진은 동아리 활동 기록에 자주 쓰여요.'},reveals:'기기 연결'},
+       {t:'신고하기',item:{kind:'text',label:'신고',value:'문제 있는 글을 운영진에게 알려요',reason:'여럿이 쓰는 곳에서는 신고가 도움이 돼요.'}},
+       {t:'좋아요',item:{kind:'text',label:'좋아요',value:'글마다 좋아요 수를 세요',reason:'가볍게 반응할 수 있어요.'}}]},
+ {title:'누가 무엇을 할 수 있나',sub:'칸을 누르면 바뀌어요',items:[
+  {kind:'perm',who:['가입 안 한 사람','회원','글쓴이','운영진'],actions:perm4,sets:['글','회원'],
+   reason:'동아리 게시판은 보통 회원만 쓰고, 지우기는 글쓴이와 운영진만 해요.',
+   grid:{'글':[[1,0,0,0],[1,1,0,0],[1,1,1,1],[1,1,1,1]],'회원':[[0,0,0,0],[1,0,0,0],[1,0,1,0],[1,1,1,1]]},
+   st:{'글':['ai','ai','user','ai'],'회원':['ai','ai','ai','ai']}}],sug:[]},
+ {title:'알림과 그 밖에',sub:'필요할 때만 보여요',items:[
+  {kind:'toggle',label:'새 공지 알림',on:true,onText:'공지가 올라오면 폰으로 알려요',offText:'알리지 않아요',status:'ai',reason:'운영진 공지는 놓치면 곤란해요.'}],
+  sug:[{t:'댓글 알림',item:{kind:'toggle',label:'댓글 알림',on:true,onText:'내 글에 댓글이 달리면 알려요',offText:'알리지 않아요',reason:'답을 바로 확인할 수 있어요.'}},
+       {t:'회비 결제',unsupported:true}]},
+ {title:'기기 연결',sub:'사진을 쓰려고 나타났어요',hidden:true,id:'기기 연결',items:[
+  {kind:'choice',label:'사진 가져오기',status:'ai',value:'사진첩에서 고르거나 바로 찍어요',reason:'사진 올리기를 넣어서 같이 필요해졌어요.',options:[{v:'사진첩에서 고르거나 바로 찍어요'},{v:'사진첩에서만 골라요'}]}]}
+ ]}},
+
+device:{label:'침입 감지 모니터',hint:'긴 설명',doc:{
+ name:'침입 감지 모니터',
+ chat:['말씀하신 내용을 거의 그대로 설계서에 옮겼어요. 정하지 않으신 것은 진동 패턴 하나뿐이에요.','가입이나 회원 구분은 필요 없다고 보고 넣지 않았어요. 필요하면 “회원도 받고 싶어요”라고 말해 주세요.'],
+ sections:[
+ {title:'앱 소개',sub:'이 앱이 무엇인지',items:[
+  {kind:'text',label:'이름',value:'침입 감지 모니터',status:'user'},
+  {kind:'text',label:'목적',value:'AI 기반 실시간 도어 침입 감지와 위험 알림',status:'user'},
+  {kind:'text',label:'이번 목표',value:'시연용. 기능을 늘리기보다 안정적으로 동작하는 완성본',status:'user'}]},
+ {title:'기기가 보내는 값',sub:'앱이 받아서 보여 줄 것',items:[
+  {kind:'note',tone:'info',label:'기기 연결은 플랫폼이 맡아요',value:'Firebase를 따로 만들 필요 없이, 플랫폼이 기기에 값을 보낼 주소를 드려요. 기기는 그 주소로 값을 보내기만 하면 돼요.'},
+  {kind:'text',label:'연결할 기기',value:'침입 감지 장치 1대 (esp32_001)',status:'user'},
+  {kind:'list',label:'받는 값',entries:['상태(정상·주의·위험)','확신도','정상·주의·위험 확률','측정 번호','갱신 시각'],status:'user'},
+  {kind:'toggle',label:'바로 반영',on:true,onText:'값이 바뀌면 화면이 바로 바뀌어요 (주기적으로 묻지 않아요)',offText:'주기적으로 확인해요',status:'user'},
+  {kind:'text',label:'상태 판단',value:'기기가 보낸 상태를 그대로 써요. 앱이 다시 계산하지 않아요',status:'user'}],
+  sug:[{t:'기기 여러 대',item:{kind:'list',label:'기기 목록',entries:['침입 감지 장치 1'],reason:'문이 여러 개면 기기를 나눠 볼 수 있어요.'}},{t:'지난 기록 보기',item:{kind:'text',label:'지난 기록',value:'위험이 있었던 때를 목록으로 봐요',reason:'언제 울렸는지 나중에 확인할 수 있어요.'}}]},
+ {title:'상태별 화면',sub:'기기 상태에 따라 앱 화면이 바뀌어요',items:[
+  {kind:'statemap',label:'상태별 모양',status:'user',states:[
+   {name:'정상',color:'#4f8a5b',props:[{k:'색',v:'초록색'},{k:'아이콘',v:'중앙에 커다란 체크'},{k:'설명',v:'현재 감지된 위험이 없습니다.'},{k:'진동',v:'없음'}]},
+   {name:'주의',color:'#d9961e',props:[{k:'색',v:'노란색 또는 주황색'},{k:'아이콘',v:'경고 표시'},{k:'설명',v:'비정상적인 진동이 감지되었습니다.'},{k:'진동',v:'기본적으로 없음'}]},
+   {name:'위험',color:'#c0392b',props:[{k:'색',v:'빨간색'},{k:'아이콘',v:'위험 경고 표시'},{k:'설명',v:'침입 위험이 감지되었습니다!'},{k:'화면',v:'경고 영역이 빨간색으로 점멸'},{k:'진동',v:'실행'}]}]},
+  {kind:'toggle',label:'AI 확률 표시',on:true,onText:'기기가 계산한 확률을 화면에 함께 보여요',offText:'보여 주지 않아요',status:'user'}]},
+ {title:'위험 알림',sub:'위험일 때 폰이 어떻게 알려 주는지',items:[
+  {kind:'choice',label:'진동 패턴',status:'ask',q:'위험이 이어지는 동안 어떤 패턴으로 진동할까요? (“일정한 패턴으로 반복”이라고만 적으셨어요)',rec:'길게 반복',reason:'침입 알림은 놓치지 않는 게 중요해서 길게 울리는 편이 흔해요.',options:[{v:'짧게 반복',d:'0.5초 울리고 0.5초 쉬기'},{v:'길게 반복',d:'1초 울리고 1초 쉬기'}]},
+  {kind:'toggle',label:'바로 진동',on:true,onText:'정상이든 주의든, 위험으로 바뀌는 순간 바로 진동해요',offText:'진동하지 않아요',status:'user'},
+  {kind:'text',label:'화면 점멸',value:'빨간 경고 영역이 너무 빠르지 않게 계속 깜빡여요',status:'user'},
+  {kind:'number',label:'깜빡임 간격',value:0.8,unit:'초',min:0.4,max:2,step:0.1,opts:[0.5,0.8,1.2],status:'ai',reason:'“너무 빠르지 않게”라고 하셔서 눈이 편한 간격으로 정했어요.'},
+  {kind:'toggle',label:'백그라운드',on:true,onText:'앱이 뒤로 가면 진동을 멈추고, 돌아왔을 때 아직 위험이면 다시 시작해요',offText:'뒤로 가도 계속 진동해요',status:'user'},
+  {kind:'text',label:'위험이 풀리면',value:'즉시 초록 정상 화면으로 돌아가고 진동과 점멸을 멈춰요',status:'user'}]},
+ {title:'연결 상태',sub:'기기가 끊겼을 때',items:[
+  {kind:'number',label:'끊김 판단 시간',value:15,unit:'초',min:5,max:60,step:5,opts:[10,15,30],status:'user'},
+  {kind:'statemap',label:'끊겼을 때 모양',status:'user',states:[{name:'연결 확인 필요',color:'#777a83',props:[{k:'색',v:'회색 (초록색으로 보이면 안 돼요)'},{k:'설명',v:'장치 연결을 확인해 주세요'},{k:'마지막 판정',v:'참고용으로만 작게 보여요'}]}]}]},
+ {title:'시험 모드',sub:'실제 기기 없이 화면을 확인하는 용도',items:[
+  {kind:'toggle',label:'시험 모드',on:true,onText:'앱 안에 시험 모드를 넣어요',offText:'넣지 않아요',status:'user'},
+  {kind:'list',label:'바꿔 볼 수 있는 상태',entries:['정상','주의','위험'],status:'user'},
+  {kind:'text',label:'구분 표시',value:'화면에 “DEMO MODE”라고 크게 써서 실제 상태와 헷갈리지 않게 해요',status:'user'},
+  {kind:'text',label:'실제 값',value:'기기 값은 건드리지 않고 앱 안의 표시만 바뀌어요. 끄면 곧바로 실제 값으로 돌아와요',status:'user'}]}
+ ]}},
+
+plants:{label:'식물 물주기',hint:'중간 설명',doc:{
+ name:'우리 집 식물',
+ chat:['식물마다 주기가 다르고, 누가 줬는지 기록하고, 사흘 넘게 안 주면 빨갛게 보이게 하는 앱으로 이해했어요.','가족이 같이 쓰는 앱이라 “가족” 항목을 만들었어요. 물 준 기록을 누가 지울 수 있는지만 정해 주세요.'],
+ sections:[
+ {title:'앱 소개',sub:'이 앱이 무엇인지',items:[
+  {kind:'text',label:'이름',value:'우리 집 식물',status:'ai',reason:'“우리 가족 식물”이라는 말에서 지었어요.',opts:['우리 집 식물','우리 가족 식물','물 주는 날']},
+  {kind:'text',label:'한 줄 소개',value:'가족이 함께 식물에 물 줄 날을 챙겨요',status:'user'}]},
+ {title:'식물',sub:'돌봐야 할 식물들',items:[
+  {kind:'list',label:'식물 목록',entries:['몬스테라','스투키','율마'],status:'user'},
+  {kind:'list',label:'식물마다 적어 둘 것',entries:['이름','물 주는 주기','마지막으로 물 준 날'],status:'user'},
+  {kind:'calendar',label:'물주기 달력',value:'한 달 달력에서 물 준 날을 봐요',status:'ai',reason:'언제 줬는지 한눈에 보기 좋아요.'}],
+  sug:[{t:'사진',item:{kind:'list',label:'식물 사진',entries:['식물마다 사진 한 장'],reason:'비슷한 식물을 구분하기 쉬워요.'}},{t:'놓인 곳',item:{kind:'text',label:'놓인 곳',value:'거실, 베란다처럼 위치를 적어요',reason:'어디 있는 식물인지 바로 알 수 있어요.'}},{t:'햇빛 메모',item:{kind:'text',label:'햇빛 메모',value:'햇빛을 얼마나 좋아하는지 적어요',reason:'자리를 옮길 때 참고가 돼요.'}}]},
+ {title:'물주기 규칙',sub:'언제 물을 줘야 하는지',items:[
+  {kind:'text',label:'주기 정하는 법',value:'식물마다 따로 정해요',status:'user'},
+  {kind:'number',label:'처음 주기',value:7,unit:'일',min:1,max:30,step:1,opts:[3,7,14],status:'ai',reason:'새 식물을 등록할 때 먼저 채워 둘 값이에요. 식물마다 바꿀 수 있어요.'},
+  {kind:'number',label:'늦은 것으로 보는 때',value:3,unit:'일 넘게 안 줬을 때',min:1,max:14,step:1,opts:[2,3,5],status:'user'}],
+  sug:[{t:'비 오는 날 건너뛰기',item:{kind:'toggle',label:'비 오는 날',on:true,onText:'베란다 식물은 비 오는 날 하루 쉬어요',offText:'쉬지 않아요',reason:'바깥 식물에 자주 쓰는 규칙이에요.'}},{t:'겨울 주기',item:{kind:'text',label:'겨울 주기',value:'겨울에는 주기를 1.5배로 늘려요',reason:'겨울엔 물이 덜 필요한 식물이 많아요.'}}]},
+ {title:'가족',sub:'누가 함께 쓰는지',items:[
+  {kind:'list',label:'가족',entries:['엄마','아빠','나'],status:'user'},
+  {kind:'text',label:'들어오는 방법',value:'초대 링크를 받은 가족만 들어와요',status:'ai',reason:'가족 앱은 낯선 사람이 못 들어오게 하는 편이 안전해요.',opts:['초대 링크를 받은 가족만 들어와요','링크만 알면 누구나 들어와요']},
+  {kind:'toggle',label:'누가 줬는지 기록',on:true,onText:'물을 줄 때 이름을 함께 남겨요',offText:'이름은 남기지 않아요',status:'user'},
+  {kind:'choice',label:'기록 지우기',status:'ask',q:'잘못 누른 물주기 기록은 누가 지울 수 있게 할까요?',rec:'가족 누구나',reason:'가족끼리는 서로 고쳐 주는 편이 편해요.',options:[{v:'쓴 사람만',d:'누가 줬는지 기록이 바뀌지 않아요'},{v:'가족 누구나',d:'실수는 누구든 바로잡을 수 있어요'}]},
+  {kind:'perm',who:['가족','초대 안 받은 사람'],actions:['보기','추가하기','고치기','지우기'],sets:['식물','물 준 기록'],reason:'가족만 쓰고 바깥 사람은 아무것도 못 봐요.',
+   grid:{'식물':[[1,1,1,1],[0,0,0,0]],'물 준 기록':[[1,1,0,1],[0,0,0,0]]},st:{'식물':['ai','ai'],'물 준 기록':['ai','ai']}}]},
+ {title:'알림 표시',sub:'식물 상태를 어떻게 보여 줄지',items:[
+  {kind:'statemap',label:'식물 카드 모양',status:'user',states:[
+   {name:'괜찮아요',color:'#4f8a5b',props:[{k:'언제',v:'아직 물 줄 날이 안 됐어요'},{k:'모양',v:'초록 테두리'}]},
+   {name:'오늘 줄 날',color:'#d9961e',props:[{k:'언제',v:'오늘이 물 줄 날이에요'},{k:'모양',v:'노란 테두리와 물방울 표시'}]},
+   {name:'늦었어요',color:'#c0392b',props:[{k:'언제',v:'사흘 넘게 안 줬어요'},{k:'모양',v:'카드가 빨갛게 바뀌어요'}]}]},
+  {kind:'toggle',label:'오늘 줄 식물 알림',on:true,onText:'물 줄 식물이 있는 날 아침에 알려요',offText:'알리지 않아요',status:'ai',reason:'안 보면 잊기 쉬워서 아침에 한 번만 알려 줘요.'},
+  {kind:'number',label:'알려 주는 시각',value:9,unit:'시',min:6,max:22,step:1,opts:[8,9,18],status:'ai',reason:'출근 전에 볼 수 있는 시간이에요.'}],
+  sug:[{t:'늦은 식물 가족에게 알리기',item:{kind:'toggle',label:'가족에게 알리기',on:true,onText:'사흘 넘게 안 준 식물은 가족 모두에게 알려요',offText:'알리지 않아요',reason:'누군가 챙기도록 도와줘요.'}}]}
+ ]}}
+};
+
+/* ===================== GENERIC RENDERER (knows nothing about any app) ===================== */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const arr=x=>Array.isArray(x)?x:[];
+const clone=o=>JSON.parse(JSON.stringify(o));
+const KINDS=['text','choice','list','toggle','number','statemap','perm','note'];
+const PALETTE=[['#4f8a5b','초록'],['#d9961e','노랑'],['#e0742a','주황'],['#c0392b','빨강'],['#4d46d8','파랑'],['#777a83','회색']];
+const okColor=c=>/^#[0-9a-f]{3,8}$/i.test(c||'')?c:'#a3a2a0';
+let uid=0,doc,exKey,ui;
+const kindOf=it=>KINDS.includes(it.kind)?it.kind:'text';   // unknown or missing kind -> plain text
+const fk=(...p)=>`data-fk="${esc(p.join('|'))}"`;
+function load(k){
+  exKey=k;doc=clone(EX[k].doc);ui={open:null,reason:null,free:{},add:{},json:ui?ui.json:false};
+  doc.sections=arr(doc.sections).filter(s=>s&&typeof s==='object');
+  doc.sections.forEach((s,si)=>{s._id='s'+si;s.items=arr(s.items).filter(x=>x!=null).map(x=>typeof x==='object'?x:{kind:'text',label:'항목',value:String(x)});s.items.forEach(i=>i._id='i'+(++uid))});
+  $('#log').innerHTML='';arr(doc.chat).forEach(m=>say(m));
+  $('#appName').textContent=doc.name||'새 앱';
+  $('#switch').innerHTML=Object.keys(EX).map(x=>`<button type="button" aria-pressed="${x===k}" data-act="ex" data-v="${x}">${esc(EX[x].label)}<small>${esc(EX[x].hint)}</small></button>`).join('');
+  render();$('#board').scrollTop=0;
+}
+const allItems=()=>doc.sections.flatMap(s=>s.items);
+const find=id=>allItems().find(i=>i._id===id);
+const openCount=()=>allItems().filter(i=>i.status==='ask'&&kindOf(i)==='choice').length;
+const sectionOf=id=>doc.sections.find(s=>s.items.some(i=>i._id===id));
+
+function chip(it,key){
+  const st=it.status;
+  if(st==='user')return '<span class="chip user">내가 정함</span>';
+  if(st==='ask')return '<span class="chip ask">확인 필요</span>';
+  if(st==='ai')return `<button type="button" class="chip ai" data-act="reason" data-id="${it._id}" data-key="${esc(key||it._id)}" ${fk('reason',key||it._id)} aria-expanded="${ui.reason===(key||it._id)}" title="${esc(it.reason||'')}">AI가 정함</button>`;
+  return '';
+}
+function reasonHTML(it,key){return ui.reason===(key||it._id)&&it.status==='ai'?`<p class="reason" role="note">${esc(it.reason||'이 앱에 맞게 추천했어요.')}</p>`:''}
+function freeForm(it,val,btn){return ui.free[it._id]?`<form class="free" data-act="freeform" data-id="${it._id}"><label class="sr" for="f-${it._id}">직접 쓰기</label><input id="f-${it._id}" value="${esc(val||'')}" placeholder="원하는 내용을 적어 주세요" autocomplete="off"><button type="submit">${btn}</button></form>`:''}
+const freeBtn=it=>`<button type="button" class="choice ghost" data-act="free" data-id="${it._id}" ${fk('free',it._id)} aria-expanded="${!!ui.free[it._id]}">직접 쓰기</button>`;
+
+function summary(it,k){
+  if(k==='list'){const e=arr(it.entries);return e.length?`<span class="tags">${e.map(x=>`<span class="tag-s">${esc(x)}</span>`).join('')}</span>`:'<span class="empty">아직 없어요</span>'}
+  if(k==='toggle')return esc(it.on?(it.onText||'켜져 있어요'):(it.offText||'꺼져 있어요'));
+  if(k==='number')return `<b style="color:var(--foreground)">${esc(it.value)}</b> ${esc(it.unit||'')}`;
+  return esc(it.value==null?'':it.value);
+}
+function editor(it,k){
+  const open=ui.open===it._id;if(!open)return '';
+  if(k==='choice'){
+    return `<div class="editor"><div class="choices">${arr(it.options).map(o=>`<button type="button" class="choice two" aria-pressed="${o.v===it.value}" data-act="pick" data-id="${it._id}" data-v="${esc(o.v)}" ${fk('pick',it._id,o.v)}>${esc(o.v)}${o.v===it.rec?' <small style="display:inline;color:var(--primary)">추천</small>':''}${o.d?`<small>${esc(o.d)}</small>`:''}</button>`).join('')}${freeBtn(it)}</div>${freeForm(it,it.value,'바꾸기')}</div>`;
+  }
+  if(k==='list'){
+    return `<div class="editor"><div class="tags" style="margin-bottom:8px">${arr(it.entries).map((x,i)=>`<span class="tag-s">${esc(x)}<button type="button" aria-label="${esc(x)} 빼기" data-act="ldel" data-id="${it._id}" data-i="${i}" ${fk('ldel',it._id,i)}>×</button></span>`).join('')||'<span class="empty">아직 없어요</span>'}</div>
+    <form class="free" style="margin-top:0" data-act="ladd" data-id="${it._id}"><label class="sr" for="l-${it._id}">더하기</label><input id="l-${it._id}" placeholder="더할 것을 적어 주세요" autocomplete="off"><button type="submit">더하기</button></form></div>`;
+  }
+  if(k==='number'){
+    const mn=it.min??0,mx=it.max??100,st=it.step??1;
+    return `<div class="editor"><div class="numrow"><input type="range" aria-label="${esc(it.label)}" min="${mn}" max="${mx}" step="${st}" value="${esc(it.value)}" data-act="num" data-id="${it._id}" ${fk('numr',it._id)}><input type="number" aria-label="${esc(it.label)} 직접 입력" min="${mn}" max="${mx}" step="${st}" value="${esc(it.value)}" data-act="num" data-id="${it._id}" ${fk('numn',it._id)}><span>${esc(it.unit||'')}</span></div>
+    ${arr(it.opts).length?`<div class="choices" style="margin-top:8px">${it.opts.map(o=>`<button type="button" class="choice" aria-pressed="${o===it.value}" data-act="numpick" data-id="${it._id}" data-v="${esc(o)}" ${fk('numpick',it._id,o)}>${esc(o)}${esc(it.unit&&it.unit.length<3?it.unit:'')}</button>`).join('')}</div>`:''}</div>`;
+  }
+  // text (and anything unknown)
+  return `<div class="editor">${arr(it.opts).length?`<div class="choices">${it.opts.map(o=>`<button type="button" class="choice" aria-pressed="${o===it.value}" data-act="pick" data-id="${it._id}" data-v="${esc(o)}" ${fk('pick',it._id,o)}>${esc(o)}</button>`).join('')}${freeBtn(it)}</div>${freeForm(it,it.value,'바꾸기')}`
+    :`<form class="free" style="margin-top:0" data-act="freeform" data-id="${it._id}"><label class="sr" for="f-${it._id}">고치기</label><input id="f-${it._id}" value="${esc(it.value)}" autocomplete="off"><button type="submit">바꾸기</button></form>`}</div>`;
+}
+function askHTML(it){
+  return `<li class="item ask" id="it-${it._id}"><div class="item-row"><span class="item-label">${esc(it.label)}</span><span class="item-value"></span>${chip(it)}</div>
+  <div class="ask-body"><p class="ask-q">${esc(it.q||it.label)}</p>
+  <div class="choices">${arr(it.options).map(o=>`<button type="button" class="choice two" data-act="answer" data-id="${it._id}" data-v="${esc(o.v)}" ${fk('answer',it._id,o.v)}>${esc(o.v)}${o.v===it.rec?' <small style="display:inline;color:var(--primary)">추천</small>':''}${o.d?`<small>${esc(o.d)}</small>`:''}</button>`).join('')}${freeBtn(it)}</div>
+  ${freeForm(it,'','정하기')}
+  ${it.reason?`<p class="reason rec" style="margin:8px 0 0">${esc(it.reason)}</p>`:''}</div></li>`;
+}
+function noteHTML(it){
+  const un=it.tone==='unsup';
+  return `<li class="item"><div class="note ${un?'unsup':'info'}" role="note"><div><b>${esc(it.label)}</b><span>${esc(it.value)}</span></div><span class="chip ${un?'unsup':'user'}" style="${un?'':'color:var(--primary)'}">${un?'지원 전':'플랫폼이 해결'}</span></div></li>`;
+}
+function stateMapHTML(it){
+  const sts=arr(it.states);
+  return `<li class="item" id="it-${it._id}"><div class="item-head"><div class="item-row" style="cursor:default"><span class="item-label">${esc(it.label)}</span><span class="item-value"></span></div><div class="tail">${chip(it)}</div></div>${reasonHTML(it)}
+  <div class="states">${sts.map((s,i)=>{s=s||{};const key=it._id+'#'+i;return `<button type="button" class="state" style="--c:${okColor(s.color)}" data-act="state" data-id="${it._id}" data-i="${i}" ${fk('state',it._id,i)} aria-expanded="${ui.open===key}"><b><i></i>${esc(s.name||'이름 없음')}</b><dl>${arr(s.props).map(p=>`<dt>${esc(p&&p.k)}</dt><dd>${esc(p&&p.v)}</dd>`).join('')}</dl></button>`}).join('')}</div>
+  ${sts.map((s,i)=>{if(ui.open!==it._id+'#'+i||!s)return '';return `<div class="editor"><div class="swatches"><span>색</span>${PALETTE.map(([c,n])=>`<button type="button" style="--c:${c}" aria-label="${n}" aria-pressed="${okColor(s.color).toLowerCase()===c}" data-act="smcolor" data-id="${it._id}" data-i="${i}" data-v="${c}" ${fk('smc',it._id,i,c)}></button>`).join('')}</div>
+   <label class="pf"><span>이름</span><input value="${esc(s.name)}" data-act="smname" data-id="${it._id}" data-i="${i}" ${fk('smn',it._id,i)}></label>
+   ${arr(s.props).map((p,pi)=>`<label class="pf"><span>${esc(p&&p.k)}</span><input value="${esc(p&&p.v)}" data-act="smprop" data-id="${it._id}" data-i="${i}" data-p="${pi}" ${fk('smp',it._id,i,pi)}></label>`).join('')}</div>`}).join('')}</li>`;
+}
+function permHTML(it){
+  const sets=arr(it.sets).length?it.sets:['']; const ci=Math.min(it._cur||0,sets.length-1),ds=sets[ci];
+  const who=arr(it.who),acts=arr(it.actions),g=(it.grid&&it.grid[ds])||[],st=(it.st&&it.st[ds])||[];
+  return `<li class="item" id="it-${it._id}"><div class="tbl-wrap" style="padding:2px 10px 10px">
+  ${sets.length>1?`<div class="dsets" role="group" aria-label="어떤 정보에 대해">${sets.map((s,k)=>`<button type="button" aria-pressed="${k===ci}" data-act="dset" data-id="${it._id}" data-k="${k}" ${fk('dset',it._id,k)}>${esc(s)}</button>`).join('')}</div>`:''}
+  <table><caption class="sr">${esc(ds)}에 대해 누가 무엇을 할 수 있는지</caption><thead><tr><th scope="col">사람</th>${acts.map(a=>`<th scope="col">${esc(a)}</th>`).join('')}<th></th></tr></thead><tbody>
+  ${who.map((w,r)=>{const row=arr(g[r]);const key='perm'+it._id+ci+r;return `<tr><td>${esc(w)}</td>${acts.map((a,c)=>`<td><button type="button" class="perm" aria-pressed="${!!row[c]}" aria-label="${esc(w)} ${esc(a)} ${row[c]?'할 수 있어요':'할 수 없어요'}" data-act="perm" data-id="${it._id}" data-r="${r}" data-c="${c}" ${fk('perm',it._id,ci,r,c)}><span class="t">${row[c]?'✓':'–'}</span></button></td>`).join('')}
+  <td class="st">${st[r]==='user'?'<span class="chip user">내가 정함</span>':`<button type="button" class="chip ai" data-act="reason" data-id="${it._id}" data-key="${key}" ${fk('preason',it._id,r)} aria-expanded="${ui.reason===key}" title="${esc(it.reason||'')}">AI가 정함</button>`}</td></tr>
+  ${ui.reason===key?`<tr><td colspan="${acts.length+2}" style="text-align:left;border:0;padding:0 0 6px;font-weight:400"><p class="reason" role="note" style="margin:2px 0">${esc(it.reason||'')}</p></td></tr>`:''}`}).join('')}
+  </tbody></table><p class="perm-note">예외가 있으면 왼쪽 대화에 말해 주세요. 예: “1학년은 글을 못 지우게 해 줘”</p></div></li>`;
+}
+function rowHTML(it,k){
+  const sw=k==='toggle'?`<button type="button" class="sw" role="switch" aria-checked="${!!it.on}" aria-label="${esc(it.label)}" data-act="tog" data-id="${it._id}" ${fk('tog',it._id)}></button>`:'';
+  return `<li class="item" id="it-${it._id}"><div class="item-head"><button type="button" class="item-row" data-act="edit" data-id="${it._id}" ${fk('edit',it._id)} aria-expanded="${ui.open===it._id}" ${k==='toggle'?'tabindex="-1" aria-hidden="true"':''}><span class="item-label">${esc(it.label==null?'항목':it.label)}</span><span class="item-value">${summary(it,k)}</span></button><div class="tail">${sw}${chip(it)}</div></div>${reasonHTML(it)}${k==='toggle'?'':editor(it,k)}</li>`;
+}
+function itemHTML(it){
+  try{
+    const k=kindOf(it);
+    if(k==='note')return noteHTML(it);
+    if(k==='perm')return permHTML(it);
+    if(k==='statemap')return stateMapHTML(it);
+    if(k==='choice'&&it.status==='ask')return askHTML(it);
+    return rowHTML(it,k);
+  }catch(e){return `<li class="item"><div class="item-row"><span class="item-label">${esc(it&&it.label)}</span><span class="item-value">${esc(it&&it.value)}</span></div></li>`}
+}
+function sectionHTML(s){
+  if(s.hidden)return '';
+  const asks=s.items.some(i=>i.status==='ask');
+  const sugs=arr(s.sug).filter(x=>x&&!x.done);
+  return `<section class="card ${asks?'open-items':''}" id="sec-${s._id}" aria-labelledby="h-${s._id}"><div class="card-h"><h2 id="h-${s._id}">${esc(s.title||'항목')}</h2><small>${esc(s.sub||'')}</small>${s.justShown?'<span class="new">새로 생겼어요</span>':''}</div>
+  <ul class="items">${s.items.map(itemHTML).join('')}</ul>
+  <div class="more"><span>더할 수 있는 것</span>${sugs.map(x=>x.unsupported?`<button type="button" class="sug" disabled aria-disabled="true">+ ${esc(x.t)}<small>아직 지원 전</small></button>`:`<button type="button" class="sug" data-act="sug" data-s="${s._id}" data-t="${esc(x.t)}" ${fk('sug',s._id,x.t)}>+ ${esc(x.t)}</button>`).join('')}<button type="button" class="sug own" data-act="addown" data-s="${s._id}" ${fk('addown',s._id)} aria-expanded="${!!ui.add[s._id]}">+ 직접 추가</button></div>
+  ${ui.add[s._id]?`<form class="addrow" data-act="addform" data-s="${s._id}"><label class="sr" for="a-${s._id}">추가할 것</label><input id="a-${s._id}" placeholder="더하고 싶은 것을 적어 주세요" autocomplete="off"><button type="submit">더하기</button></form>`:''}</section>`;
+}
+function render(){
+  const a=document.activeElement,key=a&&a.dataset&&a.dataset.fk,aid=a&&a.id;
+  const json=JSON.stringify(doc,(k,v)=>k[0]==='_'||k==='done'||k==='justShown'?undefined:v,2);
+  $('#boardIn').innerHTML=`<div class="board-head"><h1>설계서</h1><p>대화하면서 이 설계서가 채워져요. 어느 항목이든 눌러서 바꿀 수 있어요.</p>
+  <div class="legend"><span><span class="chip user">내가 정함</span> 말씀하신 내용</span><span><span class="chip ai">AI가 정함</span> 추천으로 채웠어요</span><span><span class="chip ask">확인 필요</span> 꼭 물어볼게요</span></div></div>`+doc.sections.map(sectionHTML).join('')+
+  `<details class="jsonp" id="jsonp" ${ui.json?'open':''}><summary>이 설계서를 만든 데이터 보기 <em>목업용</em></summary><pre>${esc(json)}</pre></details>`;
+  const n=openCount();
+  $('#count').className='count'+(n?'':' zero');
+  $('#count').innerHTML=n?`<span class="dot"></span>확인 필요 ${n}개<button type="button" id="jump">보러 가기</button>`:`<span class="dot"></span>${arr(allItems()).some(i=>i.status==='ai')?'모두 확인했어요':'확인할 것이 없어요'}`;
+  $('#tabBadge').textContent=n;$('#tabBadge').style.display=n?'':'none';
+  if(key){const e=[...document.querySelectorAll('[data-fk]')].find(x=>x.dataset.fk===key);if(e)e.focus({preventScroll:true})}
+  else if(aid){const e=document.getElementById(aid);if(e)e.focus({preventScroll:true})}
+}
+function say(t,who='ai'){const d=document.createElement('div');d.className='msg '+who;d.textContent=t;$('#log').appendChild(d);$('#log').scrollTop=1e9}
+function toast(t){const e=$('#toast');e.textContent=t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,3200)}
+function setVal(id,v,msg){const i=find(id);i.value=v;i.status='user';ui.open=null;ui.free[id]=false;render();say(msg||`${i.label}을(를) “${v}”(으)로 정했어요.`)}
+function touch(i){i.status='user'}
+
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act],#jump,#build');if(!b)return;
+  if(b.id==='jump'){const t=document.querySelector('.item.ask');t&&t.scrollIntoView({behavior:'smooth',block:'center'});const f=t&&t.querySelector('button');f&&f.focus({preventScroll:true});return}
+  if(b.id==='build'){const n=openCount();toast(n?`만들기를 시작해요. 남은 ${n}개는 AI가 정하고 표시해 둘게요.`:'만들기를 시작해요.');say(n?`남은 ${n}개는 제가 정해서 “AI가 정함”으로 표시해 둘게요.`:'모두 정해졌어요. 만들기 시작할게요.');return}
+  const act=b.dataset.act,id=b.dataset.id,it=id&&find(id);
+  switch(act){
+  case 'ex':load(b.dataset.v);break;
+  case 'edit':if(kindOf(it)==='toggle'){it.on=!it.on;touch(it);render();break}ui.open=ui.open===id?null:id;ui.reason=null;render();break;
+  case 'state':{const k=id+'#'+b.dataset.i;ui.open=ui.open===k?null:k;render();break}
+  case 'reason':{const k=b.dataset.key;ui.reason=ui.reason===k?null:k;render();break}
+  case 'pick':{const v=b.dataset.v;if(it.value===v&&it.status==='user'){ui.open=null;render();return}setVal(id,v);break}
+  case 'answer':setVal(id,b.dataset.v,`${it.label}: “${b.dataset.v}”(으)로 정했어요.`);break;
+  case 'free':ui.free[id]=!ui.free[id];render();{const x=document.getElementById('f-'+id);x&&x.focus()}break;
+  case 'tog':it.on=!it.on;touch(it);render();say(`${it.label}: ${it.on?(it.onText||'켰어요'):(it.offText||'껐어요')}`);break;
+  case 'ldel':{const x=arr(it.entries).splice(+b.dataset.i,1);touch(it);render();say(`“${x[0]}”을(를) 뺐어요.`);break}
+  case 'numpick':it.value=Number(b.dataset.v);touch(it);render();say(`${it.label}을(를) ${it.value}${it.unit||''}(으)로 정했어요.`);break;
+  case 'dset':it._cur=+b.dataset.k;render();break;
+  case 'perm':{const sets=arr(it.sets),ds=sets[it._cur||0],r=+b.dataset.r,c=+b.dataset.c;it.grid[ds][r][c]=it.grid[ds][r][c]?0:1;it.st=it.st||{};it.st[ds]=it.st[ds]||[];it.st[ds][r]='user';render();say(`${ds}: ${it.who[r]}이(가) ${it.actions[c]}를 ${it.grid[ds][r][c]?'할 수 있게':'못 하게'} 바꿨어요.`);break}
+  case 'smcolor':{const s=it.states[+b.dataset.i];s.color=b.dataset.v;touch(it);render();break}
+  case 'sug':addSug(b.dataset.s,b.dataset.t);break;
+  case 'addown':{const s=b.dataset.s;ui.add[s]=!ui.add[s];render();const x=document.getElementById('a-'+s);x&&x.focus();break}
+  }
+});
+document.addEventListener('change',e=>{
+  const t=e.target,act=t.dataset&&t.dataset.act;if(!act)return;const it=t.dataset.id&&find(t.dataset.id);
+  if(act==='num'){let v=Number(t.value);if(isNaN(v))return;v=Math.min(it.max??1e9,Math.max(it.min??-1e9,v));it.value=v;touch(it);render();say(`${it.label}을(를) ${v}${it.unit||''}(으)로 정했어요.`)}
+  else if(act==='smname'){it.states[+t.dataset.i].name=t.value;touch(it);render()}
+  else if(act==='smprop'){it.states[+t.dataset.i].props[+t.dataset.p].v=t.value;touch(it);render();say(`${it.label}의 “${it.states[+t.dataset.i].name}” 모양을 바꿨어요.`)}
+});
+document.addEventListener('toggle',e=>{if(e.target.id==='jsonp')ui.json=e.target.open},true);
+document.addEventListener('submit',e=>{
+  const f=e.target.closest('form[data-act]');if(!f)return;e.preventDefault();
+  const v=f.querySelector('input').value.trim();if(!v)return;
+  if(f.dataset.act==='freeform')setVal(f.dataset.id,v);
+  else if(f.dataset.act==='ladd'){const it=find(f.dataset.id);it.entries=arr(it.entries);it.entries.push(v);touch(it);render();say(`“${v}”을(를) ${it.label}에 더했어요.`);const x=document.getElementById('l-'+it._id);x&&x.focus()}
+  else if(f.dataset.act==='addform'){const s=doc.sections.find(x=>x._id===f.dataset.s);s.items.push({_id:'i'+(++uid),kind:'text',label:v,value:'직접 추가했어요',status:'user'});ui.add[s._id]=false;render();say(`“${v}”을(를) ${s.title}에 더했어요.`)}
+});
+function addSug(sid,t){
+  const s=doc.sections.find(x=>x._id===sid),x=s.sug.find(y=>y.t===t);x.done=true;
+  const it=Object.assign({status:'ai'},clone(x.item),{_id:'i'+(++uid)});s.items.push(it);
+  let m=`${t}을(를) ${s.title}에 더했어요.`;
+  if(x.reveals){const d=doc.sections.find(z=>z.id===x.reveals);if(d){d.hidden=false;d.justShown=true;m+=` 사진을 쓰려면 기기 연결이 필요해서 “${d.title}”도 생겼어요.`;setTimeout(()=>{const e=$('#sec-'+d._id);e&&e.scrollIntoView({behavior:'smooth',block:'nearest'})},50)}}
+  render();say(m);
+}
+$('#composer').addEventListener('submit',e=>{e.preventDefault();const v=$('#chatIn').value.trim();if(!v)return;say(v,'me');$('#chatIn').value='';
+  setTimeout(()=>say('알겠어요. 설계서에서 해당하는 항목을 바꿔 둘게요. (목업이라 실제로 바뀌지는 않아요)'),400)});
+function tab(t){$('#main').dataset.tab=t;$('#tab-board').setAttribute('aria-selected',t==='board');$('#tab-chat').setAttribute('aria-selected',t==='chat')}
+$('#tab-board').onclick=()=>tab('board');$('#tab-chat').onclick=()=>tab('chat');
+document.querySelector('.tabs').addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){const t=$('#main').dataset.tab==='board'?'chat':'board';tab(t);$('#tab-'+t).focus()}});
+const q=new URLSearchParams(location.search).get('ex');
+load(EX[q]?q:'club');
+</script>
+</body>
+</html>
