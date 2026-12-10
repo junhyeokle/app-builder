@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { FlatList, Pressable, View } from 'react-native';
+import Svg, { Circle, G } from 'react-native-svg';
 import { Chip as PaperChip, DataTable, ProgressBar as PaperProgressBar } from './paper';
 import { Star, TrendingDown, TrendingUp } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
@@ -322,6 +323,88 @@ export function ProgressBar({ value, label }: ProgressBarProps) {
         style={{ height: 8, borderRadius: t.r.pill ? 4 : 0, backgroundColor: t.c.surfaceAlt }}
         fillStyle={{ borderRadius: t.r.pill ? 4 : 0 }}
       />
+    </View>
+  );
+}
+
+// ---------- CategoryChart ----------
+export type CategoryChartProps = {
+  /** One entry per category, already counted: [{ label: "동물", value: 12 }]. Colours are t.chart in this order. */
+  data: { label: string; value: number }[];
+  /** bars = compare categories (any number); donut = share of one whole (2-6 categories). @default "bars" */
+  kind?: 'bars' | 'donut';
+  /** How a value is shown, e.g. (n) => `${n}개`. */
+  format?: (n: number) => string;
+  /** What the chart shows, read by screen readers: "분야별 정답 수". */
+  label: string;
+  /** Shown when every value is 0. @default "아직 기록이 없어요" */
+  emptyText?: string;
+};
+
+/** Library: react-native-svg. Category totals as labelled bars or a donut with a legend; every category has its own contrast-checked colour (t.chart), and the numbers are always written out. */
+export function CategoryChart({ data, kind = 'bars', format = (n) => n.toLocaleString('ko-KR'), label, emptyText = '아직 기록이 없어요' }: CategoryChartProps) {
+  const t = useTokens();
+  const rows = data.filter((d) => Number.isFinite(d.value) && d.value > 0);
+  const total = rows.reduce((sum, d) => sum + d.value, 0);
+  const max = Math.max(0, ...rows.map((d) => d.value));
+  const color = (i: number) => t.chart[i % t.chart.length];
+  const pct = (v: number) => `${Math.round((v / total) * 100)}%`;
+  if (total === 0) return <View accessibilityLabel={`${label}: ${emptyText}`} style={{ paddingVertical: t.s.lg, alignItems: 'center' }}><Text variant="sub" color="textMuted">{emptyText}</Text></View>;
+  const summary = `${label}: ${rows.map((d) => `${d.label} ${format(d.value)}`).join(', ')}`;
+  const legend = (
+    <View style={{ gap: t.s.sm, flex: 1, minWidth: 0 }}>
+      {rows.map((d, i) => (
+        <View key={d.label} style={{ flexDirection: 'row', alignItems: 'center', gap: t.s.sm }}>
+          <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: color(i), flexShrink: 0 }} />
+          <View style={{ flex: 1, minWidth: 0 }}><Text variant="sub" lines={1}>{d.label}</Text></View>
+          <Text variant="sub" weight="semibold" numeric>{format(d.value)}</Text>
+          <Text variant="caption" color="textMuted" numeric>{pct(d.value)}</Text>
+        </View>
+      ))}
+    </View>
+  );
+  if (kind === 'donut') {
+    const size = 132;
+    const stroke = 22;
+    const r = (size - stroke) / 2;
+    const len = 2 * Math.PI * r;
+    // A lone category is a full ring with its share written in the middle, never a plain disc.
+    const gap = rows.length > 1 ? 2 : 0;
+    let start = 0;
+    return (
+      <View accessibilityLabel={summary} style={{ flexDirection: 'row', alignItems: 'center', gap: t.s.lg, flexWrap: 'wrap' }}>
+        <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+          <Svg width={size} height={size} style={{ position: 'absolute' }}>
+            <G transform={`rotate(-90 ${size / 2} ${size / 2})`}>
+            <Circle cx={size / 2} cy={size / 2} r={r} stroke={t.c.surfaceAlt} strokeWidth={stroke} fill="none" />
+            {rows.map((d, i) => {
+              const part = (d.value / total) * len;
+              const el = <Circle key={d.label} cx={size / 2} cy={size / 2} r={r} stroke={color(i)} strokeWidth={stroke} fill="none" strokeDasharray={`${Math.max(0, part - gap)} ${len}`} strokeDashoffset={-start} />;
+              start += part;
+              return el;
+            })}
+            </G>
+          </Svg>
+          <Text variant="headline" weight="bold" numeric>{rows.length === 1 ? '100%' : format(total)}</Text>
+          <Text variant="caption" color="textMuted" lines={1}>{rows.length === 1 ? rows[0].label : '합계'}</Text>
+        </View>
+        {legend}
+      </View>
+    );
+  }
+  return (
+    <View accessibilityLabel={summary} style={{ gap: t.s.md }}>
+      {rows.map((d, i) => (
+        <View key={d.label} style={{ gap: t.s.xs }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.s.sm }}>
+            <View style={{ flex: 1, minWidth: 0 }}><Text variant="sub" lines={1}>{d.label}</Text></View>
+            <Text variant="sub" weight="semibold" numeric>{format(d.value)}</Text>
+          </View>
+          <View style={{ height: 10, borderRadius: t.r.pill ? 5 : 0, backgroundColor: t.c.surfaceAlt, overflow: 'hidden' }}>
+            <View style={{ width: `${Math.max(2, (d.value / max) * 100)}%`, height: '100%', borderRadius: t.r.pill ? 5 : 0, backgroundColor: color(i) }} />
+          </View>
+        </View>
+      ))}
     </View>
   );
 }

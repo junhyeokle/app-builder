@@ -80,10 +80,10 @@ function uiKitPromptSection() {
   const moods = c.moods
     .map((m) => `- ${m.key} (${m.name} / ${m.en}): ${m.character}. layout: header ${m.layout.header}, collection ${m.layout.collection}, emphasis ${m.layout.emphasis}${m.preferredScheme ? `; best ${m.preferredScheme}` : ''}`)
     .join('\n');
-  return `UI KIT - every screen is built from the platform's UI kit in src/ui (import from '${c.importPath}'). You decide the app's structure, screens, navigation and data; the look comes from the kit. Files under src/ui/ belong to the platform: never write, copy or replace them, and do not write a theme, colour constants or your own basic components.
+  return `UI KIT - screens are built from the platform's UI kit in src/ui (import from '${c.importPath}'). You decide the app's structure, screens, navigation and data; the kit and one mood give the default look, and the creator's own wishes for look, colour, shape or components go on top of it (rules 1-2). Files under src/ui/ belong to the platform: never write, copy or replace them.
 Rules:
 ${c.rules.map((r) => `- ${r}`).join('\n')}
-Moods - the whole look (colours, shapes, shadows, type, density, list style) comes from ONE mood set once on <TokenProvider mood="<key>" scheme="auto"> in src/app/_layout.tsx. Pick the mood whose character fits the request best; if the request or its decisions state a look or colour, follow that. Every screen follows the mood's layout hint, readable as useTokens().layout: header (ScreenHeader does it), collection (grid = <Grid columns={2}> of MediaCard; carousel = <Carousel> of MediaCard; list = <List> of ListRow/ProductRow) and emphasis for the home screen's one highlight (inverse = one FeatureCard; tinted = StatTile tone="tinted" tiles or a Card variant="filled"; photo = one large MediaCard ratio="16:9").
+Moods - the base look (colours, shapes, shadows, type, density, list style) comes from ONE mood set once on <TokenProvider mood="<key>" scheme="auto"> in src/app/_layout.tsx. Pick the mood closest to the request; colours the creator described that the mood lacks go in its colors prop (rule 2), and a dark look gets scheme="dark". Every screen follows the mood's layout hint, readable as useTokens().layout: header (ScreenHeader does it), collection (grid = <Grid columns={2}> of MediaCard; carousel = <Carousel> of MediaCard; list = <List> of ListRow/ProductRow) and emphasis for the home screen's one highlight (inverse = one FeatureCard; tinted = StatTile tone="tinted" tiles or a Card variant="filled"; photo = one large MediaCard ratio="16:9").
 ${moods}
 Sample photos: samplePhotos.coffee | dessert | bread | meal | drink | room | place | city | object | nature (from '${c.importPath}') may be used as seed pictures in demo content only when the request clearly fits (e.g. a cafe menu, stays); pass as source={samplePhotos.coffee} to ImageSlot, MediaCard or FeatureCard. Otherwise leave pictures to the user (pickPhoto) or the drawn placeholder (kind="coffee" | "drink" | "dessert" | "bread" | "meal" | "person" | "photo" | "place" | "room" | "product" | "nature").
 Parts (prop?: optional, = default; Icon = a lucide-react-native icon component, fn = function, node = JSX; SpaceStep = none | xs | sm | md | lg | xl | xxl; TypeRole = display | title | headline | body | sub | label | caption; TextColor = text | textMuted | primary | danger | success | onPrimary | onInverse; MediaKind = the drawing kinds above):
@@ -94,9 +94,12 @@ ${EXAMPLES}`;
 // ---- the design a user chose (e.g. on the design sheet) -------------------
 // THE place to pin a chosen look: pass `design` to freeform.js buildPrompts
 // (CLI: --ui-design=<json>). Shape: { mood: '<mood key>', scheme?: 'light' |
-// 'dark' | 'auto', accent?: '#rrggbb', layout?: { header?, collection?,
+// 'dark' | 'auto', accent?: '#rrggbb', colors?: { bg?, surface?, ... }
+// (the kit's CustomColors, '#rrggbb'), layout?: { header?, collection?,
 // emphasis? } }. Unknown keys and invalid values are dropped, so a sheet can
 // pass its whole choice object.
+// The keys of the kit's CustomColors (src/ui/tokens.ts).
+const COLOR_KEYS = ['primary', 'secondary', 'bg', 'surface', 'surfaceAlt', 'text', 'textMuted', 'border', 'inverse', 'onInverse', 'danger', 'success', 'warning'];
 const LAYOUT_VALUES = { header: ['large', 'compact', 'hero'], collection: ['list', 'grid', 'carousel'], emphasis: ['inverse', 'tinted', 'photo'] };
 
 function normalizeDesign(design) {
@@ -106,6 +109,9 @@ function normalizeDesign(design) {
   const out = { mood: design.mood };
   if (['light', 'dark', 'auto'].includes(design.scheme)) out.scheme = design.scheme;
   if (typeof design.accent === 'string' && /^#[0-9a-fA-F]{6}$/.test(design.accent)) out.accent = design.accent;
+  const colors = {};
+  for (const k of COLOR_KEYS) if (typeof design.colors?.[k] === 'string' && /^#[0-9a-fA-F]{6}$/.test(design.colors[k])) colors[k] = design.colors[k];
+  if (Object.keys(colors).length) out.colors = colors;
   const layout = {};
   for (const [k, values] of Object.entries(LAYOUT_VALUES)) if (design.layout && values.includes(design.layout[k])) layout[k] = design.layout[k];
   if (Object.keys(layout).length) out.layout = layout;
@@ -118,8 +124,44 @@ function uiDesignSection(design) {
   if (!d) return '';
   const attrs = [`mood="${d.mood}"`, `scheme="${d.scheme || 'auto'}"`];
   if (d.accent) attrs.push(`accent="${d.accent}"`);
+  if (d.colors) attrs.push(`colors={${JSON.stringify(d.colors)}}`);
   if (d.layout) attrs.push(`layout={${JSON.stringify(d.layout)}}`);
-  return `CHOSEN DESIGN - the user picked this look; it overrides the mood choice and any look described elsewhere. The root layout must use exactly: <TokenProvider ${attrs.join(' ')}>. Build every screen to its layout hint.`;
+  return `CHOSEN DESIGN - the user picked this base look; it replaces your own mood choice. The root layout's TokenProvider must carry exactly: ${attrs.join(' ')}. Build every screen to its layout hint. Further colours or components the creator described still go on top as the UI KIT rules say (colors prop${d.accent ? ' without primary' : ''}, custom parts from tokens).`;
 }
 
-module.exports = { uiKitPromptSection, uiDesignSection, normalizeDesign };
+/**
+ * The chosen design, made true in the written app: the root layout's
+ * <TokenProvider> gets the chosen mood, scheme and accent attributes (added,
+ * or a different string value replaced), so a colour the creator picked on the
+ * sheet is never lost to a model that left it out. Returns what was changed.
+ */
+function applyChosenDesign(destDir, design) {
+  const d = normalizeDesign(design);
+  if (!d) return [];
+  const file = path.join(destDir, 'src', 'app', '_layout.tsx');
+  let src;
+  try {
+    src = fs.readFileSync(file, 'utf8');
+  } catch {
+    return [];
+  }
+  const open = /<TokenProvider\b[^>]*>/.exec(src);
+  if (!open) return [];
+  let tag = open[0];
+  const changed = [];
+  const want = { mood: d.mood, scheme: d.scheme || 'auto', ...(d.accent ? { accent: d.accent } : {}) };
+  for (const [name, value] of Object.entries(want)) {
+    const attr = new RegExp(`\\s${name}=(?:"([^"]*)"|'([^']*)'|\\{\\s*["'\`]([^"'\`]*)["'\`]\\s*\\})`);
+    const m = attr.exec(tag);
+    if (m && (m[1] ?? m[2] ?? m[3]).toLowerCase() === value.toLowerCase()) continue;
+    if (m) tag = tag.replace(m[0], ` ${name}="${value}"`);
+    else if (new RegExp(`\\s${name}=\\{`).test(tag)) continue; // set from an expression (e.g. a scheme toggle): left as written
+    else tag = tag.replace(/^<TokenProvider\b/, `<TokenProvider ${name}="${value}"`);
+    changed.push(`${name}="${value}"`);
+  }
+  if (changed.length === 0) return [];
+  fs.writeFileSync(file, src.slice(0, open.index) + tag + src.slice(open.index + open[0].length));
+  return changed;
+}
+
+module.exports = { uiKitPromptSection, uiDesignSection, normalizeDesign, applyChosenDesign };

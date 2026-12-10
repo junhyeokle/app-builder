@@ -171,7 +171,7 @@ export type FabProps = {
   bottomOffset?: number;
 };
 
-/** Library: react-native-paper FAB. A floating main action in the bottom right ("새 기록"). One per screen; not with a BottomBar. */
+/** Library: react-native-paper FAB. A floating main action in the bottom right ("새 기록"). Pass it to <Screen fab={...}>, which keeps room for it under the last row. One per screen; not with a BottomBar. */
 export function Fab({ icon: Icon, label, onPress, extended, bottomOffset = 0 }: FabProps) {
   const t = useTokens();
   const ins = useSafeInsets();

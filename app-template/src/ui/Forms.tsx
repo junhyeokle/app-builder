@@ -26,7 +26,9 @@ export type TextFieldProps = {
   /** Password field with a show/hide button. @default false */
   secure?: boolean;
   disabled?: boolean;
+  /** number-pad keeps digits only, decimal-pad digits and one point (also when typed on a computer keyboard). */
   keyboardType?: 'default' | 'number-pad' | 'phone-pad' | 'email-address' | 'decimal-pad';
+  /** Most characters accepted. Set it to what the field can really hold (a name 20, an amount 9). @default 12 for number fields, 100 for one line, 2000 for multiline */
   maxLength?: number;
   onSubmitEditing?: () => void;
 };
@@ -35,6 +37,17 @@ export function TextField({ label, value, onChangeText, placeholder, helper, err
   const t = useTokens();
   const x = useInteract();
   const [shown, setShown] = useState(false);
+  const numeric = keyboardType === 'number-pad' || keyboardType === 'decimal-pad';
+  const limit = maxLength ?? (numeric ? 12 : multiline ? 2000 : 100);
+  const change = (v: string) => {
+    if (keyboardType === 'number-pad') v = v.replace(/[^0-9]/g, '');
+    else if (keyboardType === 'decimal-pad') {
+      v = v.replace(/[^0-9.]/g, '');
+      const dot = v.indexOf('.');
+      if (dot >= 0) v = v.slice(0, dot + 1) + v.slice(dot + 1).replace(/\./g, '');
+    }
+    onChangeText(v.slice(0, limit));
+  };
   const field: TextStyle = {
     flex: 1, minHeight: multiline ? 112 : t.density === 'compact' ? t.minTouch : 48, color: t.c.text, fontSize: t.type.body.fontSize, ...t.font('400'),
     paddingHorizontal: t.s.md, paddingVertical: multiline ? t.s.md : t.s.sm, textAlignVertical: multiline ? 'top' : 'center',
@@ -54,14 +67,14 @@ export function TextField({ label, value, onChangeText, placeholder, helper, err
       >
         <TextInput
           value={value}
-          onChangeText={onChangeText}
+          onChangeText={change}
           placeholder={placeholder}
           placeholderTextColor={t.c.textMuted}
           editable={!disabled}
           multiline={multiline}
           secureTextEntry={secure && !shown}
           keyboardType={keyboardType}
-          maxLength={maxLength}
+          maxLength={limit}
           onSubmitEditing={onSubmitEditing}
           accessibilityLabel={label}
           accessibilityHint={error ?? helper}

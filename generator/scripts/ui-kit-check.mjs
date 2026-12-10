@@ -2,6 +2,7 @@
 //   1. no colour literals outside moods.ts
 //   2. every <Pressable>/<Touchable*> has accessibilityRole (or role)
 //   3. contrast of every colour pair the parts draw, for every mood x scheme (text 4.5:1, controls and icons 3:1)
+//   4. the chart palette (t.chart) of every mood x scheme: each colour 3:1 on bg and surface, the first four clearly apart
 // Run: node --no-warnings scripts/ui-kit-check.mjs
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -9,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const UI = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'app-template', 'src', 'ui');
 const { MOODS } = await import(pathToFileURL(join(UI, 'moods.ts')).href);
-const { contrast } = await import(pathToFileURL(join(UI, 'contrast.ts')).href);
+const { contrast, chartPalette } = await import(pathToFileURL(join(UI, 'contrast.ts')).href);
 
 let failures = 0;
 const fail = (m) => { failures++; console.log('FAIL', m); };
@@ -67,6 +68,17 @@ for (const [key, mood] of Object.entries(MOODS)) {
     rows.push(`${key}/${scheme}: ${pairs.length} pairs, ${bad} failing, lowest margin x${worst.toFixed(2)}`);
   }
 }
+const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const apart = (a, b) => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i]));
+for (const [key, mood] of Object.entries(MOODS)) {
+  for (const scheme of ['light', 'dark']) {
+    const p = mood[scheme];
+    const pal = chartPalette(p.primary, p.bg, p.surface, scheme === 'dark');
+    pal.forEach((c, i) => { for (const b of [p.bg, p.surface]) if (contrast(c, b) < UIC) fail(`${key}.${scheme} chart[${i}] ${c} on ${b} = ${contrast(c, b).toFixed(2)}`); });
+    for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) if (apart(pal[i], pal[j]) < 60) fail(`${key}.${scheme} chart[${i}] ${pal[i]} and chart[${j}] ${pal[j]} too alike`);
+  }
+}
+console.log('chart palettes: 3:1 on bg and surface, first four apart');
 console.log(rows.join('\n'));
 console.log(failures ? `\n${failures} failure(s)` : `\nall checks passed (${Object.keys(MOODS).length} moods x 2 schemes)`);
 process.exit(failures ? 1 : 0);

@@ -6,7 +6,7 @@ import { useTokens } from './context';
 import { useInteract } from './base';
 import { Text } from './Text';
 import { Button, IconButton } from './Buttons';
-import { Divider } from './Layout';
+import { BottomReserveCtx, Divider } from './Layout';
 import type { SpaceStep } from './tokens';
 
 // ---------- Card ----------
@@ -16,16 +16,20 @@ type CardBase = {
   variant?: 'raised' | 'outlined' | 'filled' | 'inverse';
   /** @default "lg" */
   padding?: SpaceStep;
+  /** Fixed least height (sm 160, md 240, lg 320): a card that switches between states (flashcard front/back, question/answer) keeps one size, so the screen does not jump. */
+  minHeight?: 'sm' | 'md' | 'lg';
 };
 export type CardProps = CardBase & ({ onPress?: undefined; accessibilityLabel?: undefined } | { onPress: () => void; accessibilityLabel: string });
 
-export function Card({ children, variant = 'raised', padding = 'lg', onPress, accessibilityLabel }: CardProps) {
+const CARD_MIN = { sm: 160, md: 240, lg: 320 } as const;
+
+export function Card({ children, variant = 'raised', padding = 'lg', minHeight, onPress, accessibilityLabel }: CardProps) {
   const t = useTokens();
   const x = useInteract();
   const bg = variant === 'filled' ? t.c.surfaceAlt : variant === 'inverse' ? t.c.inverse : t.c.surface;
   const base = [
     {
-      backgroundColor: bg, borderRadius: t.r.lg, padding: t.s[padding],
+      backgroundColor: bg, borderRadius: t.r.lg, padding: t.s[padding], minHeight: minHeight ? CARD_MIN[minHeight] : undefined, justifyContent: minHeight ? ('center' as const) : undefined,
       borderWidth: variant === 'inverse' || variant === 'filled' ? 0 : variant === 'outlined' ? Math.max(1, t.edgeWidth) : t.edgeWidth, borderColor: t.edge,
     },
     variant === 'raised' ? t.elev[t.cardElev] : null,
@@ -58,8 +62,9 @@ export type ListRowProps = {
   chevron?: boolean;
   /** Makes the whole row a button. */
   onPress?: () => void;
-  /** Cut the title after this many lines. Leave empty to wrap fully. */
+  /** Cut the title after this many lines (ellipsis), so a long or unbroken title never makes a tall row. @default 2 */
   titleLines?: number;
+  /** @default 2 */
   subtitleLines?: number;
   /** Line under the row. @default true */
   divider?: boolean;
@@ -67,7 +72,7 @@ export type ListRowProps = {
   padded?: boolean;
 };
 
-export function ListRow({ title, subtitle, overline, overlineTone = 'muted', meta, metaEnd, leading, trailing, chevron, onPress, titleLines, subtitleLines, divider = true, padded }: ListRowProps) {
+export function ListRow({ title, subtitle, overline, overlineTone = 'muted', meta, metaEnd, leading, trailing, chevron, onPress, titleLines = 2, subtitleLines = 2, divider = true, padded }: ListRowProps) {
   const t = useTokens();
   const x = useInteract();
   const group = useContext(GroupCtx);
@@ -76,7 +81,7 @@ export function ListRow({ title, subtitle, overline, overlineTone = 'muted', met
     <View style={[{ minHeight: t.minTouch, flexDirection: 'row', alignItems: 'center', gap: t.s.md, paddingVertical: t.rowPad, paddingHorizontal: pad, backgroundColor: onPress && x.pressed(pressed) ? t.c.surfaceAlt : 'transparent' }, onPress ? x.ring : null]}>
       {leading ? <View style={{ flexShrink: 0 }}>{leading}</View> : null}
       <View style={{ flex: 1, gap: 4, minWidth: 0 }}>
-        {overline ? <Text variant="caption" weight="semibold" color={overlineTone === 'primary' ? 'primary' : 'textMuted'}>{overline}</Text> : null}
+        {overline ? <Text variant="caption" weight="semibold" color={overlineTone === 'primary' ? 'primary' : 'textMuted'} lines={1}>{overline}</Text> : null}
         <Text variant="headline" lines={titleLines}>{title}</Text>
         {subtitle ? <Text variant="sub" color="textMuted" lines={subtitleLines}>{subtitle}</Text> : null}
         {meta || metaEnd ? (
@@ -273,6 +278,7 @@ const GroupCtx = createContext<{ style: 'cards' | 'inset'; last: boolean } | nul
 
 export function List<T>({ data, loading, error, onRetry, empty, renderItem, keyExtractor, onRefresh, refreshing, inline, skeletonRows = 4, style }: ListProps<T>) {
   const t = useTokens();
+  const reserve = useContext(BottomReserveCtx);
   if (loading && data.length === 0) {
     return (
       <View accessibilityLabel="불러오는 중이에요" accessibilityState={{ busy: true }} style={{ gap: 0 }}>
@@ -327,7 +333,7 @@ export function List<T>({ data, loading, error, onRetry, empty, renderItem, keyE
       data={data}
       keyExtractor={keyExtractor}
       renderItem={({ item, index }) => wrap(item, index)}
-      contentContainerStyle={{ paddingBottom: t.s.xl }}
+      contentContainerStyle={{ paddingBottom: Math.max(t.s.xl, reserve) }}
       ListHeaderComponent={banner}
       refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={t.c.primary} /> : undefined}
       keyboardShouldPersistTaps="handled"
@@ -342,14 +348,15 @@ export type BadgeProps = {
   tone?: 'neutral' | 'primary' | 'danger' | 'success' | 'warning';
 };
 
+/** Always one line: a long label is cut with an ellipsis, never wrapped (it sits in rows and on cards). */
 export function Badge({ label, tone = 'neutral' }: BadgeProps) {
   const t = useTokens();
   const bg = tone === 'danger' ? t.c.danger : tone === 'primary' ? 'transparent' : t.c.surfaceAlt;
   const dot = tone === 'success' ? t.c.success : tone === 'warning' ? t.c.warning : null;
   return (
-    <View accessibilityLabel={label} style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: t.s.xs, backgroundColor: bg, borderWidth: tone === 'primary' ? 1 : 0, borderColor: t.c.primary, borderRadius: t.r.pill ? 999 : 0, paddingHorizontal: t.s.sm, paddingVertical: 2 }}>
+    <View accessibilityLabel={label} style={{ alignSelf: 'flex-start', maxWidth: '100%', flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: t.s.xs, backgroundColor: bg, borderWidth: tone === 'primary' ? 1 : 0, borderColor: t.c.primary, borderRadius: t.r.pill ? 999 : 0, paddingHorizontal: t.s.sm, paddingVertical: 2 }}>
       {dot ? <View style={{ width: 6, height: 6, borderRadius: t.r.pill ? 3 : 0, backgroundColor: dot }} /> : null}
-      <Text variant="caption" weight="semibold" color={tone === 'primary' ? 'primary' : tone === 'danger' ? 'onDanger' : 'text'}>{label}</Text>
+      <Text variant="caption" weight="semibold" color={tone === 'primary' ? 'primary' : tone === 'danger' ? 'onDanger' : 'text'} lines={1}>{label}</Text>
     </View>
   );
 }
@@ -370,7 +377,7 @@ export function Tag({ label, selected, onPress }: TagProps) {
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: !!selected }} onPress={onPress} {...x.bind} style={{ minHeight: t.minTouch, justifyContent: 'center', flexShrink: 1 }}>
       {({ pressed }) => (
         <View style={[{ height: 36, justifyContent: 'center', backgroundColor: selected ? t.c.text : x.pressed(pressed) ? t.c.surfaceAlt : t.c.surface, borderWidth: flat ? t.bw : 1, borderColor: selected ? t.c.text : flat ? t.c.border : t.c.hairline, borderRadius: Math.min(t.r.button, 18), paddingHorizontal: t.s.lg }, x.ring]}>
-          <Text variant="label" color={selected ? 'inverse' : 'text'}>{label}</Text>
+          <Text variant="label" color={selected ? 'inverse' : 'text'} lines={1}>{label}</Text>
         </View>
       )}
     </Pressable>

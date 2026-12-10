@@ -1,16 +1,19 @@
 {
  "importPath": "@/ui",
  "rules": [
-  "Import every UI part from '@/ui' (one import line). Compose screens from kit parts; do not use raw View/Text/Pressable/TextInput/FlatList/ScrollView for visible UI, and never write your own button, card, list row, input, tab bar or theme file.",
-  "No colour, font size, radius or spacing literals. Spacing comes from gap/padding props (xs sm md lg xl xxl). If a custom drawing (Svg chart, game board) needs colours or sizes, read them from useTokens(): t.c.primary, t.c.text, t.c.media[0].bg, t.s.md, t.r.md.",
+  "Import every UI part from '@/ui' (one import line). The kit and the mood are the default: use a kit part wherever one fits (it carries touch targets, states and contrast). When the creator wants a look or component the kit cannot express (neon game, retro pixel, a custom card or board), build it from View/Text/Pressable/Svg styled only with useTokens() values; never write a theme file.",
+  "No colour literals or colour constants anywhere but the root layout: the creator's own colours go once on <TokenProvider colors={{ primary, secondary, bg, surface, surfaceAlt, text, textMuted, inverse }}> (#rrggbb on top of the mood; text and accent are corrected to stay readable) and are read as t.c.*. Spacing comes from gap/padding props (xs sm md lg xl xxl); custom drawings read t.c, t.s, t.r, t.chart.",
   "Do not import react-native-paper, @gorhom/bottom-sheet or react-native-calendars directly: the kit wraps them (Dialog, Menu, Select, SearchBar, Chip, Fab, ProgressBar, Table, Sheet, Calendar).",
-  "Every tappable thing is a kit part (44pt targets built in). Icon-only buttons are IconButton with accessibilityLabel. Icons come from lucide-react-native (import { Heart } from \"lucide-react-native\") and are passed as components: icon={Heart}.",
+  "Every tappable thing is 44pt or more: a kit part, small actions an IconButton with accessibilityLabel; never onPress on a bare icon or Text. Icons come from lucide-react-native (import { Heart } from \"lucide-react-native\"), passed as icon={Heart}.",
   "Every route screen renders <Screen> as its outermost element: it owns the safe areas (status bar / notch on top, home indicator below, and the phone frame of the web preview). Never add SafeAreaView, a top padding or a status-bar spacer yourself, and never put a ScreenHeader or TopBar outside a Screen.",
-  "One primary action per screen: a BottomBar OR a Fab OR one primary Button. When a screen has a Fab or BottomBar, its List empty state gets no actionLabel (the empty text points to that button instead, e.g. \"아래 + 버튼으로 첫 습관을 추가해 보세요\").",
-  "One <Screen> per screen. Main (tab) screens start with <ScreenHeader>; detail and form screens start with <TopBar onBack>. The one main action of a screen goes in <Screen footer={<BottomBar ... />}>, or a <Fab> on list screens.",
+  "One <Screen> per screen. Main (tab) screens start with <ScreenHeader>; detail and form screens with <TopBar onBack>. One primary action per screen: <Screen footer={<BottomBar ... />}>, OR <Screen fab={<Fab ... />}> on list screens (the screen keeps room under the last row), OR one primary Button. With a Fab or BottomBar the List empty state gets no actionLabel (its text points to that button: \"아래 + 버튼으로 첫 단어를 추가해 보세요\").",
   "Collections are <List> (it draws loading, empty and error states, and draws rows the way the mood wants: rows, cards or an inset group). Inside a scrolling Screen pass inline; for long lists use <Screen scroll={false}> and a non-inline List.",
-  "Destructive actions are confirmed with ConfirmDialog (consequences listed); undoable ones show useToast().show({ message, undo }). Never Alert.alert.",
-  "Prices and counts: formatted strings (\"5,800원\"), shown with numeric text. The accent colour is for the main button, selected states and links only."
+  "Destructive actions are confirmed with ConfirmDialog (consequences listed); undoable ones show useToast().show({ message, undo }). Never Alert.alert (it does nothing on the web).",
+  "Prices and counts: formatted strings (\"5,800원\"), shown with numeric text. The accent colour is for the main button, selected states and links.",
+  "Long text stays bounded: ListRow cuts titles at 2 lines; Badge, Tag and Chip are one line, so status words stay short (\"복습\", \"완료\"). Every TextField gets a maxLength fitting the field (name 20, title 40, memo 500, amount 9) and number fields keyboardType=\"number-pad\" or \"decimal-pad\".",
+  "What appears after a tap (an answer, result, feedback, error) goes in <Reveal when={shown}>: it scrolls into view above pinned bars. A card that switches states (flashcard front/back, question/answer) gets <Card minHeight=\"md\"> so the screen does not jump.",
+  "Charts and category markers use <CategoryChart> or t.chart[i] (in order; each reads on bg and surface) with labels and numbers written out - never shades of the text colour, never a pie of one category.",
+  "Compose screens, do not just stack: header, one emphasis block (FeatureCard, tinted StatTile tiles, Card variant=\"filled\" or \"inverse\"), then sections under SectionHeader, using the mood's tints (t.c.media[i], tone=\"tinted\", ImageSlot drawings, icons) so a cute or pastel request looks it. A sparse or first-run screen fills its space (a tinted hero card, a friendly EmptyState with the next step), never one small card at the top."
  ],
  "moods": [
   {
@@ -206,6 +209,12 @@
      "type": "string",
      "required": false,
      "description": "#rrggbb that replaces the mood's accent colour; only when the user chose one. Darkened automatically until it is readable."
+    },
+    {
+     "name": "colors",
+     "type": "CustomColors",
+     "required": false,
+     "description": "The creator's own palette on top of the mood, only when they described colours the mood does not have (brand colours, neon, pastel): any of primary, secondary (a second accent), bg, surface, surfaceAlt, text, textMuted, border, inverse, onInverse, danger, success, warning as #rrggbb. Text and accent are corrected until they read."
     },
     {
      "name": "layout",
@@ -418,6 +427,23 @@
    ]
   },
   {
+   "name": "Reveal",
+   "purpose": "Wrap content that appears after an action; scrolls it into view when `when` turns true.",
+   "props": [
+    {
+     "name": "children",
+     "type": "React.ReactNode",
+     "required": true
+    },
+    {
+     "name": "when",
+     "type": "boolean",
+     "required": true,
+     "description": "When it turns true (an answer, a result, an error appeared after a tap), the screen scrolls until the content is fully in view, above any pinned bar."
+    }
+   ]
+  },
+  {
    "name": "Spacer",
    "purpose": "Fixed space, or fills the remaining space when no size.",
    "props": [
@@ -463,6 +489,12 @@
      "type": "React.ReactNode",
      "required": false,
      "description": "Pinned below the content, above the keyboard and home indicator: a <BottomBar>."
+    },
+    {
+     "name": "fab",
+     "type": "React.ReactNode",
+     "required": false,
+     "description": "A <Fab>. The screen keeps room for it below the last row, so it never covers a row or its menu."
     },
     {
      "name": "gap",
@@ -748,7 +780,7 @@
   },
   {
    "name": "Fab",
-   "purpose": "Floating main action, bottom right, on list screens (\"새 기록\"). Render after the Screen, as its sibling (wrap both in <>...</>). It is the screen's only primary action: no actionLabel on that screen's List empty state, no BottomBar.",
+   "purpose": "Floating main action, bottom right, on list screens (\"새 기록\"). Pass it to <Screen fab={...}>. It is the screen's only primary action: no actionLabel on that screen's List empty state, no BottomBar.",
    "props": [
     {
      "name": "icon",
@@ -848,12 +880,15 @@
     {
      "name": "keyboardType",
      "type": "'default' | 'number-pad' | 'phone-pad' | 'email-address' | 'decimal-pad'",
-     "required": false
+     "required": false,
+     "description": "number-pad keeps digits only, decimal-pad digits and one point (also when typed on a computer keyboard)."
     },
     {
      "name": "maxLength",
      "type": "number",
-     "required": false
+     "required": false,
+     "default": "12 for number fields, 100 for one line, 2000 for multiline",
+     "description": "Most characters accepted. Set it to what the field can really hold (a name 20, an amount 9)."
     },
     {
      "name": "onSubmitEditing",
@@ -1133,6 +1168,12 @@
      "default": "\"lg\""
     },
     {
+     "name": "minHeight",
+     "type": "'sm' | 'md' | 'lg'",
+     "required": false,
+     "description": "Fixed least height (sm 160, md 240, lg 320): a card that switches between states (flashcard front/back, question/answer) keeps one size, so the screen does not jump."
+    },
+    {
      "name": "onPress",
      "type": "() => void",
      "required": false
@@ -1211,12 +1252,14 @@
      "name": "titleLines",
      "type": "number",
      "required": false,
-     "description": "Cut the title after this many lines. Leave empty to wrap fully."
+     "default": "2",
+     "description": "Cut the title after this many lines (ellipsis), so a long or unbroken title never makes a tall row."
     },
     {
      "name": "subtitleLines",
      "type": "number",
-     "required": false
+     "required": false,
+     "default": "2"
     },
     {
      "name": "divider",
@@ -1910,6 +1953,45 @@
      "required": false
     }
    ]
+  },
+  {
+   "name": "CategoryChart",
+   "purpose": "Totals per category as labelled bars or a donut with legend, colours from t.chart; numbers always shown.",
+   "props": [
+    {
+     "name": "data",
+     "type": "{ label: string; value: number }[]",
+     "required": true,
+     "description": "One entry per category, already counted: [{ label: \"동물\", value: 12 }]. Colours are t.chart in this order."
+    },
+    {
+     "name": "kind",
+     "type": "'bars' | 'donut'",
+     "required": false,
+     "default": "\"bars\"",
+     "description": "bars = compare categories (any number); donut = share of one whole (2-6 categories)."
+    },
+    {
+     "name": "format",
+     "type": "(n: number) => string",
+     "required": false,
+     "description": "How a value is shown, e.g. (n) => `${n}개`."
+    },
+    {
+     "name": "label",
+     "type": "string",
+     "required": true,
+     "description": "What the chart shows, read by screen readers: \"분야별 정답 수\"."
+    },
+    {
+     "name": "emptyText",
+     "type": "string",
+     "required": false,
+     "default": "\"아직 기록이 없어요\"",
+     "description": "Shown when every value is 0."
+    }
+   ],
+   "example": "<CategoryChart label=\"분야별 정답 수\" data={[{ label: \"동물\", value: 12 }, { label: \"음식\", value: 7 }]} format={(n) => `${n}개`} />"
   },
   {
    "name": "ProgressBar",

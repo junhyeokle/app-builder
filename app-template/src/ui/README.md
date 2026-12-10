@@ -16,7 +16,7 @@ and drops any model write into it (`filterPlatformFiles`). The generation prompt
 Commands (in generator/):
 
 ```
-node --no-warnings scripts/ui-kit-check.mjs      # colour literals, roles, contrast for every mood x scheme
+node --no-warnings scripts/ui-kit-check.mjs      # colour literals, roles, contrast and chart palette for every mood x scheme
 node --no-warnings scripts/ui-kit-catalog.mjs    # rebuild catalog.json + moods.catalog.json (--check: fail when stale)
 node scripts/ui-kit-preview.js export            # web preview -> platform/public/kit-preview/#screen=home&mood=travel&scheme=dark
 node scripts/ui-kit-preview.js start 8099        # Expo Go / simulator

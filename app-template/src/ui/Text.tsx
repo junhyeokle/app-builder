@@ -25,8 +25,9 @@ export type TextProps = {
 };
 
 const WEIGHT = { regular: '400', semibold: '600', bold: '700', heavy: '800' } as const;
-// Korean: keep syllable groups together on web; fall back to breaking inside a too-long word. Ignored on native.
-const webWrap = Platform.OS === 'web' ? ({ wordBreak: 'keep-all', overflowWrap: 'anywhere' } as TextStyle) : null;
+// Korean: keep syllable groups together on web; a word is broken only when it is wider than the whole line
+// ('break-word', not 'anywhere': 'anywhere' let rows squeeze text until words split mid-word). Ignored on native.
+const webWrap = Platform.OS === 'web' ? ({ wordBreak: 'keep-all', overflowWrap: 'break-word' } as TextStyle) : null;
 
 export function Text({ children, variant = 'body', color = 'text', weight, lines, align, heading, numeric, strike }: TextProps) {
   const t = useTokens();

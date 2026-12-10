@@ -2,16 +2,19 @@
 // generator/scripts/ui-kit-catalog.mjs adds the props (names, types, defaults) from the source and writes catalog.json;
 // it fails when a part exported from index.ts has no entry here, or an entry has no source.
 export const rules = [
-  "Import every UI part from '@/ui' (one import line). Compose screens from kit parts; do not use raw View/Text/Pressable/TextInput/FlatList/ScrollView for visible UI, and never write your own button, card, list row, input, tab bar or theme file.",
-  'No colour, font size, radius or spacing literals. Spacing comes from gap/padding props (xs sm md lg xl xxl). If a custom drawing (Svg chart, game board) needs colours or sizes, read them from useTokens(): t.c.primary, t.c.text, t.c.media[0].bg, t.s.md, t.r.md.',
+  "Import every UI part from '@/ui' (one import line). The kit and the mood are the default: use a kit part wherever one fits (it carries touch targets, states and contrast). When the creator wants a look or component the kit cannot express (neon game, retro pixel, a custom card or board), build it from View/Text/Pressable/Svg styled only with useTokens() values; never write a theme file.",
+  'No colour literals or colour constants anywhere but the root layout: the creator\'s own colours go once on <TokenProvider colors={{ primary, secondary, bg, surface, surfaceAlt, text, textMuted, inverse }}> (#rrggbb on top of the mood; text and accent are corrected to stay readable) and are read as t.c.*. Spacing comes from gap/padding props (xs sm md lg xl xxl); custom drawings read t.c, t.s, t.r, t.chart.',
   'Do not import react-native-paper, @gorhom/bottom-sheet or react-native-calendars directly: the kit wraps them (Dialog, Menu, Select, SearchBar, Chip, Fab, ProgressBar, Table, Sheet, Calendar).',
-  'Every tappable thing is a kit part (44pt targets built in). Icon-only buttons are IconButton with accessibilityLabel. Icons come from lucide-react-native (import { Heart } from "lucide-react-native") and are passed as components: icon={Heart}.',
+  'Every tappable thing is 44pt or more: a kit part, small actions an IconButton with accessibilityLabel; never onPress on a bare icon or Text. Icons come from lucide-react-native (import { Heart } from "lucide-react-native"), passed as icon={Heart}.',
   'Every route screen renders <Screen> as its outermost element: it owns the safe areas (status bar / notch on top, home indicator below, and the phone frame of the web preview). Never add SafeAreaView, a top padding or a status-bar spacer yourself, and never put a ScreenHeader or TopBar outside a Screen.',
-  'One primary action per screen: a BottomBar OR a Fab OR one primary Button. When a screen has a Fab or BottomBar, its List empty state gets no actionLabel (the empty text points to that button instead, e.g. "아래 + 버튼으로 첫 습관을 추가해 보세요").',
-  'One <Screen> per screen. Main (tab) screens start with <ScreenHeader>; detail and form screens start with <TopBar onBack>. The one main action of a screen goes in <Screen footer={<BottomBar ... />}>, or a <Fab> on list screens.',
+  'One <Screen> per screen. Main (tab) screens start with <ScreenHeader>; detail and form screens with <TopBar onBack>. One primary action per screen: <Screen footer={<BottomBar ... />}>, OR <Screen fab={<Fab ... />}> on list screens (the screen keeps room under the last row), OR one primary Button. With a Fab or BottomBar the List empty state gets no actionLabel (its text points to that button: "아래 + 버튼으로 첫 단어를 추가해 보세요").',
   'Collections are <List> (it draws loading, empty and error states, and draws rows the way the mood wants: rows, cards or an inset group). Inside a scrolling Screen pass inline; for long lists use <Screen scroll={false}> and a non-inline List.',
-  'Destructive actions are confirmed with ConfirmDialog (consequences listed); undoable ones show useToast().show({ message, undo }). Never Alert.alert.',
-  'Prices and counts: formatted strings ("5,800원"), shown with numeric text. The accent colour is for the main button, selected states and links only.',
+  'Destructive actions are confirmed with ConfirmDialog (consequences listed); undoable ones show useToast().show({ message, undo }). Never Alert.alert (it does nothing on the web).',
+  'Prices and counts: formatted strings ("5,800원"), shown with numeric text. The accent colour is for the main button, selected states and links.',
+  'Long text stays bounded: ListRow cuts titles at 2 lines; Badge, Tag and Chip are one line, so status words stay short ("복습", "완료"). Every TextField gets a maxLength fitting the field (name 20, title 40, memo 500, amount 9) and number fields keyboardType="number-pad" or "decimal-pad".',
+  'What appears after a tap (an answer, result, feedback, error) goes in <Reveal when={shown}>: it scrolls into view above pinned bars. A card that switches states (flashcard front/back, question/answer) gets <Card minHeight="md"> so the screen does not jump.',
+  'Charts and category markers use <CategoryChart> or t.chart[i] (in order; each reads on bg and surface) with labels and numbers written out - never shades of the text colour, never a pie of one category.',
+  'Compose screens, do not just stack: header, one emphasis block (FeatureCard, tinted StatTile tiles, Card variant="filled" or "inverse"), then sections under SectionHeader, using the mood\'s tints (t.c.media[i], tone="tinted", ImageSlot drawings, icons) so a cute or pastel request looks it. A sparse or first-run screen fills its space (a tinted hero card, a friendly EmptyState with the next step), never one small card at the top.',
 ];
 
 export const parts = {
@@ -22,6 +25,7 @@ export const parts = {
   Stack: { purpose: 'Vertical group with even gaps.' },
   Row: { purpose: 'Horizontal group, children centred vertically; text wraps instead of overflowing.' },
   Grid: { purpose: 'Equal-width columns that wrap (picture cards, stat tiles).' },
+  Reveal: { purpose: 'Wrap content that appears after an action; scrolls it into view when `when` turns true.' },
   Spacer: { purpose: 'Fixed space, or fills the remaining space when no size.' },
   Divider: { purpose: 'Hairline separator.' },
   Screen: { purpose: 'Outermost element of every route screen: safe areas top and bottom (never add your own), scrolling, keyboard avoidance, readable width, pinned footer.' },
@@ -32,7 +36,7 @@ export const parts = {
   IconButton: { purpose: 'Icon-only button (favourite, close, more). accessibilityLabel required.' },
   TextAction: { purpose: 'Plain accent-coloured text button ("임시 저장", "전체 보기").' },
   BottomBar: { purpose: 'Pinned main action with an optional summary ("3개 · 12,500원"); pass to Screen footer.' },
-  Fab: { purpose: 'Floating main action, bottom right, on list screens ("새 기록"). Render after the Screen, as its sibling (wrap both in <>...</>). It is the screen\'s only primary action: no actionLabel on that screen\'s List empty state, no BottomBar.' },
+  Fab: { purpose: 'Floating main action, bottom right, on list screens ("새 기록"). Pass it to <Screen fab={...}>. It is the screen\'s only primary action: no actionLabel on that screen\'s List empty state, no BottomBar.' },
   TextField: { purpose: 'Labelled text input with helper, error, password and multiline modes.', example: '<TextField label="이름" required value={name} onChangeText={setName} error={err} />' },
   SwitchRow: { purpose: 'A setting row with an on/off switch.' },
   Stepper: { purpose: 'Quantity − n +; collapseAtMin shows only "+" at zero (add to cart).' },
@@ -59,6 +63,7 @@ export const parts = {
   RatingStars: { purpose: 'Star rating, read-only (with count) or tappable (onChange); compact = one star and the number.' },
   ChatBubble: { purpose: 'One message of a conversation (AI chat, support thread).' },
   Chip: { purpose: 'Compact chip with icon and remove (x) button (entered keywords, chosen people).' },
+  CategoryChart: { purpose: 'Totals per category as labelled bars or a donut with legend, colours from t.chart; numbers always shown.', example: '<CategoryChart label="분야별 정답 수" data={[{ label: "동물", value: 12 }, { label: "음식", value: 7 }]} format={(n) => `${n}개`} />' },
   ProgressBar: { purpose: 'Progress toward a goal, with label and percentage; no value = indeterminate.' },
   Table: { purpose: 'Small table of figures; numeric columns align right.' },
   ConfirmDialog: { purpose: 'Confirm a destructive action, listing what will happen.' },

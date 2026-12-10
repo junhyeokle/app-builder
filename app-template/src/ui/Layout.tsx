@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, View, ViewStyle } from 'react-native';
 import { ChevronLeft } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
@@ -24,6 +24,12 @@ export type StackProps = {
 
 // Lets a hero ScreenHeader colour the status-bar strip that Screen draws above the content.
 const TopTintCtx = createContext<((color: string | null) => void) | null>(null);
+/** Space a scrolling List inside this Screen keeps free at its end (a Screen fab floats there). */
+export const BottomReserveCtx = createContext(0);
+// Lets <Reveal> scroll the Screen until its content is in view.
+const RevealCtx = createContext<((node: View) => void) | null>(null);
+// Height of the kit's floating action button (react-native-paper FAB).
+const FAB_SIZE = 56;
 
 const ALIGN = { start: 'flex-start', center: 'center', end: 'flex-end', stretch: 'stretch' } as const;
 const JUSTIFY = { start: 'flex-start', center: 'center', end: 'flex-end', between: 'space-between' } as const;
@@ -197,6 +203,8 @@ export type ScreenProps = {
   scroll?: boolean;
   /** Pinned below the content, above the keyboard and home indicator: a <BottomBar>. */
   footer?: React.ReactNode;
+  /** A <Fab>. The screen keeps room for it below the last row, so it never covers a row or its menu. */
+  fab?: React.ReactNode;
   /** Space between direct children. @default "xl" */
   gap?: SpaceStep;
   /** Side padding of the content. @default true */
@@ -206,11 +214,27 @@ export type ScreenProps = {
 };
 
 /** The outermost element of every route screen. It owns the safe areas: the status-bar / notch strip on top (also in the web preview's phone frame) and the home indicator below. */
-export function Screen({ children, scroll = true, footer, gap = 'xl', padded = true, noTopInset }: ScreenProps) {
+export function Screen({ children, scroll = true, footer, fab, gap = 'xl', padded = true, noTopInset }: ScreenProps) {
   const t = useTokens();
   const ins = useSafeInsets();
   const [topTint, setTopTint] = useState<string | null>(null);
-  const inner: ViewStyle = { width: '100%', maxWidth: t.maxContent, alignSelf: 'center', gap: t.s[gap], paddingHorizontal: padded ? t.gutter : 0, paddingTop: t.s.md, paddingBottom: t.s.xl + (footer ? 0 : ins.bottom) };
+  const scrollRef = useRef<ScrollView>(null);
+  const contentRef = useRef<View>(null);
+  const view = useRef({ y: 0, h: 0 });
+  // Room under the last row for a floating button: its own height, its gap to the edge and a little air.
+  const fabRoom = fab ? FAB_SIZE + t.s.lg + t.s.md : 0;
+  const bottom = footer ? t.s.xl : ins.bottom + Math.max(t.s.xl, fabRoom);
+  const inner: ViewStyle = { width: '100%', maxWidth: t.maxContent, alignSelf: 'center', gap: t.s[gap], paddingHorizontal: padded ? t.gutter : 0, paddingTop: t.s.md, paddingBottom: bottom };
+  const reveal = (node: View) => {
+    const content = contentRef.current;
+    if (!content) return;
+    node.measureLayout(content, (_x, y, _w, h) => {
+      const { y: top, h: height } = view.current;
+      const pad = t.s.lg;
+      if (y + h + pad > top + height) scrollRef.current?.scrollTo({ y: Math.max(0, Math.min(y - pad, y + h + pad - height)), animated: true });
+      else if (y < top) scrollRef.current?.scrollTo({ y: Math.max(0, y - pad), animated: true });
+    }, () => scrollRef.current?.scrollToEnd({ animated: true }));
+  };
   return (
     <KeyboardAvoidingView
       enabled={Platform.OS !== 'web'}
@@ -220,13 +244,53 @@ export function Screen({ children, scroll = true, footer, gap = 'xl', padded = t
       {/* The status-bar / notch strip: always kept clear of content, in the hero header's colour when there is one. */}
       {noTopInset ? null : <View style={{ height: ins.top, backgroundColor: topTint ?? t.c.bg }} />}
       <TopTintCtx.Provider value={setTopTint}>
+      <BottomReserveCtx.Provider value={fab ? ins.bottom + fabRoom : 0}>
+      <RevealCtx.Provider value={scroll ? reveal : null}>
       {scroll ? (
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={inner} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">{children}</ScrollView>
+        <ScrollView
+          ref={scrollRef}
+          style={{ flex: 1 }}
+          contentContainerStyle={{ flexGrow: 1 }}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          scrollEventThrottle={32}
+          onScroll={(e) => { view.current.y = e.nativeEvent.contentOffset.y; }}
+          onLayout={(e) => { view.current.h = e.nativeEvent.layout.height; }}
+        >
+          <View ref={contentRef} style={inner}>{children}</View>
+        </ScrollView>
       ) : (
         <View style={[{ flex: 1 }, inner, { paddingBottom: 0 }]}>{children}</View>
       )}
+      </RevealCtx.Provider>
+      </BottomReserveCtx.Provider>
       </TopTintCtx.Provider>
       {footer ? <View style={{ paddingBottom: ins.bottom }}>{footer}</View> : null}
+      {fab}
     </KeyboardAvoidingView>
   );
+}
+
+export type RevealProps = {
+  children: React.ReactNode;
+  /** When it turns true (an answer, a result, an error appeared after a tap), the screen scrolls until the content is fully in view, above any pinned bar. */
+  when: boolean;
+};
+
+/** Wraps content that appears after an action so it is scrolled into view instead of appearing below the fold. */
+export function Reveal({ children, when }: RevealProps) {
+  const reveal = useContext(RevealCtx);
+  const ref = useRef<View>(null);
+  // Scroll once each time `when` turns true, after the content has its size.
+  const pending = useRef(false);
+  const go = () => {
+    if (!pending.current || !reveal || !ref.current) return;
+    pending.current = false;
+    reveal(ref.current);
+  };
+  useEffect(() => {
+    pending.current = when;
+    if (when) requestAnimationFrame(go);
+  }, [when]);
+  return <View ref={ref} onLayout={go}>{children}</View>;
 }

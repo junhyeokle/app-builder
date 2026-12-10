@@ -4,7 +4,7 @@ import { useColorScheme, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { MD3DarkTheme, MD3LightTheme, PaperProvider } from './paper';
 import { useFonts } from 'expo-font';
-import { buildTokens, Density, Scheme, Tokens, Weight } from './tokens';
+import { buildTokens, CustomColors, Density, Scheme, Tokens, Weight } from './tokens';
 import type { MoodLayout } from './moods';
 import { MOODS, isMoodKey } from './moods';
 import { FONT_FILES } from './fonts';
@@ -23,6 +23,8 @@ export type TokenProviderProps = {
   toastOffset?: number;
   /** #rrggbb that replaces the mood's accent colour; only when the user chose one. Darkened automatically until it is readable. */
   accent?: string;
+  /** The creator's own palette on top of the mood, only when they described colours the mood does not have (brand colours, neon, pastel): any of primary, secondary (a second accent), bg, surface, surfaceAlt, text, textMuted, border, inverse, onInverse, danger, success, warning as #rrggbb. Text and accent are corrected until they read. */
+  colors?: CustomColors;
   /** Overrides of the mood's layout hint, only when the user chose them: { header?, collection?, emphasis? }. */
   layout?: Partial<MoodLayout>;
   children: React.ReactNode;
@@ -35,7 +37,7 @@ const FONT_WAIT_MS = 1500;
  * Wrap the whole app once (in src/app/_layout.tsx). Gives every kit part its tokens, loads the kit font,
  * themes the react-native-paper parts from the same tokens, and hosts toasts, dialogs and menus.
  */
-export function TokenProvider({ mood, scheme = 'auto', density, toastOffset = 0, accent, layout, children }: TokenProviderProps) {
+export function TokenProvider({ mood, scheme = 'auto', density, toastOffset = 0, accent, colors, layout, children }: TokenProviderProps) {
   const device = useColorScheme();
   const [loaded, error] = useFonts(FONT_FILES);
   const [waited, setWaited] = useState(false);
@@ -47,7 +49,8 @@ export function TokenProvider({ mood, scheme = 'auto', density, toastOffset = 0,
   const resolved: Scheme = scheme === 'auto' ? preferred ?? (device === 'dark' ? 'dark' : 'light') : scheme;
   const fontsOk = loaded && !error;
   const layoutKey = JSON.stringify(layout ?? {});
-  const t = useMemo(() => buildTokens(mood, resolved, { density, fontsLoaded: fontsOk, accent, layout: JSON.parse(layoutKey) }), [mood, resolved, density, fontsOk, accent, layoutKey]);
+  const colorsKey = JSON.stringify(colors ?? null);
+  const t = useMemo(() => buildTokens(mood, resolved, { density, fontsLoaded: fontsOk, accent, colors: JSON.parse(colorsKey) ?? undefined, layout: JSON.parse(layoutKey) }), [mood, resolved, density, fontsOk, accent, colorsKey, layoutKey]);
   const paper = useMemo(() => paperTheme(t), [t]);
   const ready = loaded || !!error || waited;
   return (
