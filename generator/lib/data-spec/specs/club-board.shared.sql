@@ -1,5 +1,4 @@
 -- Compiled by generator/lib/data-spec from the spec of app "club" (target shared). Run once, by the platform admin connection,
-
 -- after app_builder.provision_app('club', ...). Do not edit; change the spec and compile again.
 
 begin;
@@ -57,10 +56,13 @@ alter function "club"."chk_posts_1"(pg_catalog.uuid) owner to "app_club_owner";
 
 revoke all on function "club"."chk_posts_1"(pg_catalog.uuid) from public, anon, authenticated, service_role;
 
-grant execute on function "club"."chk_posts_1"(pg_catalog.uuid) to anon, authenticated;
+grant execute on function "club"."chk_posts_1"(pg_catalog.uuid) to authenticated;
 
 create function "club"."trg_posts_bi"() returns trigger language plpgsql security invoker set search_path = pg_catalog, pg_temp as $f$
 begin
+  if not (current_user operator(pg_catalog.=) 'app_club_owner'::pg_catalog.name) then
+    new."created_at" := pg_catalog.now();
+  end if;
   if current_user operator(pg_catalog.=) 'app_club_owner'::pg_catalog.name then
     new."author" := coalesce(new."author", app_builder.uid());
   else
@@ -101,6 +103,9 @@ create trigger "trg_bu" before update on public."club__posts" for each row execu
 
 create function "club"."trg_comments_bi"() returns trigger language plpgsql security invoker set search_path = pg_catalog, pg_temp as $f$
 begin
+  if not (current_user operator(pg_catalog.=) 'app_club_owner'::pg_catalog.name) then
+    new."created_at" := pg_catalog.now();
+  end if;
   if current_user operator(pg_catalog.=) 'app_club_owner'::pg_catalog.name then
     new."author" := coalesce(new."author", app_builder.uid());
   else
@@ -184,5 +189,7 @@ select app_builder.set_expected('club', 'proj-club', '{"relations":["club__comme
 select app_builder.record_oids('club', 'proj-club');
 
 revoke create on schema public from "app_club_owner";
+
+select app_builder.record_snapshot('club', 'proj-club');
 
 commit;

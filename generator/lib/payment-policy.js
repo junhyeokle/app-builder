@@ -169,6 +169,7 @@ function withoutUnaskedPayment(parsed, texts) {
 }
 
 module.exports = {
+  PAYMENT_WORDS,
   normalisePaymentState,
   withoutUnaskedPayment,
   PAYMENT_NOT_BUILT_LINE,

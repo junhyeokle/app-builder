@@ -9,7 +9,7 @@
 const { SQL_RESERVED, AUTO_COLUMNS, RESERVED_APPS, RESERVED_ROLE_WORDS } = require('./reserved');
 const { validateActionBody } = require('./action-validator');
 
-const IDENT = /^[a-z][a-z0-9]*(_[a-z0-9]+)*$/;
+const { IDENT } = require('./names');
 const MAX = { tables: 40, columns: 40, access: 200, roles: 20, enumValues: 50, which: 3 };
 const COLUMN_TYPES = ['text', 'int', 'money', 'numeric', 'bool', 'date', 'timestamp', 'enum', 'user', 'ref', 'geo', 'file'];
 const TOP_KEYS = ['specVersion', 'app', 'roles', 'join', 'tables', 'access', 'transitions', 'limits', 'derived', 'actions', 'automations', 'schedules', 'realtime', 'files'];
@@ -170,14 +170,22 @@ function validateSpec(spec) {
           if (!isObj(s) || typeof s.kind !== 'string') err(`${cp}.serverSet`, 'bad_server_set', 'serverSet needs a kind');
           else if (s.kind === 'uid') { unknownKeys(s, ['kind'], `${cp}.serverSet`); if (c.type !== 'user') err(`${cp}.serverSet`, 'bad_server_set', 'uid only fits a user column'); }
           else if (s.kind === 'now' || s.kind === 'now_on_update') { unknownKeys(s, ['kind'], `${cp}.serverSet`); if (c.type !== 'timestamp') err(`${cp}.serverSet`, 'bad_server_set', `${s.kind} only fits a timestamp column`); }
-          else if (s.kind === 'action_only') unknownKeys(s, ['kind'], `${cp}.serverSet`);
+          else if (s.kind === 'action_only') {
+            unknownKeys(s, ['kind'], `${cp}.serverSet`);
+            if (['geo', 'file'].includes(c.type)) err(`${cp}.serverSet`, 'bad_server_set', 'action_only does not fit this type');
+            // a client insert is answered with the column default (or null): a required column without a default could never be inserted by a client
+            if (c.required && c.default === undefined) err(`${cp}.serverSet`, 'bad_server_set', 'an action_only column that is required needs a default (clients insert the default)');
+          }
           else if (s.kind === 'copy') {
             unknownKeys(s, ['kind', 'from'], `${cp}.serverSet`);
             const f = s.from;
             const via = isObj(f) ? t.columns.find((x) => isObj(x) && x.name === f.via) : null;
             const ft = isObj(f) ? tables.get(f.table) : null;
-            if (!isObj(f) || !via || via.type !== 'ref' || !via.ref || via.ref.table !== f.table || !ft || !Array.isArray(ft.columns) || !ft.columns.some((x) => isObj(x) && x.name === f.column)) {
+            const src = isObj(f) && ft && Array.isArray(ft.columns) ? ft.columns.find((x) => isObj(x) && x.name === f.column) : null;
+            if (!isObj(f) || !via || via.type !== 'ref' || !via.ref || via.ref.table !== f.table || !ft || !src) {
               err(`${cp}.serverSet.from`, 'bad_server_set', 'copy needs {table, via: <a ref column to that table>, column: <a column of it>}');
+            } else if (src.type !== c.type || ['geo', 'file'].includes(c.type) || (c.type === 'enum' && JSON.stringify(src.values) !== JSON.stringify(c.values))) {
+              err(`${cp}.serverSet.from`, 'bad_server_set', 'the copied column must have the same type as this one (same values for an enum)');
             }
           } else err(`${cp}.serverSet`, 'bad_server_set', 'kind must be uid, now, now_on_update, copy or action_only');
         }
@@ -189,7 +197,19 @@ function validateSpec(spec) {
       if (t.group !== undefined) {
         const g = t.group;
         if (!isObj(g) || !['column', 'membersTable', 'memberColumn', 'groupColumn'].every((k) => typeof g[k] === 'string')) err(`${p}.group`, 'bad_group', 'group needs column, membersTable, memberColumn, groupColumn');
-        else if (!cols.has(g.column) || !tables.has(g.membersTable)) err(`${p}.group`, 'bad_group', 'group refers to a column or table that does not exist');
+        else if ((g.column !== 'id' && !cols.has(g.column)) || !tables.has(g.membersTable)) err(`${p}.group`, 'bad_group', 'group refers to a column or table that does not exist');
+        else {
+          unknownKeys(g, ['column', 'membersTable', 'memberColumn', 'groupColumn'], `${p}.group`);
+          const mt = tables.get(g.membersTable);
+          const mc = (Array.isArray(mt.columns) ? mt.columns : []).find((x) => isObj(x) && x.name === g.memberColumn);
+          const gc = (Array.isArray(mt.columns) ? mt.columns : []).find((x) => isObj(x) && x.name === g.groupColumn);
+          const here = g.column === 'id' ? null : cols.get(g.column);
+          // the group is a row of one table: this table's `column` (or its own id) and the members table's groupColumn must both point at it
+          const target = here ? (here.type === 'ref' && here.ref ? here.ref.table : null) : t.name;
+          if (!mc || mc.type !== 'user' || !gc || gc.type !== 'ref' || !gc.ref || (here && here.type !== 'ref') || !target || gc.ref.table !== target) {
+            err(`${p}.group`, 'bad_group', 'group needs memberColumn (a user column of the members table) and groupColumn (a ref column of the members table to the same group table that this table\'s column, or its own id, points at)');
+          }
+        }
       }
       if (t.unique !== undefined) {
         if (!Array.isArray(t.unique) || t.unique.length > 10 || !t.unique.every((u) => Array.isArray(u) && u.length >= 1 && u.length <= 5 && u.every((n) => cols.has(n) && cols.get(n).type !== 'geo') && new Set(u).size === u.length)) {
@@ -344,22 +364,119 @@ function validateSpec(spec) {
     });
   }
 
-  // ---- later milestones: shapes only ------------------------------------
+  // ---- shapes of the sections that compile later (automations, schedules, realtime, files) --------------------------------------------
   for (const k of ['transitions', 'limits', 'derived', 'actions', 'automations', 'schedules', 'realtime', 'files']) {
     if (spec[k] !== undefined && (!Array.isArray(spec[k]) || spec[k].length > 100)) err(`$.${k}`, 'bad_shape', `${k} must be an array of at most 100`);
   }
+  const whoList = (list, path) => {
+    if (!Array.isArray(list) || list.length < 1 || list.length > 10 || !list.every((w) => w === 'member' || (isObj(w) && Object.keys(w).length === 1 && typeof w.role === 'string' && roleNames.has(w.role)))) {
+      err(path, 'bad_who', 'who must be a list of "member" and {role:<a defined role>}');
+    }
+  };
+
+  // ---- transitions (A-5): allowed changes of an enum column ---------------------------------------------------------------------------
+  if (Array.isArray(spec.transitions)) {
+    const seenT = new Set();
+    spec.transitions.forEach((t, i) => {
+      const p = `$.transitions[${i}]`;
+      if (!isObj(t)) return err(p, 'bad_transition', 'a transition must be an object');
+      unknownKeys(t, ['table', 'column', 'from', 'to', 'who', 'set'], p);
+      const col = typeof t.table === 'string' ? colOf(t.table, t.column) : undefined;
+      if (!col || col.type !== 'enum') return err(p, 'bad_transition', 'table and column must name an enum column of this spec');
+      if (col.default === undefined) err(p, 'bad_transition', 'the column needs a default: it is the state every new row starts in (clients cannot insert another one)');
+      if (col.serverSet) err(p, 'bad_transition', 'a column that the server sets cannot also be governed by transitions');
+      if (!(t.from === '*' || col.values.includes(t.from))) err(`${p}.from`, 'bad_transition', 'from must be "*" or a value of the column');
+      if (!col.values.includes(t.to)) err(`${p}.to`, 'bad_transition', 'to must be a value of the column');
+      if (t.from === t.to) err(p, 'bad_transition', 'from and to are the same');
+      whoList(t.who, `${p}.who`);
+      if (t.set !== undefined && !isObj(t.set)) err(`${p}.set`, 'bad_transition', 'set must be an object');
+      const key = `${t.table}|${t.column}|${t.from}|${t.to}`;
+      if (seenT.has(key)) err(p, 'duplicate', 'the same transition twice'); seenT.add(key);
+    });
+  }
+
+  // ---- limits (A-5): how many rows a person may create per period -------------------------------------------------------------------
+  if (Array.isArray(spec.limits)) {
+    const perTable = new Map();
+    spec.limits.forEach((l, i) => {
+      const p = `$.limits[${i}]`;
+      if (!isObj(l)) return err(p, 'bad_limit', 'a limit must be an object');
+      unknownKeys(l, ['table', 'op', 'who', 'max', 'per', 'scope'], p);
+      const t = typeof l.table === 'string' ? tables.get(l.table) : undefined;
+      if (!t) return err(`${p}.table`, 'unknown_table', 'the limit names a table that is not in this spec');
+      if (!t.owner) err(`${p}.table`, 'bad_limit', 'a per-person limit needs the table to have an owner column');
+      if (l.op !== 'create') err(`${p}.op`, 'bad_limit', 'op must be "create"');
+      whoList([l.who], `${p}.who`);
+      if (!Number.isInteger(l.max) || l.max < 1 || l.max > 100000) err(`${p}.max`, 'bad_limit', 'max must be an integer from 1 to 100000');
+      if (!['hour', 'day', 'week', 'month', 'ever'].includes(l.per)) err(`${p}.per`, 'bad_limit', 'per must be hour, day, week, month or ever');
+      if (l.scope !== undefined && typeof l.scope !== 'string') err(`${p}.scope`, 'bad_limit', 'scope must be a string');
+      perTable.set(l.table, (perTable.get(l.table) || 0) + 1);
+      if (perTable.get(l.table) > 1) err(p, 'bad_limit', 'at most one limit per table in this milestone');
+    });
+  }
+
+  // ---- derived values (A-5) ---------------------------------------------------------------------------------------------------------------
+  if (Array.isArray(spec.derived)) {
+    const names = new Set([...tables.keys()]);
+    const NUM = ['int', 'money', 'numeric'];
+    const EVERY = /^([1-9][0-9]{0,5}) (second|minute|hour|day)s?$/;
+    spec.derived.forEach((d, i) => {
+      const p = `$.derived[${i}]`;
+      if (!isObj(d)) return err(p, 'bad_derived', 'a derived value must be an object');
+      if (ident(d.name, `${p}.name`, 'derived name')) {
+        if (names.has(d.name)) err(`${p}.name`, 'duplicate', `"${d.name}" is already a table or derived value`);
+        names.add(d.name);
+      }
+      if (['count', 'sum', 'avg', 'min', 'max'].includes(d.kind)) {
+        unknownKeys(d, ['name', 'kind', 'of', 'groupBy', 'where', 'visibleTo'], p);
+        const m = typeof d.of === 'string' ? /^([a-z0-9_]+)\.([a-z0-9_]+)$/.exec(d.of) : null;
+        const t = m ? tables.get(m[1]) : undefined;
+        const c = m ? (m[2] === 'id' ? { type: 'id' } : colOf(m[1], m[2])) : undefined;
+        if (!t || !c) return err(`${p}.of`, 'bad_derived', 'of must be "table.column" of this spec');
+        const okType = d.kind === 'count' ? c.type !== 'geo' : d.kind === 'sum' || d.kind === 'avg' ? NUM.includes(c.type) : [...NUM, 'date', 'timestamp'].includes(c.type);
+        if (!okType) err(`${p}.of`, 'bad_derived', `${d.kind} does not fit a ${c.type} column`);
+        const g = typeof d.groupBy === 'string' ? /^(?:day\(([a-z0-9_]+)\)|([a-z0-9_]+))$/.exec(d.groupBy) : null;
+        const gc = g ? (g[1] || g[2]) : null;
+        const gcol = gc === 'created_at' ? { type: 'timestamp' } : gc ? colOf(m[1], gc) : null;
+        if (!g || !gcol || ['geo', 'file'].includes(gcol.type) || (g[1] && !['timestamp', 'date'].includes(gcol.type))) err(`${p}.groupBy`, 'bad_derived', 'groupBy must be a column of the table, or day(<timestamp or date column, or created_at>)');
+        if (d.where !== undefined) checkWhich(d.where, m[1], `${p}.where`, 0);
+        whoList(d.visibleTo, `${p}.visibleTo`);
+      } else if (d.kind === 'time_refill') {
+        unknownKeys(d, ['name', 'kind', 'table', 'stored', 'at', 'every', 'max', 'visibleTo'], p);
+        const t = typeof d.table === 'string' ? tables.get(d.table) : undefined;
+        if (!t) return err(`${p}.table`, 'unknown_table', 'table is not in this spec');
+        if (!t.owner) err(`${p}.table`, 'bad_derived', 'time_refill needs the table to have an owner column');
+        const sc = colOf(d.table, d.stored);
+        const ac = colOf(d.table, d.at);
+        if (!sc || sc.type !== 'int') err(`${p}.stored`, 'bad_derived', 'stored must be an int column');
+        if (!ac || ac.type !== 'timestamp') err(`${p}.at`, 'bad_derived', 'at must be a timestamp column');
+        if (typeof d.every !== 'string' || !EVERY.test(d.every)) err(`${p}.every`, 'bad_derived', 'every looks like "30 minutes" (seconds, minutes, hours or days)');
+        if (!Number.isInteger(d.max) || d.max < 1 || d.max > 1000000) err(`${p}.max`, 'bad_derived', 'max must be an integer from 1 to 1000000');
+        if (d.visibleTo !== undefined) whoList(d.visibleTo, `${p}.visibleTo`);
+      } else err(`${p}.kind`, 'bad_derived', 'kind must be count, sum, avg, min, max or time_refill');
+    });
+  }
+
+  // ---- actions (A-6) ----------------------------------------------------------------------------------------------------------------------
   if (Array.isArray(spec.actions)) {
     const tableNames = [...tables.keys()];
     const seen = new Set();
     spec.actions.forEach((a, i) => {
       const p = `$.actions[${i}]`;
       if (!isObj(a)) return err(p, 'bad_action', 'an action must be an object');
-      unknownKeys(a, ['name', 'args', 'who', 'elevated', 'body', 'returns', 'text'], p);
-      if (ident(a.name, `${p}.name`, 'action name')) { if (seen.has(a.name)) err(`${p}.name`, 'duplicate', 'duplicate action'); seen.add(a.name); }
+      unknownKeys(a, ['name', 'args', 'who', 'elevated', 'body', 'returns', 'text', 'serialize'], p);
+      if (ident(a.name, `${p}.name`, 'action name')) {
+        if (seen.has(a.name)) err(`${p}.name`, 'duplicate', 'duplicate action');
+        if (tables.has(a.name)) err(`${p}.name`, 'duplicate', 'an action cannot have the name of a table');
+        seen.add(a.name);
+      }
       if (typeof a.elevated !== 'boolean') err(`${p}.elevated`, 'bad_flag', 'elevated must be true or false');
-      if (!Array.isArray(a.who) || a.who.length < 1) err(`${p}.who`, 'bad_who', 'who must list who may call it');
+      if (a.serialize !== undefined && a.serialize !== 'actor' && a.serialize !== 'app') err(`${p}.serialize`, 'bad_serialize', "serialize must be 'actor' (default: one person's calls run one after another) or 'app' (every call of the app does)");
+      whoList(a.who, `${p}.who`);
       if (typeof a.text !== 'string' || a.text.length < 1) err(`${p}.text`, 'bad_text', 'text is required');
-      const r = validateActionBody({ app: spec.app, tables: tableNames, args: a.args, body: a.body, returns: a.returns });
+      // an argument that shares a column's name would be shadowed inside the body: arguments are p_<name>
+      if (Array.isArray(a.args) && a.args.some((x) => isObj(x) && typeof x.name === 'string' && !/^p_[a-z0-9_]+$/.test(x.name))) err(`${p}.args`, 'bad_args', 'argument names start with p_ (so a column of the same name can never shadow them)');
+      const r = validateActionBody({ app: spec.app, tables: tableNames, args: a.args, body: a.body, returns: a.returns, refColumns: [...new Set((spec.tables || []).flatMap((t) => (isObj(t) && Array.isArray(t.columns) ? t.columns : []).filter((c) => isObj(c) && c.type === 'ref').map((c) => c.name)))] });
       if (!r.ok) r.errors.forEach((e) => err(`${p}.body`, e.code, e.message));
     });
   }

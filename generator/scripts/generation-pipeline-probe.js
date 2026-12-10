@@ -639,7 +639,7 @@ Module._load = function (request, parent, isMain) {
   check(r.code === 0 && calls().length === 2 && resultOf(r.out)?.llmUsage?.length === 2, 'gemini: a stalled stream is aborted and continued', r.err.slice(-500));
 
   // K. the modification path, which shares lib/llm ---------------------------------------------------
-  const modOk = JSON.stringify({ supported: true, files: { 'src/app/index.tsx': 'export default function Index() { return null; } // v2\n' }, newTablesSql: null, note: 'done' });
+  const modOk = JSON.stringify({ supported: true, coreGap: null, files: { 'src/app/index.tsx': 'export default function Index() { return null; } // v2\n' }, newTablesSql: null, note: 'done' });
   const mod = (replies, env = {}) => run('freeform-modify.js', ['probe-single', '제목을 바꿔줘', '--json'], { PROBE_REPLIES: JSON.stringify({ 'freeform-modify.js': replies }), ...env });
   resetLog();
   r = await mod([spec(modOk, { usage: { input: 3000, output: 500 }, chunks: [modOk] })]);

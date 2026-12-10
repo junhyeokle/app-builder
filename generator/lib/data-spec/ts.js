@@ -51,7 +51,7 @@ function generateTypeScript(spec) {
   L(`export const ROLES = [${roles.map(jsonStr).join(', ')}] as const;`);
   L('export type RoleName = (typeof ROLES)[number];');
   L();
-  L("export type JoinError = 'not_signed_in' | 'rate_limited' | 'app_rate_limited' | 'rejected' | 'suspended' | 'app_closed' | 'app_frozen' | 'app_full' | 'pending_approval' | 'role_full' | 'anonymous' | 'creator_cannot_leave';");
+  L("export type JoinError = 'not_signed_in' | 'rate_limited' | 'app_rate_limited' | 'rejected' | 'suspended' | 'app_closed' | 'app_frozen' | 'app_full' | 'pending_approval' | 'role_full' | 'anonymous' | 'creator_cannot_leave' | 'banned' | 'unconfirmed' | 'join_rate_limited';");
   L("export type DataErrorCode = 'field_not_allowed' | 'not_allowed' | 'not_found_or_not_allowed' | 'not_signed_in' | 'unknown';");
   L();
   const tables = spec.tables;

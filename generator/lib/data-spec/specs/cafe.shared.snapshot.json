@@ -1,0 +1,1476 @@
+{
+ "misc": {
+  "role": [
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false
+  ],
+  "types": [],
+  "schema": {
+   "acl": [
+    [
+     "anon",
+     "USAGE"
+    ],
+    [
+     "app_cafe_owner",
+     "CREATE"
+    ],
+    [
+     "app_cafe_owner",
+     "USAGE"
+    ],
+    [
+     "authenticated",
+     "USAGE"
+    ]
+   ],
+   "owner": "app_cafe_owner"
+  },
+  "role_temp": false,
+  "default_acl": [],
+  "memberships": [
+   [
+    "app_cafe_owner",
+    "postgres"
+   ],
+   [
+    "app_cafe_owner",
+    "postgres"
+   ]
+  ]
+ },
+ "functions": {
+  "cafe.trg_menu_bi()": {
+   "acl": [
+    [
+     "app_cafe_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_cafe_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "102e21f80a0273420d9e4db2037cb8e0"
+  },
+  "cafe.trg_menu_bu()": {
+   "acl": [
+    [
+     "app_cafe_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_cafe_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "97ce21c5d967139ab036e32ab0bc174c"
+  },
+  "cafe.trg_orders_bi()": {
+   "acl": [
+    [
+     "app_cafe_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_cafe_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "b8a27feece678a3a0034aff2bf848674"
+  },
+  "cafe.trg_orders_bu()": {
+   "acl": [
+    [
+     "app_cafe_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_cafe_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "bbb936a87403f4c11ed82bf5600e3885"
+  },
+  "cafe.trg_stamps_bi()": {
+   "acl": [
+    [
+     "app_cafe_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_cafe_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "860fb9087cff7a336f64901eba256c1e"
+  },
+  "cafe.cpy_menu_1(uuid)": {
+   "acl": [
+    [
+     "app_cafe_owner",
+     "EXECUTE",
+     false
+    ],
+    [
+     "authenticated",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "sql",
+   "owner": "app_cafe_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "bigint",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "s",
+   "acl_default": false,
+   "definition_md5": "4370f8829cd8ccd7b51877781c88d4df"
+  },
+  "cafe.chk_orders_1(uuid)": {
+   "acl": [
+    [
+     "anon",
+     "EXECUTE",
+     false
+    ],
+    [
+     "app_cafe_owner",
+     "EXECUTE",
+     false
+    ],
+    [
+     "authenticated",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "sql",
+   "owner": "app_cafe_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": true,
+   "returns": "boolean",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "s",
+   "acl_default": false,
+   "definition_md5": "d38d619df970b870f33b5f3178c4c10a"
+  },
+  "cafe.chk_orders_2(uuid)": {
+   "acl": [
+    [
+     "anon",
+     "EXECUTE",
+     false
+    ],
+    [
+     "app_cafe_owner",
+     "EXECUTE",
+     false
+    ],
+    [
+     "authenticated",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "sql",
+   "owner": "app_cafe_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": true,
+   "returns": "boolean",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "s",
+   "acl_default": false,
+   "definition_md5": "b3bac470ab55460edd65b30bbd04c58d"
+  },
+  "cafe.trg_order_items_bi()": {
+   "acl": [
+    [
+     "app_cafe_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_cafe_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "e8a1d7f96cf56319e4832042b3ff273a"
+  },
+  "public.cafe__add_stamp(uuid)": {
+   "acl": [
+    [
+     "app_cafe_owner",
+     "EXECUTE",
+     false
+    ],
+    [
+     "authenticated",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "sql",
+   "owner": "app_cafe_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": true,
+   "returns": "void",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "71963491d33c66a84c1ef0dbaf573eaa"
+  },
+  "public.cafe__confirm_order(uuid)": {
+   "acl": [
+    [
+     "app_cafe_owner",
+     "EXECUTE",
+     false
+    ],
+    [
+     "authenticated",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "sql",
+   "owner": "app_cafe_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": true,
+   "returns": "bigint",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "8515d800127d4ac107b59aef8ed8b8d1"
+  }
+ },
+ "relations": {
+  "public.cafe__menu": {
+   "acl": [
+    [
+     "anon",
+     "SELECT",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "app_cafe_owner",
+     "DELETE",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "app_cafe_owner",
+     "INSERT",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "app_cafe_owner",
+     "MAINTAIN",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "app_cafe_owner",
+     "REFERENCES",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "app_cafe_owner",
+     "SELECT",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "app_cafe_owner",
+     "TRIGGER",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "app_cafe_owner",
+     "TRUNCATE",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "app_cafe_owner",
+     "UPDATE",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "authenticated",
+     "DELETE",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "authenticated",
+     "INSERT",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "authenticated",
+     "SELECT",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "authenticated",
+     "UPDATE",
+     false,
+     "app_cafe_owner"
+    ]
+   ],
+   "rls": true,
+   "kind": "r",
+   "owner": "app_cafe_owner",
+   "rules": [],
+   "columns": [
+    [
+     "id",
+     "uuid",
+     true,
+     "gen_random_uuid()",
+     "",
+     "",
+     []
+    ],
+    [
+     "created_at",
+     "timestamp with time zone",
+     true,
+     "now()",
+     "",
+     "",
+     []
+    ],
+    [
+     "name",
+     "text",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "price",
+     "bigint",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "sold_out",
+     "boolean",
+     false,
+     "false",
+     "",
+     "",
+     []
+    ]
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX cafe__menu_pkey ON public.cafe__menu USING btree (id)"
+   ],
+   "options": null,
+   "inherits": [],
+   "policies": [
+    [
+     "app_builder_frozen_d",
+     "d",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_writable('cafe'::text) AS app_writable)",
+     null
+    ],
+    [
+     "app_builder_frozen_i",
+     "a",
+     false,
+     [
+      "public"
+     ],
+     null,
+     "( SELECT app_builder.app_writable('cafe'::text) AS app_writable)"
+    ],
+    [
+     "app_builder_frozen_u",
+     "w",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_writable('cafe'::text) AS app_writable)",
+     "( SELECT app_builder.app_writable('cafe'::text) AS app_writable)"
+    ],
+    [
+     "app_builder_open",
+     "r",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_open('cafe'::text) AS app_open)",
+     null
+    ],
+    [
+     "app_builder_wall",
+     "*",
+     false,
+     [
+      "authenticated"
+     ],
+     "( SELECT app_builder.in_app('cafe'::text) AS in_app)",
+     "( SELECT app_builder.in_app('cafe'::text) AS in_app)"
+    ],
+    [
+     "menu_del_1",
+     "d",
+     true,
+     [
+      "authenticated"
+     ],
+     "( SELECT app_builder.has_role('cafe'::text, 'owner'::text) AS has_role)",
+     null
+    ],
+    [
+     "menu_ins_1",
+     "a",
+     true,
+     [
+      "authenticated"
+     ],
+     null,
+     "( SELECT app_builder.has_role('cafe'::text, 'owner'::text) AS has_role)"
+    ],
+    [
+     "menu_sel_1",
+     "r",
+     true,
+     [
+      "anon",
+      "authenticated"
+     ],
+     "true",
+     null
+    ],
+    [
+     "menu_upd_1",
+     "w",
+     true,
+     [
+      "authenticated"
+     ],
+     "( SELECT app_builder.has_role('cafe'::text, 'owner'::text) AS has_role)",
+     "( SELECT app_builder.has_role('cafe'::text, 'owner'::text) AS has_role)"
+    ],
+    [
+     "menu_upd_2",
+     "w",
+     true,
+     [
+      "authenticated"
+     ],
+     "( SELECT app_builder.has_role('cafe'::text, 'staff'::text) AS has_role)",
+     "( SELECT app_builder.has_role('cafe'::text, 'staff'::text) AS has_role)"
+    ]
+   ],
+   "triggers": [
+    [
+     "trg_bi",
+     "O",
+     "CREATE TRIGGER trg_bi BEFORE INSERT ON public.cafe__menu FOR EACH ROW EXECUTE FUNCTION cafe.trg_menu_bi()",
+     "cafe.trg_menu_bi"
+    ],
+    [
+     "trg_bu",
+     "O",
+     "CREATE TRIGGER trg_bu BEFORE UPDATE ON public.cafe__menu FOR EACH ROW EXECUTE FUNCTION cafe.trg_menu_bu()",
+     "cafe.trg_menu_bu"
+    ]
+   ],
+   "view_def": null,
+   "force_rls": false,
+   "partition": false,
+   "acl_default": false,
+   "constraints": [
+    [
+     "cafe__menu_chk1",
+     "c",
+     "CHECK ((price >= 0))",
+     true
+    ],
+    [
+     "cafe__menu_name_check",
+     "c",
+     "CHECK ((char_length(name) <= 2000))",
+     true
+    ],
+    [
+     "cafe__menu_pkey",
+     "p",
+     "PRIMARY KEY (id)",
+     true
+    ]
+   ],
+   "persistence": "p"
+  },
+  "public.cafe__orders": {
+   "acl": [
+    [
+     "app_cafe_owner",
+     "DELETE",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "app_cafe_owner",
+     "INSERT",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "app_cafe_owner",
+     "MAINTAIN",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "app_cafe_owner",
+     "REFERENCES",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "app_cafe_owner",
+     "SELECT",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "app_cafe_owner",
+     "TRIGGER",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "app_cafe_owner",
+     "TRUNCATE",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "app_cafe_owner",
+     "UPDATE",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "authenticated",
+     "INSERT",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "authenticated",
+     "SELECT",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "authenticated",
+     "UPDATE",
+     false,
+     "app_cafe_owner"
+    ]
+   ],
+   "rls": true,
+   "kind": "r",
+   "owner": "app_cafe_owner",
+   "rules": [],
+   "columns": [
+    [
+     "id",
+     "uuid",
+     true,
+     "gen_random_uuid()",
+     "",
+     "",
+     []
+    ],
+    [
+     "created_at",
+     "timestamp with time zone",
+     true,
+     "now()",
+     "",
+     "",
+     []
+    ],
+    [
+     "customer",
+     "uuid",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "status",
+     "text",
+     true,
+     "'접수'::text",
+     "",
+     "",
+     []
+    ],
+    [
+     "total",
+     "bigint",
+     false,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "stamped",
+     "boolean",
+     false,
+     "false",
+     "",
+     "",
+     []
+    ],
+    [
+     "reject_reason",
+     "text",
+     false,
+     null,
+     "",
+     "",
+     []
+    ]
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX cafe__orders_pkey ON public.cafe__orders USING btree (id)"
+   ],
+   "options": null,
+   "inherits": [],
+   "policies": [
+    [
+     "app_builder_frozen_d",
+     "d",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_writable('cafe'::text) AS app_writable)",
+     null
+    ],
+    [
+     "app_builder_frozen_i",
+     "a",
+     false,
+     [
+      "public"
+     ],
+     null,
+     "( SELECT app_builder.app_writable('cafe'::text) AS app_writable)"
+    ],
+    [
+     "app_builder_frozen_u",
+     "w",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_writable('cafe'::text) AS app_writable)",
+     "( SELECT app_builder.app_writable('cafe'::text) AS app_writable)"
+    ],
+    [
+     "app_builder_open",
+     "r",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_open('cafe'::text) AS app_open)",
+     null
+    ],
+    [
+     "app_builder_wall",
+     "*",
+     false,
+     [
+      "authenticated"
+     ],
+     "( SELECT app_builder.in_app('cafe'::text) AS in_app)",
+     "( SELECT app_builder.in_app('cafe'::text) AS in_app)"
+    ],
+    [
+     "orders_ins_1",
+     "a",
+     true,
+     [
+      "authenticated"
+     ],
+     null,
+     "(customer = ( SELECT app_builder.uid() AS uid))"
+    ],
+    [
+     "orders_sel_1",
+     "r",
+     true,
+     [
+      "authenticated"
+     ],
+     "(customer = ( SELECT app_builder.uid() AS uid))",
+     null
+    ],
+    [
+     "orders_sel_2",
+     "r",
+     true,
+     [
+      "authenticated"
+     ],
+     "( SELECT app_builder.has_role('cafe'::text, 'owner'::text) AS has_role)",
+     null
+    ],
+    [
+     "orders_sel_3",
+     "r",
+     true,
+     [
+      "authenticated"
+     ],
+     "( SELECT app_builder.has_role('cafe'::text, 'staff'::text) AS has_role)",
+     null
+    ],
+    [
+     "orders_upd_1",
+     "w",
+     true,
+     [
+      "authenticated"
+     ],
+     "( SELECT app_builder.has_role('cafe'::text, 'owner'::text) AS has_role)",
+     "( SELECT app_builder.has_role('cafe'::text, 'owner'::text) AS has_role)"
+    ],
+    [
+     "orders_upd_2",
+     "w",
+     true,
+     [
+      "authenticated"
+     ],
+     "( SELECT app_builder.has_role('cafe'::text, 'staff'::text) AS has_role)",
+     "( SELECT app_builder.has_role('cafe'::text, 'staff'::text) AS has_role)"
+    ]
+   ],
+   "triggers": [
+    [
+     "trg_bi",
+     "O",
+     "CREATE TRIGGER trg_bi BEFORE INSERT ON public.cafe__orders FOR EACH ROW EXECUTE FUNCTION cafe.trg_orders_bi()",
+     "cafe.trg_orders_bi"
+    ],
+    [
+     "trg_bu",
+     "O",
+     "CREATE TRIGGER trg_bu BEFORE UPDATE ON public.cafe__orders FOR EACH ROW EXECUTE FUNCTION cafe.trg_orders_bu()",
+     "cafe.trg_orders_bu"
+    ]
+   ],
+   "view_def": null,
+   "force_rls": false,
+   "partition": false,
+   "acl_default": false,
+   "constraints": [
+    [
+     "cafe__orders_customer_fkey",
+     "f",
+     "FOREIGN KEY (customer) REFERENCES auth.users(id) ON DELETE CASCADE",
+     true
+    ],
+    [
+     "cafe__orders_pkey",
+     "p",
+     "PRIMARY KEY (id)",
+     true
+    ],
+    [
+     "cafe__orders_reject_reason_check",
+     "c",
+     "CHECK ((char_length(reject_reason) <= 2000))",
+     true
+    ],
+    [
+     "cafe__orders_status_check",
+     "c",
+     "CHECK ((status = ANY (ARRAY['접수'::text, '만드는중'::text, '준비완료'::text, '픽업'::text, '거절'::text])))",
+     true
+    ]
+   ],
+   "persistence": "p"
+  },
+  "public.cafe__stamps": {
+   "acl": [
+    [
+     "app_cafe_owner",
+     "DELETE",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "app_cafe_owner",
+     "INSERT",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "app_cafe_owner",
+     "MAINTAIN",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "app_cafe_owner",
+     "REFERENCES",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "app_cafe_owner",
+     "SELECT",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "app_cafe_owner",
+     "TRIGGER",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "app_cafe_owner",
+     "TRUNCATE",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "app_cafe_owner",
+     "UPDATE",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "authenticated",
+     "SELECT",
+     false,
+     "app_cafe_owner"
+    ]
+   ],
+   "rls": true,
+   "kind": "r",
+   "owner": "app_cafe_owner",
+   "rules": [],
+   "columns": [
+    [
+     "id",
+     "uuid",
+     true,
+     "gen_random_uuid()",
+     "",
+     "",
+     []
+    ],
+    [
+     "created_at",
+     "timestamp with time zone",
+     true,
+     "now()",
+     "",
+     "",
+     []
+    ],
+    [
+     "customer",
+     "uuid",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "stamp_count",
+     "integer",
+     false,
+     "0",
+     "",
+     "",
+     []
+    ]
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX cafe__stamps_pkey ON public.cafe__stamps USING btree (id)",
+    "CREATE UNIQUE INDEX cafe__stamps_uq1 ON public.cafe__stamps USING btree (customer)"
+   ],
+   "options": null,
+   "inherits": [],
+   "policies": [
+    [
+     "app_builder_frozen_d",
+     "d",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_writable('cafe'::text) AS app_writable)",
+     null
+    ],
+    [
+     "app_builder_frozen_i",
+     "a",
+     false,
+     [
+      "public"
+     ],
+     null,
+     "( SELECT app_builder.app_writable('cafe'::text) AS app_writable)"
+    ],
+    [
+     "app_builder_frozen_u",
+     "w",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_writable('cafe'::text) AS app_writable)",
+     "( SELECT app_builder.app_writable('cafe'::text) AS app_writable)"
+    ],
+    [
+     "app_builder_open",
+     "r",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_open('cafe'::text) AS app_open)",
+     null
+    ],
+    [
+     "app_builder_wall",
+     "*",
+     false,
+     [
+      "authenticated"
+     ],
+     "( SELECT app_builder.in_app('cafe'::text) AS in_app)",
+     "( SELECT app_builder.in_app('cafe'::text) AS in_app)"
+    ],
+    [
+     "stamps_sel_1",
+     "r",
+     true,
+     [
+      "authenticated"
+     ],
+     "(customer = ( SELECT app_builder.uid() AS uid))",
+     null
+    ]
+   ],
+   "triggers": [
+    [
+     "trg_bi",
+     "O",
+     "CREATE TRIGGER trg_bi BEFORE INSERT ON public.cafe__stamps FOR EACH ROW EXECUTE FUNCTION cafe.trg_stamps_bi()",
+     "cafe.trg_stamps_bi"
+    ]
+   ],
+   "view_def": null,
+   "force_rls": false,
+   "partition": false,
+   "acl_default": false,
+   "constraints": [
+    [
+     "cafe__stamps_customer_fkey",
+     "f",
+     "FOREIGN KEY (customer) REFERENCES auth.users(id) ON DELETE CASCADE",
+     true
+    ],
+    [
+     "cafe__stamps_pkey",
+     "p",
+     "PRIMARY KEY (id)",
+     true
+    ],
+    [
+     "cafe__stamps_uq1",
+     "u",
+     "UNIQUE (customer)",
+     true
+    ]
+   ],
+   "persistence": "p"
+  },
+  "public.cafe__daily_sales": {
+   "acl": [
+    [
+     "app_cafe_owner",
+     "DELETE",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "app_cafe_owner",
+     "INSERT",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "app_cafe_owner",
+     "MAINTAIN",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "app_cafe_owner",
+     "REFERENCES",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "app_cafe_owner",
+     "SELECT",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "app_cafe_owner",
+     "TRIGGER",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "app_cafe_owner",
+     "TRUNCATE",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "app_cafe_owner",
+     "UPDATE",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "authenticated",
+     "SELECT",
+     false,
+     "app_cafe_owner"
+    ]
+   ],
+   "rls": false,
+   "kind": "v",
+   "owner": "app_cafe_owner",
+   "rules": [],
+   "columns": [
+    [
+     "grp",
+     "date",
+     false,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "val",
+     "numeric",
+     false,
+     null,
+     "",
+     "",
+     []
+    ]
+   ],
+   "indexes": [],
+   "options": [
+    "security_invoker=true"
+   ],
+   "inherits": [],
+   "policies": [],
+   "triggers": [],
+   "view_def": " SELECT timezone('UTC'::text, created_at)::date AS grp,\n    sum(total) AS val\n   FROM public.cafe__orders x\n  WHERE status = '픽업'::text AND app_builder.has_role('cafe'::text, 'owner'::text)\n  GROUP BY (timezone('UTC'::text, created_at)::date);",
+   "force_rls": false,
+   "partition": false,
+   "acl_default": false,
+   "constraints": [],
+   "persistence": "p"
+  },
+  "public.cafe__order_items": {
+   "acl": [
+    [
+     "app_cafe_owner",
+     "DELETE",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "app_cafe_owner",
+     "INSERT",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "app_cafe_owner",
+     "MAINTAIN",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "app_cafe_owner",
+     "REFERENCES",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "app_cafe_owner",
+     "SELECT",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "app_cafe_owner",
+     "TRIGGER",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "app_cafe_owner",
+     "TRUNCATE",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "app_cafe_owner",
+     "UPDATE",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "authenticated",
+     "INSERT",
+     false,
+     "app_cafe_owner"
+    ],
+    [
+     "authenticated",
+     "SELECT",
+     false,
+     "app_cafe_owner"
+    ]
+   ],
+   "rls": true,
+   "kind": "r",
+   "owner": "app_cafe_owner",
+   "rules": [],
+   "columns": [
+    [
+     "id",
+     "uuid",
+     true,
+     "gen_random_uuid()",
+     "",
+     "",
+     []
+    ],
+    [
+     "created_at",
+     "timestamp with time zone",
+     true,
+     "now()",
+     "",
+     "",
+     []
+    ],
+    [
+     "order_id",
+     "uuid",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "menu_id",
+     "uuid",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "qty",
+     "integer",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "unit_price",
+     "bigint",
+     false,
+     null,
+     "",
+     "",
+     []
+    ]
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX cafe__order_items_pkey ON public.cafe__order_items USING btree (id)"
+   ],
+   "options": null,
+   "inherits": [],
+   "policies": [
+    [
+     "app_builder_frozen_d",
+     "d",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_writable('cafe'::text) AS app_writable)",
+     null
+    ],
+    [
+     "app_builder_frozen_i",
+     "a",
+     false,
+     [
+      "public"
+     ],
+     null,
+     "( SELECT app_builder.app_writable('cafe'::text) AS app_writable)"
+    ],
+    [
+     "app_builder_frozen_u",
+     "w",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_writable('cafe'::text) AS app_writable)",
+     "( SELECT app_builder.app_writable('cafe'::text) AS app_writable)"
+    ],
+    [
+     "app_builder_open",
+     "r",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_open('cafe'::text) AS app_open)",
+     null
+    ],
+    [
+     "app_builder_wall",
+     "*",
+     false,
+     [
+      "authenticated"
+     ],
+     "( SELECT app_builder.in_app('cafe'::text) AS in_app)",
+     "( SELECT app_builder.in_app('cafe'::text) AS in_app)"
+    ],
+    [
+     "order_items_ins_1",
+     "a",
+     true,
+     [
+      "authenticated"
+     ],
+     null,
+     "cafe.chk_orders_2(order_id)"
+    ],
+    [
+     "order_items_sel_1",
+     "r",
+     true,
+     [
+      "authenticated"
+     ],
+     "cafe.chk_orders_1(order_id)",
+     null
+    ],
+    [
+     "order_items_sel_2",
+     "r",
+     true,
+     [
+      "authenticated"
+     ],
+     "( SELECT app_builder.has_role('cafe'::text, 'owner'::text) AS has_role)",
+     null
+    ],
+    [
+     "order_items_sel_3",
+     "r",
+     true,
+     [
+      "authenticated"
+     ],
+     "( SELECT app_builder.has_role('cafe'::text, 'staff'::text) AS has_role)",
+     null
+    ]
+   ],
+   "triggers": [
+    [
+     "trg_bi",
+     "O",
+     "CREATE TRIGGER trg_bi BEFORE INSERT ON public.cafe__order_items FOR EACH ROW EXECUTE FUNCTION cafe.trg_order_items_bi()",
+     "cafe.trg_order_items_bi"
+    ]
+   ],
+   "view_def": null,
+   "force_rls": false,
+   "partition": false,
+   "acl_default": false,
+   "constraints": [
+    [
+     "cafe__order_items_chk1",
+     "c",
+     "CHECK (((qty >= 1) AND (qty <= 20)))",
+     true
+    ],
+    [
+     "cafe__order_items_menu_id_fkey",
+     "f",
+     "FOREIGN KEY (menu_id) REFERENCES public.cafe__menu(id) ON DELETE RESTRICT",
+     true
+    ],
+    [
+     "cafe__order_items_order_id_fkey",
+     "f",
+     "FOREIGN KEY (order_id) REFERENCES public.cafe__orders(id) ON DELETE CASCADE",
+     true
+    ],
+    [
+     "cafe__order_items_pkey",
+     "p",
+     "PRIMARY KEY (id)",
+     true
+    ]
+   ],
+   "persistence": "p"
+  }
+ }
+}

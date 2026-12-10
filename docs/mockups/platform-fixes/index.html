@@ -1,0 +1,2062 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>플랫폼 화면 고침 미리보기</title>
+<!--
+  플랫폼 화면 5가지 고침의 "임시 미리보기" (제품 화면이 아님, 목업).
+  - 네트워크·빌드 없이 이 파일 하나로 열려요. 데이터는 전부 가짜예요.
+  - 아래 첫 번째 <style>은 platform/app/globals.css(저장 안 된 작업본)에서 그대로 옮긴 규칙이에요. 줄 번호는 각 블록 위에 적었어요.
+  - 두 번째 <style>은 이 목업을 열기 위한 환경 규칙(Tailwind 기본 리셋, 조작 바)이고,
+  - 세 번째 <style>("고친 부분")이 고친 화면에만 적용되는 규칙이에요. 둘의 차이가 곧 고친 내용이에요.
+  - 글꼴: 제품은 Noto Sans KR(Google Fonts)을 내려받지만 이 파일은 네트워크를 쓰지 않아서 이 컴퓨터의 한글 글꼴(Apple SD Gothic Neo 등)로 보여요.
+-->
+<style id="verbatim">
+/* ---- globals.css 21-44: 색 토큰 (그대로 옮김) ---- */
+:root {
+  /* Page ground - the cooler, slightly darker warm grey the mockup puts
+     outside its desktop frame. Used by /projects and /login. */
+  --background: #eeedea;
+  --foreground: #282a30;
+  /* Warm white - the workspace interior, cards, composer. */
+  --surface: #fbfaf7;
+  /* Sidebar / recessed fills. */
+  --surface-muted: #f3f2ef;
+  --border: #e2e0dc;
+  --border-strong: #d8d6d1;
+  --primary: #4d46d8;
+  --primary-hover: #4039bb;
+  --primary-foreground: #ffffff;
+  --primary-soft: #f1f0ff;
+  --primary-soft-border: #c7c4eb;
+  --accent-green: #4f8a5b;
+  --accent-green-bg: #ebf2ea;
+  --accent-red: #ad4a4a;
+  --accent-red-bg: #f8eceb;
+  --accent-blue-bg: #f1f0ff;
+  --text-muted: #777a83;
+  --text-faint: #a3a2a0;
+}
+/* ---- globals.css 53-76: 기본 버튼·글자 (그대로 옮김) ---- */
+@layer base {
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-synthesis: none;
+  }
+
+  button,
+  textarea,
+  input {
+    font-family: inherit;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  button:focus-visible,
+  textarea:focus-visible,
+  input:focus-visible {
+    outline: 2px solid rgba(77, 70, 216, 0.45);
+    outline-offset: 2px;
+  }
+}
+/* ---- globals.css 92-731: 작업 화면 틀, 옆 목록, 접힌 목록, 새 화면, 입력창 (그대로 옮김) ---- */
+.workspace-shell {
+  display: flex;
+  height: 100vh;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+/* --- Sidebar --------------------------------------------------------------- */
+
+.sidebar {
+  display: flex;
+  flex: 0 0 248px;
+  flex-direction: column;
+  padding: 18px 14px 14px;
+  border-right: 1px solid var(--border);
+  background: var(--surface-muted);
+  transition: flex-basis 260ms ease;
+}
+
+.sidebar.rail {
+  flex-basis: 72px;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 10px 14px;
+}
+
+.sidebar-brand {
+  display: flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 0 4px;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+.sidebar-brand > span {
+  overflow: hidden;
+  flex: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.brand-mark {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  place-items: center;
+  border: 0;
+  border-radius: 9px 9px 9px 3px;
+  color: #fff;
+  background: var(--primary);
+  font-size: 14px;
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15);
+}
+
+.sidebar-brand .brand-mark {
+  margin-right: 9px;
+}
+
+.rail .brand-mark {
+  margin-bottom: 12px;
+}
+
+.collapse-button {
+  margin-left: auto;
+}
+
+.icon-button {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border: 0;
+  border-radius: 7px;
+  color: var(--text-muted);
+  background: transparent;
+  transition: background 140ms, color 140ms;
+}
+
+.icon-button:hover {
+  color: var(--foreground);
+  background: #eceae6;
+}
+
+.new-project {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 40px;
+  margin-top: 20px;
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  color: var(--foreground);
+  background: var(--surface);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: 0 1px 2px rgba(29, 28, 25, 0.03);
+}
+
+.new-project:hover {
+  border-color: #c9c6c0;
+  background: #fff;
+}
+
+.project-section {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  margin-top: 22px;
+}
+
+.section-label {
+  margin: 0 9px 8px;
+  color: var(--text-faint);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.project-list {
+  display: flex;
+  overflow-y: auto;
+  min-height: 0;
+  flex-direction: column;
+  gap: 2px;
+  scrollbar-width: thin;
+}
+
+.project-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: 7px;
+}
+
+.project-item {
+  display: flex;
+  overflow: hidden;
+  min-width: 0;
+  align-items: center;
+  flex: 1;
+  height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  color: #55565c;
+  background: transparent;
+  font-size: 13px;
+  text-align: left;
+  text-decoration: none;
+}
+
+.project-item > span:last-child {
+  overflow: hidden;
+  flex: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-row.selected {
+  background: #e8e6df;
+}
+
+.project-row.selected .project-item {
+  color: #302c47;
+  font-weight: 600;
+}
+
+.project-row:hover {
+  background: #eae9e5;
+}
+
+/* Hidden until the row is hovered (or the menu is open, or the button is
+   focused). A bare ✕ sitting on every row was both visually noisy and a
+   one-click path to deleting a project and its generated app from disk, so
+   the destructive action now lives one step deeper, inside this menu. */
+.row-menu-button {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  margin-right: 6px;
+  place-items: center;
+  border: 0;
+  border-radius: 5px;
+  opacity: 0;
+  color: var(--text-muted);
+  background: transparent;
+  transition: opacity 120ms, color 120ms, background 120ms;
+}
+
+.project-row:hover .row-menu-button,
+.project-row.menu-open .row-menu-button,
+.row-menu-button:focus-visible {
+  opacity: 1;
+}
+
+.row-menu-button:hover:not(:disabled) {
+  color: var(--foreground);
+  background: #dedcd5;
+}
+
+.row-menu-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* Positioned with `fixed` and coordinates measured from the button, not
+   `absolute` inside the row: the project list is a scroll container
+   (overflow-y: auto), which clips any absolutely positioned child that
+   extends past it - so an absolute menu was cut off at the list's edge. */
+.row-menu {
+  position: fixed;
+  z-index: 30;
+  display: flex;
+  min-width: 184px;
+  flex-direction: column;
+  padding: 6px;
+  border: 1px solid #e6e4e0;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 12px 32px rgba(36, 34, 29, 0.16), 0 2px 6px rgba(36, 34, 29, 0.06);
+}
+
+.row-menu button {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  height: 38px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 9px;
+  color: #33343a;
+  background: transparent;
+  font-size: 13.5px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.row-menu button svg {
+  flex: 0 0 auto;
+  color: #6f7076;
+}
+
+.row-menu button:hover {
+  background: #f1efec;
+}
+
+.row-menu-divider {
+  height: 1px;
+  margin: 5px 7px;
+  background: #ebe9e5;
+}
+
+.row-menu button.danger,
+.row-menu button.danger svg {
+  color: #cc3f3f;
+}
+
+.row-menu button.danger:hover {
+  background: #fbeeed;
+}
+
+.project-row.editing {
+  padding-left: 10px;
+  background: #e8e6df;
+}
+
+.project-rename {
+  min-width: 0;
+  flex: 1;
+  height: 36px;
+  padding: 0 8px 0 0;
+  border: 0;
+  outline: 0;
+  color: #302c47;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.project-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  margin-right: 10px;
+  border-radius: 2px;
+  background: #9b9a96;
+}
+
+/* The mockup gives each project a coloured chip. Here the colour carries
+   information instead of being decorative: it is the project's status. */
+.project-dot.is-ready { background: var(--accent-green); }
+.project-dot.is-failed { background: var(--accent-red); }
+.project-dot.is-busy { background: var(--primary); }
+.project-dot.is-chatting { background: #b4b2ad; }
+
+.account-menu-button {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  color: var(--text-muted);
+  background: transparent;
+}
+
+.account-menu-button:hover {
+  color: var(--foreground);
+  background: #eae9e5;
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 12px 5px 1px;
+  border-top: 1px solid var(--border);
+}
+
+.avatar,
+.rail-avatar {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  color: #56535d;
+  background: #dedbe9;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.account-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.account-copy strong {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-copy span {
+  margin-top: 1px;
+  color: var(--text-faint);
+  font-size: 10px;
+}
+
+.rail-button,
+.rail-project {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border: 0;
+  border-radius: 9px;
+  color: var(--text-muted);
+  background: transparent;
+  text-decoration: none;
+}
+
+.rail-button:hover,
+.rail-project:hover {
+  background: #eae9e5;
+}
+
+.primary-rail,
+.primary-rail:hover {
+  color: #fff;
+  background: var(--primary);
+}
+
+.rail-rule {
+  width: 28px;
+  height: 1px;
+  margin: 2px 0;
+  background: var(--border);
+}
+
+.rail-project.selected {
+  color: var(--primary);
+  background: #e3e1f5;
+}
+
+.rail-spacer {
+  flex: 1;
+}
+
+/* --- Workspace column ------------------------------------------------------ */
+
+.workspace {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  background: var(--surface);
+}
+
+/* --- Landing (nothing built yet) ------------------------------------------- */
+
+.empty-project {
+  position: relative;
+  display: grid;
+  min-height: 0;
+  flex: 1;
+  place-items: center;
+  padding: 40px;
+}
+
+.empty-content {
+  width: min(680px, 86%);
+  margin-top: -24px;
+  text-align: center;
+}
+
+.welcome-mark {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  margin: 0 auto 18px;
+}
+
+.welcome-mark span,
+.welcome-mark i {
+  position: absolute;
+  border-radius: 7px;
+  transform: rotate(45deg);
+}
+
+.welcome-mark span {
+  inset: 3px 15px 14px 3px;
+  background: var(--primary);
+}
+
+.welcome-mark i {
+  inset: 15px 3px 3px 15px;
+  background: #918cf0;
+}
+
+.welcome-kicker {
+  margin: 0 0 7px;
+  color: var(--primary);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.empty-content h1 {
+  margin: 0;
+  font-size: clamp(26px, 2.4vw, 34px);
+  font-weight: 700;
+  letter-spacing: -0.045em;
+}
+
+.welcome-description {
+  margin: 10px 0 26px;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.examples {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 16px;
+  flex-wrap: wrap;
+}
+
+.examples > span {
+  color: var(--text-faint);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.examples > div {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.examples button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: #68696e;
+  background: #f8f7f4;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.examples button:hover {
+  border-color: var(--primary-soft-border);
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.empty-footnote {
+  position: absolute;
+  bottom: 20px;
+  margin: 0;
+  color: var(--text-faint);
+  font-size: 11px;
+}
+
+/* --- Composer -------------------------------------------------------------- */
+
+.composer {
+  position: relative;
+  width: 100%;
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 4px 16px rgba(39, 37, 32, 0.045);
+}
+
+.composer:focus-within {
+  border-color: #9995e5;
+  box-shadow: 0 0 0 3px rgba(77, 70, 216, 0.07), 0 6px 20px rgba(39, 37, 32, 0.05);
+}
+
+.composer textarea {
+  display: block;
+  overflow-y: auto;
+  width: 100%;
+  max-height: 180px;
+  min-height: 46px;
+  padding: 14px 16px 4px;
+  resize: none;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.composer textarea::placeholder {
+  color: #a1a1a4;
+}
+
+.composer textarea:disabled {
+  color: var(--text-muted);
+}
+
+.composer-large {
+  border-radius: 16px;
+  text-align: left;
+}
+
+.composer-large textarea {
+  min-height: 96px;
+  padding: 18px 20px 4px;
+  font-size: 15px;
+}
+
+/* The bar under the text: "+" on the left; the model picker and the send
+   button on the right. */
+.composer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 10px 10px 8px;
+}
+
+.composer-bar-end {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.composer-icon-button {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 0;
+  border-radius: 9px;
+  color: var(--foreground);
+  background: transparent;
+  transition: background 140ms;
+}
+
+.composer-icon-button:hover:not(:disabled),
+.composer-icon-button[aria-expanded='true'] {
+  background: var(--surface-muted);
+}
+
+.composer-icon-button:disabled {
+  color: var(--text-faint);
+  cursor: default;
+}
+
+.send-button {
+  display: grid;
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 0;
+  border-radius: 9px;
+  color: #fff;
+  background: var(--primary);
+  transition: background 140ms;
+}
+
+.send-button:hover:not(:disabled) {
+  background: var(--primary-hover);
+}
+
+.send-button:disabled {
+  color: #aaa9b1;
+  background: #e8e7e4;
+  cursor: default;
+}
+
+/* --- "+" menu (attach-menu.tsx) ------------------------------------------- */
+/* ---- globals.css 1202-1793: 대화, 위 막대, 분할, 미리보기, 폰 틀 (그대로 옮김) ---- */
+.chat-pane {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  background: var(--surface);
+}
+
+.conversation {
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1;
+  scrollbar-width: thin;
+}
+
+.chat-pane:not(.split-chat) .conversation {
+  width: min(760px, 82%);
+  margin: 0 auto;
+  padding: 32px 0 170px;
+}
+
+.user-message {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 26px;
+}
+
+.user-message p {
+  max-width: 76%;
+  margin: 0;
+  padding: 12px 15px;
+  border-radius: 14px 14px 4px 14px;
+  color: #36363d;
+  background: #eeece8;
+  font-size: 14px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+}
+
+.ai-message {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.ai-badge {
+  display: grid;
+  width: 27px;
+  height: 27px;
+  flex: 0 0 27px;
+  place-items: center;
+  border-radius: 8px 8px 8px 3px;
+  color: #fff;
+  background: var(--primary);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.message-content {
+  min-width: 0;
+  flex: 1;
+}
+
+.message-content > p {
+  margin: 2px 0 0;
+  font-size: 14px;
+  line-height: 1.75;
+  white-space: pre-wrap;
+}
+
+.working-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.working-label i,
+.live-status i {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 6px;
+  border-radius: 50%;
+  background: #6d68dc;
+  box-shadow: 0 0 0 4px rgba(109, 104, 220, 0.12);
+  animation: pulse 1.6s infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.chat-notice {
+  flex: 0 0 auto;
+  margin: 0 14px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.chat-notice.info {
+  color: var(--primary);
+  background: var(--accent-blue-bg);
+}
+
+.chat-notice.danger {
+  color: var(--accent-red);
+  background: var(--accent-red-bg);
+}
+
+.chat-composer {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 5;
+  padding: 24px max(9%, 24px) 16px;
+  background: linear-gradient(to bottom, rgba(251, 250, 247, 0), var(--surface) 27%);
+}
+
+.chat-composer .composer {
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+.chat-composer > p {
+  margin: 8px auto 0;
+  color: var(--text-faint);
+  font-size: 11px;
+  text-align: center;
+}
+
+/* --- Split view: topbar --------------------------------------------------- */
+
+.workspace-topbar {
+  display: flex;
+  height: 58px;
+  flex: 0 0 58px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 14px 0 18px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.project-identity {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+
+.project-mini-icon {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+
+/* An explicit class, not `> div:last-child`: the identity row's last child is
+   the status chip, so that selector never matched and the product name sat
+   inline after "App Builder", rendering as "App Builder메모장". */
+.project-name {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.project-name > span {
+  color: var(--text-faint);
+  font-size: 10px;
+  line-height: 1.3;
+}
+
+.project-identity strong {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mode-chip {
+  flex: 0 0 auto;
+  margin-left: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  color: var(--primary);
+  background: var(--primary-soft);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.topbar-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 7px;
+}
+
+.panel-toggle {
+  display: flex;
+  height: 34px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  color: var(--text-muted);
+  background: #fff;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.panel-toggle > span {
+  width: 15px;
+  height: 9px;
+  flex: 0 0 15px;
+  border-radius: 99px;
+  background: #cfcecb;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.05);
+}
+
+.panel-toggle.on {
+  border-color: var(--primary-soft-border);
+  color: #444050;
+  background: var(--primary-soft);
+}
+
+.panel-toggle.on > span {
+  position: relative;
+  background: var(--primary);
+}
+
+.panel-toggle.on > span::after {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #fff;
+  content: "";
+}
+
+
+.topbar-divider {
+  width: 1px;
+  height: 22px;
+  margin: 0 2px;
+  background: var(--border);
+}
+
+.apk-button {
+  display: flex;
+  height: 34px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 7px;
+  color: var(--text-faint);
+  background: #ecebe8;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.apk-button.enabled {
+  color: #fff;
+  background: var(--primary);
+  box-shadow: 0 3px 10px rgba(77, 70, 216, 0.18);
+}
+
+.apk-button.enabled:hover:not(:disabled) {
+  background: var(--primary-hover);
+}
+
+/* "zip으로 받기" in the code panel header.
+   Carries a label where the panel's other controls are icon-only, because
+   the others change the view and this one produces a file - a consequence
+   worth naming. It is a text button rather than an attachment to the APK
+   button for the same reason: a build for your phone and a zip of source
+   are different enough that merging them misleads. */
+.panel-download {
+  display: flex;
+  height: 28px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  color: var(--text-muted);
+  background: #fff;
+  font-size: 11.5px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background 140ms, color 140ms, border-color 140ms;
+}
+
+.panel-download:hover {
+  border-color: var(--primary-soft-border);
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.panel-download:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.phone-glyph {
+  width: 10px;
+  height: 15px;
+  flex: 0 0 10px;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+}
+
+.apk-link {
+  display: block;
+  overflow: hidden;
+  margin: 12px 16px 0;
+  padding: 9px 12px;
+  border-radius: 9px;
+  color: var(--accent-green);
+  background: var(--accent-green-bg);
+  font-size: 12px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* --- Split view: panes ---------------------------------------------------- */
+
+.split-workspace {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+}
+
+/* ~40% of the split, per the mockup, and draggable from there. The width is
+   applied inline (see useSplitPane); this is the fallback for the first
+   paint, before the container has been measured. */
+.split-chat {
+  flex: 0 0 40%;
+  min-width: 320px;
+  border-right: 1px solid var(--border);
+}
+
+/* With both work panels closed the chat is the whole area. */
+.split-chat:only-child {
+  flex: 1 1 auto;
+  border-right: 0;
+}
+
+.split-chat .conversation {
+  padding: 22px 20px 150px;
+}
+
+.split-chat .user-message p {
+  max-width: 88%;
+  font-size: 13px;
+}
+
+.split-chat .message-content > p {
+  font-size: 13px;
+}
+
+.split-chat .chat-composer {
+  padding: 22px 16px 12px;
+}
+
+/* Full width, like the thread above it. The 760px cap belongs to the
+   landing screen, where the composer is the only thing on the page. */
+.split-chat .chat-composer .composer {
+  max-width: none;
+}
+
+.work-panels {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  background: #f1f0ed;
+}
+
+.preview-panel,
+.code-panel {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  border-right: 1px solid var(--border);
+}
+
+.preview-panel:last-child,
+.code-panel:last-child {
+  border-right: 0;
+}
+
+/* A 6px grab strip with a visible line on hover. Wider than it looks so it
+   is actually hittable - a 1px border is not a drag target. */
+.drag-handle {
+  position: relative;
+  width: 7px;
+  flex: 0 0 7px;
+  border: 0;
+  background: transparent;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.drag-handle::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 1px;
+  background: var(--border);
+  content: "";
+  transition: background 120ms, width 120ms, left 120ms;
+}
+
+.drag-handle:hover::after,
+.drag-handle:focus-visible::after {
+  left: 2px;
+  width: 3px;
+  background: var(--primary);
+}
+
+.drag-handle.on-dark {
+  background: #25262b;
+}
+
+.drag-handle.on-dark::after {
+  background: #35363b;
+}
+
+.panel-expanded {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+}
+
+.panel-header {
+  display: flex;
+  height: 46px;
+  flex: 0 0 46px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 8px 0 14px;
+  border-bottom: 1px solid var(--border);
+  background: #f8f7f4;
+}
+
+.panel-title,
+.panel-tools {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+}
+
+.panel-title {
+  gap: 8px;
+  color: var(--text-muted);
+}
+
+.panel-title h2 {
+  margin: 0;
+  color: #3e3f45;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.live-status {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  margin-left: 2px;
+  padding: 3px 8px;
+  border-radius: 99px;
+  color: #5f615d;
+  background: #e8e8e2;
+  font-size: 11px;
+}
+
+.live-status i {
+  width: 5px;
+  height: 5px;
+  flex-basis: 5px;
+  background: var(--accent-green);
+  box-shadow: none;
+}
+
+.panel-tools {
+  flex: 0 0 auto;
+  gap: 2px;
+}
+
+.panel-tools .icon-button {
+  width: 30px;
+  height: 30px;
+}
+
+.preview-canvas {
+  display: flex;
+  overflow: hidden;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 18px 18px 12px;
+  background-color: #ebeae7;
+  background-image: radial-gradient(#d9d7d2 0.6px, transparent 0.6px);
+  background-size: 12px 12px;
+}
+
+.preview-hint {
+  flex: 0 0 auto;
+  margin: 10px 0 0;
+  color: var(--text-faint);
+  font-size: 11px;
+}
+
+/* The device frame.
+   Its width/height/transform are set inline from devices.ts: a FIXED device
+   size, scaled to fit. It used to be `width: min(390px, 100%)` with
+   `flex: 1` for height, so the "phone" changed shape whenever the window or
+   the panel layout changed - which tells you nothing about how the app will
+   look on a real device, and made opening the code panel reflow the app
+   inside the iframe. */
+.phone-stage {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.phone {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  overflow: hidden;
+  flex-direction: column;
+  border: 8px solid #29292c;
+  border-radius: 34px;
+  background: var(--surface);
+  box-shadow: 0 20px 50px rgba(35, 32, 27, 0.17), inset 0 0 0 1px #555;
+  /* The frame is drawn at full device size and then scaled down, so the
+     iframe inside always lays out at exactly the device's CSS pixel width. */
+  transform-origin: center center;
+}
+
+.phone-speaker {
+  position: absolute;
+  top: 9px;
+  left: 50%;
+  z-index: 3;
+  width: 72px;
+  height: 18px;
+  border-radius: 99px;
+  background: #29292c;
+  transform: translateX(-50%);
+}
+
+.phone iframe {
+  width: 100%;
+  min-height: 0;
+  flex: 1;
+  border: 0;
+}
+/* ---- globals.css 1795-1920: 만드는 중 화면, 자리표시 (그대로 옮김) ---- */
+.progress-screen {
+  display: flex;
+  overflow-y: auto;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  padding: 78px 22px 24px;
+  background: linear-gradient(155deg, #fbfaf8 35%, #f0effb);
+  text-align: center;
+}
+
+.build-orbit {
+  position: relative;
+  display: grid;
+  width: 76px;
+  height: 76px;
+  flex: 0 0 76px;
+  margin-bottom: 22px;
+  place-items: center;
+}
+
+.orbit-ring {
+  position: absolute;
+  inset: 0;
+  border: 1px dashed #817ce2;
+  border-radius: 50%;
+  animation: rotate 5s linear infinite;
+}
+
+.orbit-ring::after {
+  position: absolute;
+  top: -3px;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--primary);
+  content: "";
+  transform: translateX(-50%);
+}
+
+.orbit-core {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  place-items: center;
+  border-radius: 14px 14px 14px 4px;
+  color: #fff;
+  background: var(--primary);
+  font-size: 18px;
+  font-weight: 700;
+  box-shadow: 0 8px 18px rgba(77, 70, 216, 0.22);
+}
+
+@keyframes rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.progress-kicker {
+  margin: 0 0 6px;
+  color: var(--primary);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.progress-screen h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+.progress-copy {
+  margin: 10px 0 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* The one line the generator actually reports (progress_stage). Deliberately
+   NOT the mockup's three-item done/active/waiting checklist: the pipeline
+   writes a single stage string and nothing tells the UI how many stages are
+   left, so a checklist would be a fabricated progress indicator. */
+.progress-stage {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  margin-top: 24px;
+  padding: 13px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.75);
+  color: #55565d;
+  font-size: 12px;
+  text-align: left;
+}
+
+.stage-spinner {
+  display: block;
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  border: 1.5px solid #d0cef2;
+  border-radius: 50%;
+  border-top-color: var(--primary);
+  animation: rotate 1s linear infinite;
+}
+
+.preview-placeholder {
+  display: grid;
+  max-width: 320px;
+  flex: 1;
+  place-content: center;
+  gap: 10px;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.7;
+  text-align: center;
+}
+
+/* --- Code panel ----------------------------------------------------------- */
+
+</style>
+
+<style id="env">
+/* ===== 환경 규칙: 목업을 열기 위한 것 (제품 규칙 아님) ===== */
+/* Tailwind preflight 중 이 화면에 필요한 부분 */
+*,::before,::after{box-sizing:border-box;border:0 solid;margin:0;padding:0}
+html,body{height:100%}
+body{height:100vh;font-family:"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;font-size:16px;line-height:1.5;-webkit-text-size-adjust:100%;display:flex;flex-direction:column;overflow:hidden}
+button,input,textarea{font:inherit;color:inherit;letter-spacing:inherit}
+a{color:inherit;text-decoration:none}
+ul,ol{list-style:none}
+h1,h2,h3{font-size:inherit;font-weight:inherit}
+svg{display:block}
+textarea{resize:none}
+
+/* 조작 바 ("미리보기 조작"): 제품 화면과 달라 보이도록 어두운 띠로 */
+.ctl{flex:0 0 auto;position:relative;z-index:100;background:#1f2024;color:#f1f1f3;padding:8px 14px 9px;font-size:13px;line-height:1.45}
+.ctl-row{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.ctl-row::-webkit-scrollbar{display:none}
+.ctl-row + .ctl-row{margin-top:7px}
+.ctl-title{flex:0 0 auto;font-weight:700;font-size:12px;letter-spacing:.02em;color:#ffd978;white-space:nowrap}
+.ctl button{flex:0 0 auto;height:32px;padding:0 12px;border:1px solid #55565e;border-radius:8px;background:#2f3037;color:#f1f1f3;font-size:13px;white-space:nowrap}
+.ctl button:hover{background:#3b3c45}
+.ctl button[aria-pressed="true"]{background:#f1f1f3;color:#1f2024;border-color:#f1f1f3;font-weight:700}
+.ctl button:focus-visible{outline:2px solid #ffd978;outline-offset:2px}
+.ctl .sep{flex:0 0 1px;align-self:stretch;background:#4a4b53;margin:0 2px}
+.ctl-note{color:#dcdce0;font-size:12.5px;word-break:keep-all;overflow-wrap:break-word}
+.ctl-note b{color:#ffd978;font-weight:700}
+.checklist{position:absolute;z-index:120;left:10px;right:10px;top:100%;max-width:560px;background:#fff;color:#282a30;border:1px solid #c9c6c0;border-radius:12px;padding:12px;box-shadow:0 16px 40px rgba(0,0,0,.28)}
+.checklist[hidden]{display:none}
+.checklist h2{font-size:13px;font-weight:700;margin:0 4px 8px;color:#282a30}
+.checklist li + li{margin-top:4px}
+.checklist button{display:flex;width:100%;height:auto;min-height:44px;flex-direction:column;align-items:flex-start;gap:1px;text-align:left;padding:8px 12px;border:1px solid #e2e0dc;border-radius:9px;background:#fbfaf7;color:#282a30;white-space:normal;word-break:keep-all}
+.checklist button:hover{background:#f1f0ff;border-color:#c7c4eb}
+.checklist button strong{font-size:13px}
+.checklist button span{font-size:12px;color:#5b5d65}
+
+/* 무대: 조작 바 아래 전체. 제품의 .workspace-shell 은 100vh 인데 여기서는 무대 높이에 맞춰요 */
+.stage-host{flex:1 1 auto;min-height:0;display:flex;justify-content:center;background:#d9d7d2}
+.stage{position:relative;min-width:0;width:100%;height:100%}
+.stage.phone-frame{width:390px;max-width:100%;height:min(844px,100%);align-self:flex-start;box-shadow:0 0 0 1px #aaa}
+#app{position:relative;height:100%;overflow:hidden;background:var(--surface)}
+.workspace-shell{height:100%}
+/* 지금 화면에서 제품은 100vh 를 써요. 모바일 브라우저에서 주소창이 보일 때 아래가 가려지는 원인이에요 */
+
+/* 목업 전용: 삭제 확인(제품은 브라우저 기본 창), 알림 */
+.mock-modal{position:absolute;inset:0;z-index:200;display:grid;place-items:center;background:rgba(30,30,34,.45);padding:16px}
+.mock-modal > div{width:min(360px,100%);background:#fff;border-radius:14px;padding:20px;box-shadow:0 20px 50px rgba(0,0,0,.3)}
+.mock-modal p{font-size:14px;line-height:1.65;color:#282a30;word-break:keep-all}
+.mock-modal .row{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+.mock-modal button{min-height:44px;padding:0 16px;border-radius:9px;border:1px solid var(--border-strong);background:#fff;font-size:14px}
+.mock-modal button.danger{background:#b83b3b;border-color:#b83b3b;color:#fff;font-weight:600}
+.mock-toast{position:absolute;z-index:210;left:50%;bottom:20px;transform:translateX(-50%);max-width:calc(100% - 32px);padding:10px 16px;border-radius:10px;background:#2a2b31;color:#fff;font-size:13px;word-break:keep-all}
+
+/* 목업의 가짜 앱 화면(미리보기 안) */
+.mockapp{flex:1;display:flex;flex-direction:column;background:#fff;padding-top:34px;font-size:14px}
+.mockapp .mh{padding:14px 18px;font-weight:700;font-size:18px}
+.mockapp .mi{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-top:1px solid #eee}
+.mockapp .mi b{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#4d46d8;color:#fff}
+.mockapp .mb{margin:auto 14px 18px;padding:14px;border-radius:12px;background:#4d46d8;color:#fff;text-align:center;font-weight:700}
+.fx-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+body.fxmode{height:100dvh}
+.scrim{display:none}
+.nav-btn,.drawer-close,.tabs,.landbar{display:none}
+
+</style>
+<style id="fixes">
+/* ===== 고친 부분 (고친 화면에서만 적용: #app.fx) =====
+   위 제품 규칙을 건드리지 않고, 아래에서만 덮어써요. 이 블록이 곧 "고친 것"이에요. */
+
+/* 공통: 한글이 단어 중간에서 끊기지 않게 */
+.fx{word-break:keep-all;overflow-wrap:break-word}
+.fx textarea,.fx input{word-break:normal}
+
+/* [1] 만들기 실패 뒤에도 입력창 사용 + 다시 시도 */
+.fx .fx-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.fx .fx-btn{min-height:36px;padding:0 14px;border:1px solid var(--primary);border-radius:9px;background:#fff;color:#3d36b8;font-size:13px;font-weight:600}
+.fx .fx-btn:hover{background:var(--primary-soft)}
+.fx .fx-btn.primary{background:var(--primary);color:#fff}
+.fx .fx-btn.primary:hover{background:var(--primary-hover)}
+.fx .chat-notice.danger{color:#8f3838;margin-bottom:6px}
+.fx .chat-notice.info{color:#3d36b8}
+.fx .chat-notice{font-size:13px}
+
+/* [3] 항상 보이는 ⋯, 계정 아바타 버튼, 메뉴 */
+.fx .row-menu-button{opacity:1;width:32px;height:32px;flex-basis:32px;margin-right:2px;color:#5f6168}
+.fx .rail-avatar{cursor:pointer;border:0;font:inherit;font-size:12px;font-weight:700}
+.fx .rail-avatar:hover{box-shadow:0 0 0 3px #e3e1f5}
+.fx .row-menu button:focus-visible,.fx .row-menu button.is-active{background:#f1efec;outline:2px solid rgba(77,70,216,.55);outline-offset:-2px}
+.fx .row-menu button.danger:focus-visible{background:#fbeeed}
+.fx .section-label{color:#5f6168;font-size:12px}
+.fx .account-copy span{color:#5f6168;font-size:11px}
+
+/* [5] 찾기, 더 보기, 개수, 빈 목록 */
+.fx .proj-search{position:relative;margin:0 0 8px}
+.fx .proj-search svg{position:absolute;left:10px;top:50%;transform:translateY(-50%);color:#5f6168;pointer-events:none}
+.fx .proj-search input{width:100%;height:36px;padding:0 10px 0 33px;border:1px solid var(--border-strong);border-radius:9px;background:#fff;font-size:13px}
+.fx .proj-search input::placeholder{color:#6b6d75}
+.fx .list-note{margin:6px 9px;font-size:12px;color:#5f6168;line-height:1.55}
+.fx .more-btn{flex:0 0 auto;width:100%;min-height:36px;margin-top:6px;border:1px dashed #b9b6b0;border-radius:9px;background:transparent;color:#3d36b8;font-size:13px;font-weight:600}
+.fx .more-btn:hover{background:var(--primary-soft)}
+.fx .project-list{padding-bottom:2px}
+
+/* [4] 이어서 보이는 진행: 경과·예상 시간 */
+.fx .preview-placeholder{max-width:none;width:100%;padding:64px 28px 24px;place-content:start center;font-size:14px;white-space:pre-line;color:#5b5d65}
+.fx .working-label{color:#5b5d65;font-size:12.5px}
+.fx .progress-stage{color:#4f5158}
+.fx .build-meta{margin:8px 0 0;font-size:12.5px;line-height:1.65;color:#5b5d65}
+.fx .progress-time{display:grid;gap:3px;width:100%;margin-top:12px;font-size:12.5px;line-height:1.6;color:#4f5158;text-align:left}
+.fx .progress-time strong{color:#282a30}
+
+/* [2] 폰 폭(720px 미만): 옆 목록은 서랍, 대화·미리보기는 탭 */
+.fx .nav-btn,.fx .drawer-close,.fx .tabs{display:none}
+.fx.compact .nav-btn,.fx.compact .drawer-close{display:grid}
+.fx.compact .tabs{display:flex}
+.fx.compact .sidebar{position:absolute;z-index:60;top:0;left:0;bottom:0;height:100%;width:min(300px,86%);flex:none;transform:translateX(-104%);visibility:hidden;transition:transform .22s ease,visibility 0s linear .22s;box-shadow:6px 0 24px rgba(30,28,24,.18)}
+.fx.compact .sidebar.open{transform:none;visibility:visible;transition:transform .22s ease}
+.fx .scrim{display:none}
+.fx.compact .scrim.on{display:block;position:absolute;inset:0;z-index:55;border:0;background:rgba(30,28,24,.4)}
+.fx.compact .sidebar.rail{flex:none;align-items:stretch;padding:18px 14px 14px}
+.fx.compact .nav-btn,.fx.compact .drawer-close{width:44px;height:44px;flex:0 0 44px;place-items:center;border:0;border-radius:10px;background:transparent;color:#3e3f45}
+.fx.compact .drawer-close{margin-left:auto}
+.fx.compact .collapse-button{display:none}
+.fx.compact .workspace-topbar{height:56px;flex-basis:56px;padding:0 6px;gap:4px}
+.fx.compact .project-mini-icon,.fx.compact .project-name > span,.fx.compact .panel-toggle,.fx.compact .topbar-divider{display:none}
+.fx.compact .project-identity{min-width:0;flex:1}
+.fx.compact .project-name{min-width:0}
+.fx.compact .project-name strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fx.compact .topbar-actions{flex:0 0 auto}
+.fx.compact .apk-button{min-height:44px;height:44px;padding:0 12px}
+.fx .tabs{flex:0 0 auto;border-bottom:1px solid var(--border);background:#f8f7f4}
+.fx .tabs button{flex:1;min-height:44px;border:0;border-bottom:3px solid transparent;background:transparent;color:#55565d;font-size:14px;font-weight:600}
+.fx .tabs button[aria-selected="true"]{color:#3d36b8;border-bottom-color:var(--primary)}
+.fx.compact .split-workspace{flex-direction:column}
+.fx.compact .split-chat{flex:1 1 0;min-width:0;width:auto;border-right:0}
+.fx.compact .work-panels{flex:1 1 0}
+.fx.compact[data-tab="chat"] .work-panels,.fx.compact[data-tab="preview"] .split-chat{display:none}
+.fx.compact .panel-tools{display:none}
+.fx.compact .preview-canvas{padding:10px 10px 8px}
+.fx.compact .conversation,.fx.compact .split-chat .conversation{padding:16px 14px 16px}
+.fx.compact .chat-pane:not(.split-chat) .conversation{width:100%;padding:16px 14px 16px}
+.fx.compact .chat-composer,.fx.compact .split-chat .chat-composer{padding:20px 10px calc(10px + env(safe-area-inset-bottom))}
+.fx.compact .chat-composer > p{display:none}
+.fx.compact .composer textarea{font-size:16px;min-height:48px}
+.fx.compact .composer-icon-button,.fx.compact .send-button{width:44px;height:44px}
+.fx.compact .empty-project{padding:16px 14px}
+.fx.compact .empty-content{width:100%;margin-top:0}
+.fx.compact .empty-footnote{display:none}
+.fx.compact .examples button{min-height:44px;height:44px}
+.fx.compact .new-project{height:44px}
+.fx.compact .project-item{height:44px}
+.fx.compact .row-menu-button,.fx.compact .account-menu-button{width:44px;height:44px;flex-basis:44px}
+.fx.compact .proj-search input{height:44px;font-size:16px}
+.fx.compact .more-btn{min-height:44px}
+.fx.compact .row-menu button{height:44px}
+.fx.compact .fx-btn{min-height:44px}
+.fx.compact .brand-mark{width:44px;height:44px;flex-basis:44px}
+.fx.compact .rail-button,.fx.compact .rail-project{width:44px;height:44px}
+.fx .landbar{display:none}
+.fx.compact .landbar{display:flex;align-items:center;flex:0 0 auto;height:56px;padding:0 6px;border-bottom:1px solid var(--border);font-weight:700;font-size:14px}
+.fx.compact .landbar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* 입력창을 대화 위에 겹치지 않고 아래에 두어, 안내와 다시 만들기 버튼이 가려지지 않게 */
+.fx .chat-composer{position:static;background:var(--surface);padding-top:8px}
+.fx .split-chat .conversation,.fx .chat-pane:not(.split-chat) .conversation{padding-bottom:16px}
+
+</style>
+</head>
+<body>
+<div class="ctl" id="ctl" role="region" aria-label="미리보기 조작"></div>
+<div class="stage-host"><div class="stage" id="stage"><div id="app"></div></div></div>
+<script>
+'use strict';
+/* 가짜 데이터와 타이머만 써요. 네트워크 호출은 없어요. */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+/* icons.tsx 의 경로를 그대로 옮김 (search, menu 는 이 목업에서 새로 그림) */
+const P = {
+  album: '<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".75" fill="currentColor" stroke="none"/>',
+  arrow: '<path d="M5 12h14"/><path d="m14 7 5 5-5 5"/>',
+  collapse: '<path d="m14 8-4 4 4 4"/><path d="M20 4v16"/>',
+  grid: '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>',
+  more: '<circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/>',
+  logout: '<path d="M14 20H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h8"/><path d="m16 15 4-3-4-3"/><path d="M20 12H10"/>',
+  pencil: '<path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3Z"/><path d="m14.5 6.5 3 3"/>',
+  plus: '<path d="M12 5v14"/><path d="M5 12h14"/>',
+  trash: '<path d="M4 7h16"/><path d="M10 7V5h4v2"/><path d="M6 7l1 13h10l1-13"/>',
+  preview: '<path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/>',
+  send: '<path d="m6 12 6-6 6 6"/><path d="M12 18V6"/>',
+  x: '<path d="m7 7 10 10"/><path d="m17 7-10 10"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>',
+  menu: '<path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/>',
+};
+const ic = (n, s = 18) => `<svg aria-hidden="true" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${P[n]}</svg>`;
+
+/* ---------- 가짜 프로젝트 ---------- */
+const NAMED = ['카페 주문 앱', '독서 기록 앱', '운동 타이머', '가계부', '동네 모임 일정', '중고 장터', '식단 일기', '단어 암기장', '반려동물 병원 예약', '여행 준비 체크리스트',
+  '헬스장 출석부', '과외 시간표', '레시피 보관함', '화분 물주기 알림', '약 복용 알리미', '독서 모임 투표', '주차 위치 메모', '팀 점심 정하기', '공부 시간 기록', '자전거 정비 기록',
+  '명함 보관함', '이사 체크리스트', '꽃집 주문 앱', '축구 모임 회비', '보드게임 점수판', '영수증 모아보기', '사진 일기', '마라톤 훈련표', '커피 원두 기록', '캠핑 장비 목록'];
+const REQS = ['동네 중고 장터 앱을 만들고 싶어요', '학원 출석을 체크하는 앱을 만들어 주세요', '우리 가게 단골 쿠폰 앱을 만들고 싶어요', '하루 물 마신 양을 기록하는 앱이 필요해요',
+  '동아리 회비를 정리하는 앱을 만들어 주세요', '강아지 산책 기록 앱을 만들고 싶어요', '월세와 공과금을 챙겨 주는 앱이 필요해요', '친구들과 여행 경비를 나누는 앱을 만들어 주세요',
+  '독서 감상문을 모아 두는 앱을 만들고 싶어요', '매일 아침 할 일을 정리하는 앱을 만들어 주세요', '냉장고 재료로 요리를 추천하는 앱이 필요해요', '중간고사 일정을 알려 주는 앱을 만들고 싶어요',
+  '주간 식단표를 짜 주는 앱을 만들어 주세요', '헌 옷 나눔 앱을 만들고 싶어요', '운동 루틴을 기록하는 앱을 만들어 주세요'];
+const CAFE_REQ = '카페에서 쓸 주문 앱을 만들어 주세요. 메뉴를 고르고 결제 화면까지 있으면 좋겠어요.';
+
+/* 기본 이름: 첫 요청에서 어미를 떼고 18자까지 (플랫폼 서버가 정하면 같은 규칙을 쓰면 돼요) */
+function deriveName(first) {
+  let t = (first || '').trim().split(/[.!?\n]/)[0].trim();
+  t = t.replace(/\s*(을|를)?\s*(만들어\s*(주세요|줘요?|주실래요)|만들고\s*싶어요|만들고\s*싶습니다|만들래요|필요해요)$/, '').replace(/\s*(이|가)\s*필요해요$/, '').trim();
+  if (!t) return '새 프로젝트';
+  return t.length > 18 ? t.slice(0, 17) + '…' : t;
+}
+
+let uid = 0;
+function proj(name, first, status, msgs) {
+  return { id: 'p' + (++uid), name, first: first || '', status, msgs: msgs || [], t0: 0, nowMsgs: [], apkBusy: false };
+}
+function readyMsgs(first) { return [{ r: 'user', t: first }, { r: 'ai', t: '다 만들었어요! 오른쪽 미리보기에서 눌러 보세요. 바꾸고 싶은 부분이 있으면 편하게 말씀해 주세요.' }]; }
+function chatMsgs(first) { return [{ r: 'user', t: first }, { r: 'ai', t: '좋아요! 쓰는 사람이 누구인지, 가장 먼저 되어야 하는 기능이 무엇인지 알려 주세요.' }]; }
+
+const S = { scn: 'normal', mode: 'fixed', frame: 'auto', projects: [], cur: null, collapsed: false, compact: false, menu: null, edit: null, draft: '', search: '', shown: 30, drawer: false, tab: 'chat', previewOpen: true, confirm: null, toast: null, busy: null, focus: null, listOpen: false, rev: 0 };
+
+function load(scn) {
+  uid = 0;
+  S.scn = scn; S.menu = null; S.edit = null; S.draft = ''; S.search = ''; S.shown = 30; S.drawer = false; S.tab = 'chat'; S.confirm = null; S.busy = null; S.previewOpen = true;
+  const cafe = (status) => proj('카페 주문 앱', CAFE_REQ, status, readyMsgs(CAFE_REQ));
+  const others = () => [
+    proj('독서 기록 앱', '', 'ready', readyMsgs('읽은 책을 기록하는 앱을 만들어 주세요')),
+    proj('운동 타이머', '', 'ready', readyMsgs('운동 시간을 재는 앱을 만들어 주세요')),
+    proj(null, REQS[0], 'chatting', chatMsgs(REQS[0])),
+    proj('가계부', '', 'ready', readyMsgs('가계부 앱을 만들어 주세요')),
+  ];
+  if (scn === 'normal') { const c = cafe('ready'); S.projects = [c, ...others()]; S.cur = c.id; }
+  else if (scn === 'building') {
+    const c = cafe('building'); c.t0 = Date.now() - 130000; c.msgs = [{ r: 'user', t: CAFE_REQ }, { r: 'ai', t: '좋아요! 메뉴 고르기, 장바구니, 결제 화면으로 나눠서 만들기 시작할게요.' }];
+    S.projects = [c, ...others()]; S.cur = c.id;
+  } else if (scn === 'failed') {
+    const f = proj('가계부', '', 'failed', [{ r: 'user', t: '월별 지출을 그래프로 보여 주는 가계부 앱을 만들어 주세요' }, { r: 'ai', t: '앱을 만드는 중에 오류가 생겨서 멈췄어요.' }]);
+    S.projects = [f, cafe('ready'), ...others().slice(0, 2)]; S.cur = f.id;
+  } else if (scn === 'apk_failed') {
+    const c = cafe('apk_failed'); c.msgs = readyMsgs(CAFE_REQ).concat([{ r: 'user', t: 'APK 파일로 만들어 주세요' }, { r: 'ai', t: 'APK를 만드는 중에 문제가 생겼어요.' }]);
+    S.projects = [c, ...others()]; S.cur = c.id;
+  } else if (scn === 'many') {
+    const L = [];
+    for (let i = 0; i < 45; i++) {
+      const unnamed = i % 3 === 2 && i !== 2 || i >= 30;
+      if (unnamed) { const r = REQS[i % REQS.length]; L.push(proj(null, r, i % 2 ? 'chatting' : 'ready', chatMsgs(r))); }
+      else L.push(proj(NAMED[i % NAMED.length], '', i % 7 === 3 ? 'failed' : 'ready', readyMsgs(NAMED[i % NAMED.length])));
+    }
+    S.projects = L; S.cur = L[0].id;
+  } else if (scn === 'empty') { S.projects = []; S.cur = null; }
+  render();
+}
+
+const curP = () => S.projects.find(p => p.id === S.cur) || null;
+const fixed = () => S.mode === 'fixed';
+const dispName = p => p.name || (fixed() ? deriveName(p.first) : '새 프로젝트');
+const dotCls = p => (p.status === 'ready' ? 'is-ready' : p.status === 'failed' || p.status === 'apk_failed' ? 'is-failed' : (p.status === 'building' && fixed()) ? 'is-busy' : 'is-chatting');
+const dotText = p => ({ ready: '완성', failed: '만들기 실패', apk_failed: '앱은 완성, APK 실패', building: '만드는 중', chatting: '대화 중' }[p.status]);
+const fmt = s => s < 60 ? `${s}초` : `${Math.floor(s / 60)}분 ${s % 60}초`;
+const elapsed = p => Math.max(0, Math.floor((Date.now() - p.t0) / 1000));
+const stageOf = sec => sec < 60 ? '화면과 기능을 설계하고 있어요' : sec < 170 ? '코드를 만들고 있어요' : '실제로 빌드되는지 확인하고 있어요';
+const expectText = sec => sec > 420 ? '예상보다 오래 걸리고 있어요. 조금만 더 기다려 주세요.' : '보통 3~6분 정도 걸려요.';
+
+/* ---------- 시나리오 메모 ---------- */
+const SCN = {
+  normal: { label: '평소', now: '폰 폭에서 옆 목록과 대화가 잘려요. 목록의 ⋯는 마우스를 올려야만 나타나고, 접힌 목록의 계정 아이콘은 눌러도 반응이 없어요.', fix: '폰 폭(720px 미만)에서 목록은 서랍, 대화·미리보기는 탭이에요. ⋯와 계정 아이콘이 항상 보이고 키보드로 열려요.' },
+  building: { label: '만드는 중', now: '만드는 중에 다른 프로젝트에 갔다가 돌아오면 진행 표시와 보낸 글이 사라지고, 다시 보내면 "이미 처리 중"이라는 말만 나와요.', fix: '돌아와도 만드는 단계, 지난 시간, 예상 시간, 보낸 글이 그대로 보여요. 만드는 중에 또 보내면 이유를 알려 주고 적은 글은 남겨 둬요.' },
+  failed: { label: '만들기 실패', now: '실패하면 입력창이 꺼지는데 안내는 "다시 설명해주시면 이어서 시도해요"라고 해요.', fix: '입력창이 열려 있고 바로 입력할 수 있어요. "같은 내용으로 다시 만들기" 버튼도 있어요.' },
+  apk_failed: { label: 'APK 실패', now: '앱은 정상이라고 하면서 입력창은 꺼져 있고, APK 버튼도 다시 누를 수 없어요.', fix: '입력창이 열려 있고, "APK 다시 만들기"를 바로 누를 수 있어요.' },
+  many: { label: '프로젝트 45개', now: '30개를 넘는 프로젝트는 말없이 목록에서 빠져요. 찾기가 없고, 이름 없는 프로젝트는 모두 "새 프로젝트"예요.', fix: '"더 보기"로 나머지를 볼 수 있고, 찾기 칸이 있어요. 이름 없는 프로젝트는 첫 요청으로 이름이 붙어요.' },
+  empty: { label: '프로젝트 0개', now: '목록 영역이 아무 설명 없이 비어 있어요.', fix: '목록에 "아직 프로젝트가 없어요" 안내와 시작 방법이 나와요.' },
+};
+const CHECK = [
+  { n: 1, t: '만들기에 실패해도 입력창이 열려 있어요', s: '"만들기 실패"로 가서 입력해 보세요', scn: 'failed' },
+  { n: 2, t: '폰에서도 쓸 수 있어요', s: '"폭: 폰 390"을 켜고 서랍과 탭을 눌러 보세요', scn: 'normal', frame: 'phone' },
+  { n: 3, t: '이름 바꾸기·삭제 ⋯와 계정 아이콘이 항상 있어요', s: 'Tab 키로 ⋯에 가서 Enter, 방향키, Esc를 써 보세요', scn: 'normal' },
+  { n: 4, t: '만드는 중에 나갔다 와도 진행이 보여요', s: '"만드는 중"에서 다른 프로젝트를 눌렀다가 돌아와 보세요', scn: 'building' },
+  { n: 5, t: '프로젝트가 많아도 더 보기와 찾기가 있어요', s: '"프로젝트 45개"에서 목록 끝과 찾기 칸을 써 보세요', scn: 'many' },
+];
+
+/* ---------- 조작 바 ---------- */
+function renderCtl() {
+  const building = S.projects.some(p => p.status === 'building');
+  const n = SCN[S.scn];
+  $('#ctl').innerHTML = `
+  <div class="ctl-row">
+    <span class="ctl-title">미리보기 조작 (제품 화면이 아니에요)</span>
+    <button data-c="mode" data-v="now" aria-pressed="${S.mode === 'now'}">지금 화면</button>
+    <button data-c="mode" data-v="fixed" aria-pressed="${S.mode === 'fixed'}">고친 화면</button>
+    <span class="sep"></span>
+    <button data-c="frame" data-v="auto" aria-pressed="${S.frame === 'auto'}">폭: 자동</button>
+    <button data-c="frame" data-v="phone" aria-pressed="${S.frame === 'phone'}">폭: 폰 390</button>
+  </div>
+  <div class="ctl-row">
+    ${Object.keys(SCN).map(k => `<button data-c="scn" data-v="${k}" aria-pressed="${S.scn === k}">${SCN[k].label}</button>`).join('')}
+    <span class="sep"></span>
+    <button data-c="list" aria-expanded="${S.listOpen}" aria-controls="checklist">고친 것 5가지 ▾</button>
+    ${building ? '<button data-c="finish">빌드 끝내기</button>' : ''}
+  </div>
+  <p class="ctl-note" id="ctlnote"><b>${S.mode === 'fixed' ? '지금과 다른 점' : '지금 화면의 문제'}</b> · ${esc(S.mode === 'fixed' ? n.fix : n.now)}</p>
+  <div class="checklist" id="checklist" ${S.listOpen ? '' : 'hidden'}>
+    <h2>고친 것 5가지 (누르면 그 장면으로 가요)</h2>
+    <ul>${CHECK.map(c => `<li><button data-c="check" data-n="${c.n}"><strong>${c.n}. ${esc(c.t)}</strong><span>${esc(c.s)}</span></button></li>`).join('')}</ul>
+  </div>`;
+}
+
+/* ---------- 사이드바 ---------- */
+function visibleList() {
+  let l = S.projects;
+  if (!fixed()) return l.slice(0, 30); /* 제품: .limit(30) 으로 말없이 잘림 */
+  const q = S.search.trim().toLowerCase();
+  if (q) return l.filter(p => (dispName(p) + ' ' + p.first).toLowerCase().includes(q));
+  return l.slice(0, S.shown);
+}
+function menuHTML() {
+  const m = S.menu; if (!m) return '';
+  const fx = fixed();
+  const items = m.kind === 'row'
+    ? [['rename', 'pencil', '이름 변경'], ['delete', 'trash', '삭제', true]]
+    : [['account', 'grid', '계정 설정'], ['logout', 'logout', '로그아웃']];
+  return `<div class="row-menu" role="menu" aria-label="${m.kind === 'row' ? '프로젝트 메뉴' : '계정 메뉴'}" style="top:${m.top}px;left:${m.left}px">${items.map((it, i) =>
+    `<button role="menuitem" data-act="${it[0]}" data-id="${m.id || ''}" ${it[3] ? 'class="danger"' : ''} ${fx ? `tabindex="${i === 0 ? 0 : -1}"` : ''} ${fx && i === 0 ? 'data-first="1"' : ''}>${ic(it[1], 16)}${it[2]}</button>`).join(m.kind === 'row' ? '<div class="row-menu-divider"></div>' : '')}</div>`;
+}
+function rowHTML(p) {
+  const name = dispName(p), fx = fixed();
+  if (S.edit === p.id) return `<div class="project-row editing"><span class="project-dot ${dotCls(p)}"></span><input class="project-rename" data-fid="rename" value="${esc(S.draftName ?? name)}" maxlength="60" aria-label="프로젝트 이름"></div>`;
+  const open = S.menu && S.menu.kind === 'row' && S.menu.id === p.id;
+  const btn = `<button class="row-menu-button" data-fid="rowbtn-${p.id}" data-act="rowmenu" data-id="${p.id}" aria-label="${esc(name)} 메뉴" aria-haspopup="menu" aria-expanded="${!!open}">${ic('more', 16)}</button>`;
+  return `<div class="project-row ${p.id === S.cur ? 'selected' : ''} ${open ? 'menu-open' : ''}" data-row="${p.id}">
+    <a href="#" class="project-item" data-act="open" data-id="${p.id}" ${p.id === S.cur ? 'aria-current="page"' : ''}><span class="project-dot ${dotCls(p)}"></span>${fx ? `<span class="fx-sr">${dotText(p)}: </span>` : ''}<span>${esc(name)}</span></a>
+    ${fx || open ? btn : ''}${open ? menuHTML() : ''}</div>`;
+}
+function sidebarHTML() {
+  const fx = fixed(), collapsed = S.collapsed && !S.compact;
+  const initial = '준';
+  const acctOpen = S.menu && S.menu.kind === 'acct';
+  if (collapsed) {
+    return `<aside class="sidebar rail" aria-label="접힌 프로젝트 메뉴">
+      <a href="#" class="brand-mark" data-act="new" aria-label="App Builder 시작 화면">A</a>
+      <a href="#" class="rail-button primary-rail" data-act="new" aria-label="새 프로젝트">${ic('plus')}</a>
+      <div class="rail-rule"></div>
+      ${visibleList().slice(0, 7).map(p => `<a href="#" class="rail-project ${p.id === S.cur ? 'selected' : ''}" data-act="open" data-id="${p.id}" aria-label="${esc(dispName(p))}" title="${esc(dispName(p))}">${ic('album')}</a>`).join('')}
+      <div class="rail-spacer"></div>
+      ${fx ? `<button class="rail-avatar" data-fid="railavatar" data-act="acctmenu" aria-label="계정 메뉴" aria-haspopup="menu" aria-expanded="${!!acctOpen}" title="준혁">${initial}</button>${acctOpen ? menuHTML() : ''}`
+           : `<div class="rail-avatar" title="준혁">${initial}</div>`}
+      <button class="rail-button" aria-label="사이드바 펼치기" data-act="toggle">${ic('collapse')}</button>
+    </aside>`;
+  }
+  const list = visibleList(), N = S.projects.length, q = S.search.trim();
+  let listHTML = list.map(rowHTML).join('');
+  let extra = '';
+  if (fx) {
+    if (N === 0) extra = `<p class="list-note" data-added>아직 프로젝트가 없어요. 위의 "새 프로젝트"를 눌러 만들고 싶은 앱을 이야기해 보세요.</p>`;
+    else if (q && list.length === 0) extra = `<p class="list-note" data-added role="status">"${esc(q)}"와 맞는 프로젝트가 없어요.</p>`;
+    else if (q) extra = `<p class="list-note" data-added role="status">${list.length}개를 찾았어요.</p>`;
+    else if (S.shown < N) extra = `<button class="more-btn" data-act="more" data-added>더 보기 (${N - S.shown}개 남음)</button>`;
+  }
+  return `<aside class="sidebar ${S.drawer ? 'open' : ''}" id="sb" aria-label="프로젝트 메뉴">
+    <div class="sidebar-brand">
+      <a href="#" class="brand-mark" data-act="new" aria-label="App Builder 시작 화면">A</a><span>App Builder</span>
+      <button class="icon-button collapse-button" aria-label="사이드바 접기" data-act="toggle">${ic('collapse')}</button>
+      <button class="drawer-close" data-fid="drawerclose" data-act="closedrawer" aria-label="목록 닫기">${ic('x')}</button>
+    </div>
+    <a href="#" class="new-project" data-act="new">${ic('plus', 17)}새 프로젝트</a>
+    <div class="project-section">
+      <p class="section-label">내 프로젝트${fx && N ? ` · ${N}개` : ''}</p>
+      ${fx && N >= 10 ? `<div class="proj-search" data-added>${ic('search', 16)}<input type="search" data-fid="search" data-act="search" placeholder="프로젝트 찾기" aria-label="프로젝트 찾기" value="${esc(S.search)}"></div>` : ''}
+      <nav class="project-list" id="plist">${listHTML}${extra}</nav>
+    </div>
+    <div class="account">
+      <div class="avatar">${initial}</div>
+      <div class="account-copy"><strong>준혁</strong><span>개인 워크스페이스</span></div>
+      <button class="account-menu-button" data-fid="acctbtn" data-act="acctmenu" aria-label="계정 메뉴" aria-haspopup="menu" aria-expanded="${!!acctOpen}">${ic('more', 18)}</button>
+      ${acctOpen ? menuHTML() : ''}
+    </div>
+  </aside>`;
+}
+
+/* ---------- 대화 / 입력창 ---------- */
+function viewMsgs(p) { return !fixed() && p.status === 'building' ? p.nowMsgs : p.msgs; }
+function blockedNow(p) { return p && (p.status === 'failed' || p.status === 'apk_failed'); }
+function composerHTML(p, large) {
+  const fx = fixed();
+  const disabled = !fx && blockedNow(p);
+  let ph = p && p.status === 'ready' || (p && p.status === 'apk_failed') ? '앱에서 바꾸고 싶은 내용을 입력하세요.' : '만들고 싶은 앱을 설명해 주세요.';
+  if (fx && p && p.status === 'failed') ph = '어떻게 바꿔서 다시 만들까요? 예: 그래프는 빼 주세요';
+  if (fx && p && p.status === 'building') ph = '지금은 만드는 중이에요. 미리 적어 두셔도 돼요.';
+  const canSend = S.draft.trim() && !disabled;
+  return `<div class="composer ${large ? 'composer-large' : ''}">
+    <textarea data-fid="msg" data-act="draft" placeholder="${esc(ph)}" aria-label="메시지 입력" rows="1" ${disabled ? 'disabled' : ''}>${esc(S.draft)}</textarea>
+    <div class="composer-bar"><span></span><div class="composer-bar-end">
+      <button type="submit" class="send-button" aria-label="메시지 보내기" ${canSend ? '' : 'disabled'}>${ic('send')}</button></div></div></div>`;
+}
+function convHTML(p) {
+  const fx = fixed(), ms = viewMsgs(p);
+  let h = ms.map(m => m.r === 'user' ? `<div class="user-message"><p>${esc(m.t)}</p></div>` : `<div class="ai-message"><div class="ai-badge">A</div><div class="message-content"><p>${esc(m.t)}</p></div></div>`).join('');
+  if (S.busy === p.id) h += `<div class="ai-message"><div class="ai-badge">A</div><div class="message-content"><span class="working-label"><i></i>생각하고 있어요...</span></div></div>`;
+  if (fx && p.status === 'building' && !isLandingP(p)) {
+    const sec = elapsed(p);
+    h += `<div class="ai-message" data-added><div class="ai-badge">A</div><div class="message-content"><span class="working-label"><i></i><span data-tick="stage">${stageOf(sec)}</span></span>
+      <p class="build-meta">경과 <strong data-tick="el">${fmt(sec)}</strong> · <span data-tick="expect">${expectText(sec)}</span><br>화면을 나갔다 와도 계속 만들고 있어요.</p></div></div>`;
+  }
+  return `<div class="conversation" id="conv">${h}</div>`;
+}
+function isLandingP(p) { return fixed() ? p.status === 'chatting' : (p.status === 'chatting' || p.status === 'building'); }
+function noticeHTML(p) {
+  const fx = fixed();
+  if (!fx) {
+    if (p.status === 'failed') return '<div class="chat-notice danger">생성에 실패했습니다. 어떤 앱을 원하는지 다시 설명해주시면 이어서 시도해요.</div>';
+    if (p.status === 'apk_failed') return '<div class="chat-notice danger">APK 빌드는 실패했지만 앱 자체는 정상이에요. 수정을 계속할 수 있습니다.</div>';
+    return '';
+  }
+  if (p.status === 'failed') return `<div class="chat-notice danger" role="status" data-added>만들다가 멈췄어요. 바꾸고 싶은 점을 적어서 보내거나, 같은 내용으로 다시 만들어 볼 수 있어요.<div class="fx-actions"><button class="fx-btn primary" data-act="retry" data-fid="retry">같은 내용으로 다시 만들기</button></div></div>`;
+  if (p.status === 'apk_failed') return `<div class="chat-notice danger" role="status" data-added>APK 파일을 만들지 못했지만 앱은 그대로 쓸 수 있어요. 수정은 계속할 수 있어요.<div class="fx-actions"><button class="fx-btn primary" data-act="apk" data-fid="apkretry">APK 다시 만들기</button></div></div>`;
+  return '';
+}
+function chatComposer(p) { return `<form class="chat-composer" id="cform">${composerHTML(p, false)}<p>Enter로 전송 · Shift + Enter로 줄바꿈</p></form>`; }
+
+/* ---------- 작업 영역 ---------- */
+function previewHTML(p) {
+  const fx = fixed(), sec = elapsed(p);
+  let inner;
+  if (p.status === 'ready' || p.status === 'apk_failed') inner = `<div class="mockapp" inert><div class="mh">단골 카페</div><div class="mi"><span>아메리카노<br><small>4,500원</small></span><b>+</b></div><div class="mi"><span>카페라떼<br><small>5,000원</small></span><b>+</b></div><div class="mi"><span>딸기 스무디<br><small>6,200원</small></span><b>+</b></div><div class="mb">주문하기</div></div>`;
+  else if (p.status === 'building') inner = `<div class="progress-screen"><div class="build-orbit"><div class="orbit-ring"></div><div class="orbit-core">A</div></div><p class="progress-kicker">${esc(dispName(p))}</p><h3>앱을 만들고 있어요</h3><p class="progress-copy">설계한 화면과 기능을 연결하고, 실제로 빌드되는지까지 확인하고 있어요.</p><div class="progress-stage"><span class="stage-spinner"></span><span data-tick="stage">${stageOf(sec)}</span></div>
+      ${fx ? `<div class="progress-time" data-added><span>지난 시간 <strong data-tick="el">${fmt(sec)}</strong></span><span data-tick="expect">${expectText(sec)}</span></div>` : ''}</div>`;
+  else inner = `<div class="preview-placeholder">${p.status === 'failed' ? '생성에 실패했습니다.\n왼쪽 대화에서 이어서 다시 시도할 수 있어요.' : '앱이 생성되면 여기에서 바로 실행됩니다.'}${fx && p.status === 'failed' ? `<button class="fx-btn primary" data-act="retry" data-added>같은 내용으로 다시 만들기</button>` : ''}</div>`;
+  return `<section class="preview-panel" aria-label="미리보기"><header class="panel-header"><div class="panel-title">${ic('preview', 17)}<h2>미리보기</h2>${p.status === 'ready' ? '<span class="live-status"><i></i> 실행 중</span>' : ''}</div>
+    <div class="panel-tools"><button class="icon-button" aria-label="미리보기 닫기" data-act="closepreview">${ic('x', 18)}</button></div></header>
+    <div class="preview-canvas" id="canvas"><div class="phone-stage" id="pstage"><div class="phone" id="phone"><div class="phone-speaker"></div>${inner}</div></div><p class="preview-hint">iPhone 14 · 390×844</p></div></section>`;
+}
+function topbarHTML(p) {
+  const fx = fixed();
+  const canApk = (p.status === 'ready' || (fx && p.status === 'apk_failed')) && !p.apkBusy;
+  return `<header class="workspace-topbar"><div class="project-identity">
+    ${fx ? `<button class="nav-btn" data-fid="navbtn" data-act="opendrawer" aria-label="프로젝트 목록 열기" aria-expanded="${S.drawer}" aria-controls="sb">${ic('menu', 22)}</button>` : ''}
+    <div class="project-mini-icon">${ic('album', 17)}</div>
+    <div class="project-name" style="display:flex;flex-direction:column;min-width:0"><span>App Builder</span><strong>${esc(dispName(p))}</strong></div></div>
+    <div class="topbar-actions">
+      <button class="panel-toggle ${S.previewOpen ? 'on' : ''}" data-act="togglepreview" aria-pressed="${S.previewOpen}">${ic('preview', 16)}미리보기<span></span></button>
+      <div class="topbar-divider"></div>
+      <button class="apk-button ${canApk ? 'enabled' : ''}" data-act="apk" ${canApk ? '' : 'disabled'} title="${canApk ? '휴대폰에 설치할 수 있는 APK 파일을 만듭니다.' : '앱이 완성되면 APK를 만들 수 있어요.'}"><span class="phone-glyph"></span>${p.apkBusy ? 'APK 빌드 중...' : 'APK 빌드'}</button>
+    </div></header>`;
+}
+const EXAMPLES = ['동네 모임 일정 앱', '카페 주문 앱', '운동 기록 앱'];
+function mainHTML() {
+  const p = curP(), fx = fixed();
+  if (!p || (isLandingP(p) && viewMsgs(p).length === 0)) {
+    return `<div class="workspace">${fx ? `<div class="landbar"><button class="nav-btn" data-fid="navbtn" data-act="opendrawer" aria-label="프로젝트 목록 열기" aria-expanded="${S.drawer}" aria-controls="sb">${ic('menu', 22)}</button><span>App Builder</span></div>` : ''}
+      <main class="empty-project"><div class="empty-content"><div class="welcome-mark"><span></span><i></i></div><p class="welcome-kicker">아이디어를 앱으로</p><h1>어떤 앱을 만들고 싶으세요?</h1>
+      <p class="welcome-description">코딩을 몰라도 괜찮아요. 만들고 싶은 모습을 이야기해 주세요.</p>
+      <form id="cform">${composerHTML(p, true)}</form>
+      <div class="examples"><span>이렇게 시작해 보세요</span><div>${EXAMPLES.map(e => `<button type="button" data-act="example" data-t="${esc(e)}">${e}${ic('arrow', 14)}</button>`).join('')}</div></div></div>
+      <p class="empty-footnote">App Builder AI가 앱의 구성부터 미리보기까지 함께 만들어요.</p></main></div>`;
+  }
+  if (isLandingP(p)) {
+    return `<div class="workspace">${fx ? `<div class="landbar"><button class="nav-btn" data-fid="navbtn" data-act="opendrawer" aria-label="프로젝트 목록 열기" aria-expanded="${S.drawer}" aria-controls="sb">${ic('menu', 22)}</button><span>${esc(dispName(p))}</span></div>` : ''}<section class="chat-pane">${convHTML(p)}${chatComposer(p)}</section></div>`;
+  }
+  const tabs = fx ? `<div class="tabs" role="tablist" aria-label="화면 선택"><button role="tab" id="tab-chat" data-act="tab" data-t="chat" aria-selected="${S.tab === 'chat'}" tabindex="${S.tab === 'chat' ? 0 : -1}">대화</button><button role="tab" id="tab-preview" data-act="tab" data-t="preview" aria-selected="${S.tab === 'preview'}" tabindex="${S.tab === 'preview' ? 0 : -1}">미리보기</button></div>` : '';
+  return `<div class="workspace">${topbarHTML(p)}${tabs}<div class="split-workspace"><section class="chat-pane split-chat" ${S.previewOpen ? '' : 'style="flex:1 1 auto;width:auto;border-right:0"'}>${convHTML(p)}${noticeHTML(p)}${chatComposer(p)}</section>${S.previewOpen || (fx && S.compact) ? `<div class="work-panels">${previewHTML(p)}</div>` : ''}</div></div>`;
+}
+
+/* ---------- 그리기 ---------- */
+function render() {
+  const a = document.activeElement;
+  const keep = a && a.dataset && a.dataset.fid;
+  const sel = a && a.tagName === 'TEXTAREA' ? [a.selectionStart, a.selectionEnd] : null;
+  const convTop = $('#conv') ? $('#conv').scrollTop : null;
+  const app = $('#app');
+  app.className = fixed() ? 'fx' + (S.compact ? ' compact' : '') : '';
+  app.dataset.tab = S.tab; document.body.classList.toggle('fxmode', fixed());
+  app.innerHTML = `<div class="workspace-shell">${sidebarHTML()}${mainHTML()}</div><button class="scrim ${S.drawer ? 'on' : ''}" data-act="closedrawer" aria-label="목록 닫기" tabindex="-1"></button>
+    ${S.confirm ? `<div class="mock-modal"><div role="alertdialog" aria-modal="true" aria-labelledby="cm"><p id="cm">"${esc(S.confirm.name)}"을(를) 삭제할까요? 만든 앱도 함께 삭제되고 되돌릴 수 없어요.</p><div class="row"><button data-fid="cancel" data-act="cancel">취소</button><button class="danger" data-act="confirmdel">삭제</button></div></div></div>` : ''}
+    ${S.toast ? `<div class="mock-toast" role="status">${esc(S.toast)}</div>` : ''}`;
+  renderCtl();
+  fitPhone();
+  const conv = $('#conv'); if (conv) { conv.scrollTop = convTop == null ? conv.scrollHeight : convTop; if (S.stickBottom) { conv.scrollTop = conv.scrollHeight; S.stickBottom = false; } }
+  const want = S.focus || keep; S.focus = null;
+  if (want) { const el = $(`[data-fid="${want}"]`); if (el) { el.focus(); if (sel && el.tagName === 'TEXTAREA') try { el.setSelectionRange(sel[0], sel[1]); } catch (e) { } if (el.tagName === 'INPUT' && el.dataset.fid === 'rename') el.select(); } }
+  if (S.menu && fixed()) { const f = $('.row-menu [data-first]'); if (f && S.menuFocus) { f.focus(); } S.menuFocus = false; }
+  if (S.confirm && !$('[data-fid="cancel"]:focus')) { const c = $('[data-fid="cancel"]'); if (c) c.focus(); }
+}
+function fitPhone() {
+  const c = $('#canvas'), st = $('#pstage'), ph = $('#phone'); if (!c || !st) return;
+  const W = 406, H = 860;
+  const cs = getComputedStyle(c);
+  const aw = c.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const ah = c.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - 28;
+  const sc = Math.min(1, Math.max(0.2, Math.min(aw / W, ah / H)));
+  st.style.width = Math.round(W * sc) + 'px'; st.style.height = Math.round(H * sc) + 'px';
+  ph.style.width = W + 'px'; ph.style.height = H + 'px'; ph.style.transform = `translate(-50%,-50%) scale(${sc})`;
+}
+function toast(t) { S.toast = t; render(); clearTimeout(toast.t); toast.t = setTimeout(() => { S.toast = null; render(); }, 2800); }
+
+/* ---------- 동작 ---------- */
+function startBuild(p, userText) {
+  p.status = 'building'; p.t0 = Date.now();
+  if (userText) p.msgs.push({ r: 'user', t: userText });
+  p.msgs.push({ r: 'ai', t: '알려 주신 내용으로 만들기 시작할게요.' });
+  if (!p.first) p.first = userText || '';
+}
+function send() {
+  const text = S.draft.trim(); if (!text) return;
+  let p = curP(), fx = fixed();
+  if (!p) { p = proj(null, text, 'chatting', [{ r: 'user', t: text }]); S.projects.unshift(p); S.cur = p.id; S.draft = ''; S.busy = p.id; S.stickBottom = true; S.focus = 'msg'; render();
+    setTimeout(() => { S.busy = null; p.msgs.push({ r: 'ai', t: '좋아요! 쓰는 사람이 누구인지, 가장 먼저 되어야 하는 기능이 무엇인지 알려 주세요.' }); S.stickBottom = true; render(); }, 900); return; }
+  if (p.status === 'building') {
+    if (fx) { p.msgs.push({ r: 'ai', t: '지금 앱을 만드는 중이라 바로 반영하지 못해요. 다 만들면 이어서 보낼 수 있게 적은 내용은 입력창에 남겨 둘게요.' }); S.stickBottom = true; S.focus = 'msg'; render(); return; }
+    p.nowMsgs.push({ r: 'user', t: text }, { r: 'ai', t: '이미 다른 요청을 처리하고 있어요. 잠시 후 다시 시도해주세요.' }); S.draft = ''; S.stickBottom = true; S.focus = 'msg'; render(); return;
+  }
+  if (!fx && blockedNow(p)) return;
+  S.draft = ''; S.stickBottom = true;
+  if (p.status === 'failed') { startBuild(p, text); S.focus = 'msg'; render(); return; }
+  p.msgs.push({ r: 'user', t: text }); S.busy = p.id; S.focus = 'msg'; render();
+  setTimeout(() => { S.busy = null; if (p.status === 'chatting') startBuild(p); else p.msgs.push({ r: 'ai', t: '반영했어요! 미리보기에서 확인해 보세요.' }); S.stickBottom = true; render(); }, 1000);
+}
+function openMenu(kind, id, btn) {
+  const r = btn.getBoundingClientRect();
+  if (kind === 'row') { let top = r.bottom + 6; if (top + 96 > innerHeight) top = r.top - 96 - 6; S.menu = { kind, id, top, left: Math.max(8, r.right - 184), fid: btn.dataset.fid }; }
+  else if (btn.dataset.fid === 'railavatar') S.menu = { kind, top: Math.max(8, r.bottom - 96), left: r.right + 8, fid: 'railavatar' };
+  else S.menu = { kind, top: Math.max(8, r.top - 96), left: Math.max(8, r.right - 184), fid: 'acctbtn' };
+  S.menuFocus = true; render();
+}
+function closeMenu(returnFocus) { const m = S.menu; S.menu = null; if (returnFocus && m && fixed()) S.focus = m.fid; render(); }
+
+document.addEventListener('click', e => {
+  const c = e.target.closest('[data-c]');
+  if (c) {
+    const k = c.dataset.c;
+    if (k === 'mode') { S.mode = c.dataset.v; S.menu = null; S.edit = null; S.drawer = false; if (S.mode === 'fixed' && S.scn === 'failed') S.focus = 'msg'; render(); }
+    else if (k === 'frame') { S.frame = c.dataset.v; applyFrame(); }
+    else if (k === 'scn') { load(c.dataset.v); if (fixed() && (S.scn === 'failed')) { S.focus = 'msg'; render(); } }
+    else if (k === 'list') { S.listOpen = !S.listOpen; renderCtl(); }
+    else if (k === 'finish') { S.projects.filter(p => p.status === 'building').forEach(p => { p.status = 'ready'; p.msgs.push({ r: 'ai', t: '다 만들었어요! 미리보기에서 눌러 보세요.' }); }); render(); }
+    else if (k === 'check') { const it = CHECK.find(x => x.n == c.dataset.n); S.listOpen = false; S.mode = 'fixed'; if (it.frame) { S.frame = it.frame; applyFrame(); } else if (S.scn === it.scn && S.frame !== 'auto') { } load(it.scn); if (it.scn === 'failed') { S.focus = 'msg'; render(); } }
+    return;
+  }
+  if (!e.target.closest('.ctl')) { if (S.listOpen) { S.listOpen = false; renderCtl(); } }
+  const t = e.target.closest('[data-act]'); if (!t) { if (S.menu && !e.target.closest('.row-menu')) { S.menu = null; render(); } return; }
+  const act = t.dataset.act, id = t.dataset.id;
+  if (act === 'draft' || act === 'search') return;
+  if (S.menu && !t.closest('.row-menu') && act !== 'rowmenu' && act !== 'acctmenu') { S.menu = null; }
+  if (t.tagName === 'A') e.preventDefault();
+  if (act === 'open') { S.cur = id; S.tab = 'chat'; const wasDrawer = S.drawer; S.drawer = false; S.draft = ''; S.menu = null; if (wasDrawer && fixed()) S.focus = 'navbtn'; render(); }
+  else if (act === 'new') { S.cur = null; S.drawer = false; S.draft = ''; S.menu = null; S.focus = 'msg'; render(); }
+  else if (act === 'toggle') { S.collapsed = !S.collapsed; render(); }
+  else if (act === 'opendrawer') { S.drawer = true; S.focus = 'drawerclose'; render(); }
+  else if (act === 'closedrawer') { S.drawer = false; S.focus = 'navbtn'; render(); }
+  else if (act === 'rowmenu') { if (S.menu && S.menu.id === id) closeMenu(true); else openMenu('row', id, t); }
+  else if (act === 'acctmenu') { if (S.menu) closeMenu(true); else openMenu('acct', null, t); }
+  else if (act === 'rename') { const p = S.projects.find(x => x.id === id); S.draftName = dispName(p); S.menu = null; S.edit = id; S.focus = 'rename'; render(); }
+  else if (act === 'delete') { const p = S.projects.find(x => x.id === id); S.menu = null; S.confirm = { id, name: dispName(p) }; render(); }
+  else if (act === 'cancel') { S.confirm = null; render(); }
+  else if (act === 'confirmdel') { const i = S.projects.findIndex(x => x.id === S.confirm.id); S.projects.splice(i, 1); if (S.cur === S.confirm.id) S.cur = S.projects[0] ? S.projects[0].id : null; S.confirm = null; render(); }
+  else if (act === 'account') { S.menu = null; toast('(미리보기) 계정 설정 화면으로 이동해요'); }
+  else if (act === 'logout') { S.menu = null; toast('(미리보기) 로그아웃하고 로그인 화면으로 가요'); }
+  else if (act === 'more') { S.shown += 20; render(); }
+  else if (act === 'tab') { S.tab = t.dataset.t; render(); S.focus = null; }
+  else if (act === 'togglepreview') { S.previewOpen = !S.previewOpen; render(); }
+  else if (act === 'closepreview') { S.previewOpen = false; render(); }
+  else if (act === 'example') { S.draft = t.dataset.t; S.focus = 'msg'; render(); }
+  else if (act === 'retry') { const p = curP(); startBuild(p, ''); p.msgs[p.msgs.length - 1].t = '같은 내용으로 다시 만들기 시작할게요.'; S.stickBottom = true; render(); }
+  else if (act === 'apk') { const p = curP(); if (p.apkBusy) return; p.apkBusy = true; render(); setTimeout(() => { p.apkBusy = false; if (p.status === 'apk_failed') { p.status = 'ready'; p.msgs.push({ r: 'ai', t: 'APK를 만들었어요.' }); } render(); toast('(미리보기) APK를 만들었어요'); }, 1600); }
+});
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.dataset.act === 'draft') { S.draft = t.value; t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 180) + 'px'; const b = $('.composer .send-button'); if (b) b.disabled = !S.draft.trim() || (!fixed() && blockedNow(curP())); }
+  else if (t.dataset.act === 'search') { S.search = t.value; S.focus = 'search'; const pos = t.selectionStart; render(); const i = $('[data-fid="search"]'); if (i) try { i.setSelectionRange(pos, pos); } catch (er) { } }
+  else if (t.dataset.fid === 'rename') S.draftName = t.value;
+});
+document.addEventListener('submit', e => { e.preventDefault(); send(); });
+document.addEventListener('focusout', e => {
+  const t = e.target;
+  if (t.dataset && t.dataset.fid === 'rename' && S.edit) { const p = S.projects.find(x => x.id === S.edit); const v = (S.draftName || '').trim(); const id = S.edit; S.edit = null; if (v && p && v !== dispName(p)) p.name = v; if (fixed()) S.focus = 'rowbtn-' + id; setTimeout(render, 0); }
+});
+document.addEventListener('keydown', e => {
+  const t = e.target;
+  if (t.dataset && t.dataset.fid === 'rename') {
+    if (e.key === 'Enter') { e.preventDefault(); t.blur(); }
+    else if (e.key === 'Escape') { e.preventDefault(); const id = S.edit; S.draftName = null; S.edit = null; if (fixed()) S.focus = 'rowbtn-' + id; render(); }
+    return;
+  }
+  if (t.dataset && t.dataset.act === 'draft' && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); return; }
+  if (S.confirm && e.key === 'Escape') { S.confirm = null; render(); return; }
+  if (S.menu) {
+    if (e.key === 'Escape') { e.preventDefault(); closeMenu(true); return; }
+    if (fixed()) {
+      const items = $$('.row-menu [role=menuitem]'); const i = items.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
+        e.preventDefault(); let n = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : (i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+        items.forEach((b, k) => b.tabIndex = k === n ? 0 : -1); items[n].focus(); return;
+      }
+      if (e.key === 'Tab') { S.menu = null; render(); }
+    }
+    return;
+  }
+  if (S.drawer && e.key === 'Escape') { S.drawer = false; S.focus = 'navbtn'; render(); return; }
+  if (S.drawer && e.key === 'Tab') { const f = $$('#sb a[href],#sb button,#sb input').filter(x => x.offsetParent !== null); if (f.length) { const first = f[0], last = f[f.length - 1]; if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); } } }
+  if (t.getAttribute && t.getAttribute('role') === 'tab' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { S.tab = S.tab === 'chat' ? 'preview' : 'chat'; render(); $('#tab-' + S.tab).focus(); }
+});
+/* 지금 화면의 "마우스를 올려야 ⋯가 나타남": 제품은 hover 상태일 때만 버튼을 그려요 */
+document.addEventListener('mouseover', e => {
+  if (fixed()) return;
+  const row = e.target.closest('.project-row[data-row]'); if (!row || row.querySelector('.row-menu-button')) return;
+  const id = row.dataset.row; const p = S.projects.find(x => x.id === id);
+  row.insertAdjacentHTML('beforeend', `<button class="row-menu-button" style="opacity:1" data-act="rowmenu" data-id="${id}" data-fid="rowbtn-${id}" aria-label="${esc(dispName(p))} 메뉴" aria-haspopup="menu" aria-expanded="false">${ic('more', 16)}</button>`);
+});
+document.addEventListener('mouseout', e => {
+  if (fixed()) return;
+  const row = e.target.closest('.project-row[data-row]'); if (!row || row.contains(e.relatedTarget)) return;
+  if (S.menu && S.menu.id === row.dataset.row) return;
+  const b = row.querySelector('.row-menu-button'); if (b) b.remove();
+});
+document.addEventListener('mousedown', e => { if (S.menu && !e.target.closest('.row-menu') && !e.target.closest('[data-act=rowmenu],[data-act=acctmenu]')) { S.menu = null; render(); } });
+
+/* 진행 시간은 화면을 다시 그리지 않고 글자만 바꿔요 */
+setInterval(() => {
+  const p = curP(); if (!p || p.status !== 'building') return; const sec = elapsed(p);
+  $$('[data-tick=el]').forEach(n => n.textContent = fmt(sec)); $$('[data-tick=stage]').forEach(n => n.textContent = stageOf(sec)); $$('[data-tick=expect]').forEach(n => n.textContent = expectText(sec));
+}, 1000);
+
+/* 폭: 720px 미만이면 compact (고친 화면의 서랍/탭 배치) */
+function applyFrame() { $('#stage').classList.toggle('phone-frame', S.frame === 'phone'); measure(); }
+function measure() {
+  const ctl = $('#ctl'); document.documentElement.style.setProperty('--ctl-h', ctl.offsetHeight + 'px');
+  const w = $('#stage').clientWidth; const c = w < 720; if (c !== S.compact) { S.compact = c; if (!c) S.drawer = false; render(); } else fitPhone();
+}
+new ResizeObserver(measure).observe($('#stage'));
+new ResizeObserver(() => { document.documentElement.style.setProperty('--ctl-h', $('#ctl').offsetHeight + 'px'); }).observe($('#ctl'));
+addEventListener('resize', measure);
+load('normal'); measure();
+
+</script>
+</body>
+</html>

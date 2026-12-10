@@ -138,12 +138,13 @@ export function runGeneratorScript(
   slug: string,
   message: string,
   ownerId: string,
-  generationModel: string | null = null
+  generationModel: string | null = null,
+  extraArgs: string[] = []
 ): Promise<Record<string, unknown>> {
   return new Promise((resolve, reject) => {
     let child: ReturnType<typeof spawn>;
     try {
-      child = spawn('node', [script, slug, message, '--json'], {
+      child = spawn('node', [script, slug, message, ...extraArgs, '--json'], {
         cwd: GENERATOR_DIR,
         detached: true,
         stdio: ['ignore', 'pipe', 'pipe'],

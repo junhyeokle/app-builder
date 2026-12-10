@@ -129,7 +129,9 @@ export function useModelChoice(slug: string, storedModel: string | null, userKey
   return { catalog, selected, select, requestModel: selected && choice?.explicit ? selected.id : null };
 }
 
-type Column = { provider: string; meta: ProviderMeta; models: PickerModel[] };
+// `models` is the newest version of each family first (`latestCount` rows),
+// then the earlier versions under an "이전 버전" divider.
+type Column = { provider: string; meta: ProviderMeta; models: PickerModel[]; latestCount: number };
 
 function columnsOf(models: PickerModel[]): Column[] {
   const seen = [...new Set(models.map((m) => m.provider as string))];
@@ -137,10 +139,18 @@ function columnsOf(models: PickerModel[]): Column[] {
   return providers.map((provider) => {
     const order = FAMILY_ORDER[provider] ?? [];
     const rank = (f: string) => (order.includes(f) ? order.indexOf(f) : order.length);
-    const list = models
-      .filter((m) => m.provider === provider)
+    const list = models.filter((m) => m.provider === provider);
+    const newest = new Map<string, number>();
+    for (const m of list) newest.set(m.family, Math.max(newest.get(m.family) ?? -Infinity, m.sortKey));
+    const isLatest = (m: PickerModel) => m.sortKey === newest.get(m.family);
+    const latest = list
+      .filter(isLatest)
       .sort((a, b) => b.sortKey - a.sortKey || rank(a.family) - rank(b.family) || a.displayName.localeCompare(b.displayName));
-    return { provider, meta: providerMeta(provider), models: list };
+    // Earlier versions: grouped by family, newest first inside each.
+    const older = list
+      .filter((m) => !isLatest(m))
+      .sort((a, b) => rank(a.family) - rank(b.family) || b.sortKey - a.sortKey || a.displayName.localeCompare(b.displayName));
+    return { provider, meta: providerMeta(provider), models: [...latest, ...older], latestCount: latest.length };
   });
 }
 
@@ -205,6 +215,8 @@ function ModelDetails({ model, catalog, inline }: { model: PickerModel; catalog:
   );
 }
 
+// .model-row min-height in globals.css.
+const ROW_HEIGHT = 38;
 const GUTTER = 16;
 const COLUMN_WIDTH = 236;
 const CARD_WIDTH = 300;
@@ -366,6 +378,10 @@ export function ModelPicker({
     );
   }
 
+  const maxLatest = Math.max(...columns.map((c) => c.latestCount));
+  // False once the panel is too narrow for the columns to sit next to each
+  // other (they wrap, and there is nothing to line up).
+  const sideBySide = columns.length > 1 && typeof layout?.panel.width === 'number' && layout.panel.width >= columns.length * 228;
   const shownId = activeId ?? selected?.id ?? null;
   const shown = catalog.models.find((m) => m.id === shownId) ?? null;
 
@@ -419,11 +435,22 @@ export function ModelPicker({
                     {column.models.map((m, r) => {
                       const isSelected = m.id === selected?.id;
                       const showInline = layout.inline && m.id === shownId;
+                      const older = r >= column.latestCount;
                       return (
                         <div key={m.id} className="model-row-wrap">
+                          {older && r === column.latestCount && (
+                            <>
+                              {/* Columns with fewer newest models get blank rows,
+                                  so the dividers line up across columns. */}
+                              {sideBySide && maxLatest > column.latestCount && (
+                                <div aria-hidden="true" style={{ height: (maxLatest - column.latestCount) * ROW_HEIGHT }} />
+                              )}
+                              <p className="model-subhead">이전 버전</p>
+                            </>
+                          )}
                           <button
                             type="button"
-                            className="model-row"
+                            className={older ? 'model-row model-row-older' : 'model-row'}
                             data-col={c}
                             data-row={r}
                             aria-pressed={isSelected}

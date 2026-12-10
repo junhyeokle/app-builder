@@ -28,7 +28,68 @@ import {
 
 // `model` (ai messages only): which generation model produced the result,
 // as shown under the message.
-type ChatMsg = { role: 'user' | 'ai'; text: string; model?: string };
+//
+// `coreGaps` / `gapChoices` (ai messages only): what the app will NOT do, told
+// before the build (generator/lib/core-gaps.js), and the answers offered when
+// one of them makes it another kind of app. Kept with the message so a reload
+// shows the same warning.
+type CoreGap = {
+  feature: string;
+  whyMissing: string;
+  whatYouGetInstead: string;
+  productChange: 'different_product' | 'reduced';
+  confirmedByUser?: boolean;
+};
+type GapChoice = { id: string; label: string; reply: string };
+// `gapResolved`: the button id the user pressed on this confirmation (it is
+// then closed); a confirmation without it is still open.
+type ChatMsg = { role: 'user' | 'ai'; text: string; model?: string; coreGaps?: CoreGap[]; gapChoices?: GapChoice[]; gapResolved?: string };
+
+const GAP_CHOICE_IDS = ['reduced', 'wait', 'change'];
+
+/** Index of the newest ai message whose gap choices are still open, or -1. */
+function openGapIndex(msgs: ChatMsg[]): number {
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    const m = msgs[i];
+    if (m.role === 'ai' && m.gapChoices?.length) return m.gapResolved ? -1 : i;
+  }
+  return -1;
+}
+
+/** Closes the open confirmation, if any, with the button that was pressed. */
+function markGapResolved(msgs: ChatMsg[], used: unknown) {
+  if (typeof used !== 'string' || !GAP_CHOICE_IDS.includes(used)) return;
+  const i = openGapIndex(msgs);
+  if (i >= 0) msgs[i] = { ...msgs[i], gapResolved: used };
+}
+
+const GAP_TEXT_MAX = 400;
+const isShortText = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0 && v.length <= GAP_TEXT_MAX;
+
+/** The generator's coreGaps, checked field by field (it is stored and rendered); null when it is not a list. */
+function coreGapsOf(raw: unknown): CoreGap[] | null {
+  if (!Array.isArray(raw)) return null;
+  const gaps: CoreGap[] = [];
+  for (const g of raw.slice(0, 8) as Record<string, unknown>[]) {
+    if (!g || !isShortText(g.feature) || !isShortText(g.whyMissing) || !isShortText(g.whatYouGetInstead)) continue;
+    gaps.push({
+      feature: g.feature,
+      whyMissing: g.whyMissing,
+      whatYouGetInstead: g.whatYouGetInstead,
+      productChange: g.productChange === 'reduced' ? 'reduced' : 'different_product',
+      ...(g.confirmedByUser === true ? { confirmedByUser: true } : {}),
+    });
+  }
+  return gaps;
+}
+
+function gapChoicesOf(raw: unknown): GapChoice[] | null {
+  if (!Array.isArray(raw)) return null;
+  const choices = (raw.slice(0, 4) as Record<string, unknown>[])
+    .filter((c) => c && isShortText(c.id) && isShortText(c.label) && isShortText(c.reply))
+    .map((c) => ({ id: c.id as string, label: c.label as string, reply: c.reply as string }));
+  return choices.length > 0 ? choices : null;
+}
 
 // How a generator subprocess gets run - argv array, never a shell, and
 // cancellable - lives in lib/generator-runs.ts. It used to be a promisified
@@ -113,6 +174,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
       { status: 400 }
     );
   }
+
+  // A choice button's structured answer to a core-gap confirmation
+  // (generator/lib/core-gaps.js): only these three ids exist, anything else
+  // is ignored - typed text never counts as a choice.
+  const gapChoice = typeof body?.gapChoice === 'string' && GAP_CHOICE_IDS.includes(body.gapChoice) ? body.gapChoice : null;
 
   const supabase = await createClient();
   const { data: userData } = await supabase.auth.getUser();
@@ -235,7 +301,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
         await releaseUsage(generationEventId);
         return NextResponse.json({ error: ACCOUNT_DELETING_MESSAGE }, { status: 409 });
       }
-      return await handleTurn({ db: writer, user, slug, message, project, lockedAt, preBuild, usageEventId: usage.eventId, generationEventId, generationModel });
+      return await handleTurn({ db: writer, user, slug, message, gapChoice, project, lockedAt, preBuild, usageEventId: usage.eventId, generationEventId, generationModel });
     } finally {
       // Every exit path, including a throw or a cancel. Matching on our own
       // updated_at means a lock taken by a later request is left alone.
@@ -257,6 +323,8 @@ type Turn = {
   user: UsageUser;
   slug: string;
   message: string;
+  /** The structured choice a gap-confirmation button sent, or null. */
+  gapChoice: string | null;
   project: ProjectRow;
   /** The lock token: every write below is conditional on it still being ours. */
   lockedAt: string;
@@ -315,7 +383,7 @@ function userRequestOf(raw: unknown): { turns: string[]; omittedTurns: number } 
 // claim and release: if this turn ran past CHAT_LOCK_STALE_MS and another
 // request took the lock over, this turn's late writes land nowhere instead
 // of overwriting the newer turn's conversation.
-async function handleTurn({ db, user, slug, message, project, lockedAt, preBuild, usageEventId, generationEventId, generationModel }: Turn) {
+async function handleTurn({ db, user, slug, message, gapChoice, project, lockedAt, preBuild, usageEventId, generationEventId, generationModel }: Turn) {
   const userId = user.id;
   const existingMessages = (project.messages ?? []) as ChatMsg[];
 
@@ -336,11 +404,12 @@ async function handleTurn({ db, user, slug, message, project, lockedAt, preBuild
   // Set by runGenerator: the model that produced this turn's result, for the
   // message and the response.
   let servedModel: string | null = null;
-  const aiMessage = (text: string): ChatMsg => (servedModel ? { role: 'ai', text, model: servedModel } : { role: 'ai', text });
-  const runGenerator = async (script: string): Promise<Record<string, unknown>> => {
+  const aiMessage = (text: string, extra: Partial<ChatMsg> = {}): ChatMsg =>
+    servedModel ? { role: 'ai', text, model: servedModel, ...extra } : { role: 'ai', text, ...extra };
+  const runGenerator = async (script: string, extraArgs: string[] = []): Promise<Record<string, unknown>> => {
     let result: Record<string, unknown>;
     try {
-      result = await runGeneratorScript(script, slug, message, userId, generationModel);
+      result = await runGeneratorScript(script, slug, message, userId, generationModel, extraArgs);
     } catch (err) {
       const usage = usageFrom(null, (err as { stdout?: string }).stdout);
       if (usage.length) console.info(`[platform] llmUsage ${slug} (${script}, failed): ${JSON.stringify(usage)}`);
@@ -423,16 +492,34 @@ async function handleTurn({ db, user, slug, message, project, lockedAt, preBuild
 
     const messages: ChatMsg[] = [...existingMessages, { role: 'user', text: message }];
     try {
-      const result = await runGenerator('freeform-analyze.js');
+      // A choice counts only while a confirmation is open in this
+      // project's conversation (the generator checks its own state again).
+      const openChoice = gapChoice && openGapIndex(existingMessages) >= 0 ? gapChoice : null;
+      const result = await runGenerator('freeform-analyze.js', openChoice ? [`--gap-choice=${openChoice}`] : []);
 
       if (result.type === 'question') {
-        messages.push({ role: 'ai', text: result.question as string });
+        const questionGaps = coreGapsOf(result.coreGaps);
+        const gapChoices = gapChoicesOf(result.gapChoices);
+        markGapResolved(messages, result.gapChoiceUsed);
+        messages.push({
+          role: 'ai',
+          text: result.question as string,
+          ...(questionGaps && questionGaps.length > 0 ? { coreGaps: questionGaps } : {}),
+          ...(gapChoices ? { gapChoices } : {}),
+        });
         await db.from('platform_projects').update({ status: 'chatting', messages, progress_stage: null }).eq('slug', slug).eq('user_id', userId).eq('updated_at', lockedAt);
-        return NextResponse.json({ type: 'question', question: result.question });
+        return NextResponse.json({
+          type: 'question',
+          question: result.question,
+          ...(typeof result.gapChoiceUsed === 'string' ? { gapChoiceUsed: result.gapChoiceUsed } : {}),
+          ...(questionGaps && questionGaps.length > 0 ? { coreGaps: questionGaps } : {}),
+          ...(gapChoices ? { gapChoices } : {}),
+        });
       }
 
       // type === 'freeform_discovery_complete'
       const generateOk = result.generateOk as boolean;
+      markGapResolved(messages, result.gapChoiceUsed);
 
       // What the discovery conversation actually agreed on, persisted so
       // anything later can answer "what was this app supposed to do?". It
@@ -455,12 +542,18 @@ async function handleTurn({ db, user, slug, message, project, lockedAt, preBuild
       // words. User content - stored server-only like the rest of spec, never
       // logged. A result without it (older generator) keeps what was stored.
       const userRequest = userRequestOf(result.userRequest) ?? userRequestOf(priorSpec?.userRequest);
+      // What the user was told the app will not do (and, for a different_product
+      // gap, confirmed): kept in the spec so a modification and a later "this
+      // is possible now" upgrade can find it. A result without it keeps what
+      // was stored.
+      const builtGaps = coreGapsOf(result.coreGaps) ?? coreGapsOf(priorSpec?.coreGaps) ?? [];
       const freeformSpec = {
         mode: 'freeform' as const,
         appName: (result.appName as string) ?? project.app_name ?? null,
         description: (result.description as string) ?? null,
         requirementState: result.requirementState ?? null,
         userRequest,
+        ...(builtGaps.length > 0 ? { coreGaps: builtGaps } : {}),
         ...(deviceFeed ? { deviceFeed } : {}),
       };
 
@@ -514,7 +607,7 @@ async function handleTurn({ db, user, slug, message, project, lockedAt, preBuild
       }
 
       const note = (result.note as string) || '앱이 생성됐습니다.';
-      messages.push(aiMessage(note));
+      messages.push(aiMessage(note, builtGaps.length > 0 ? { coreGaps: builtGaps } : {}));
       const appName = project.app_name || (result.appName as string);
       await db
         .from('platform_projects')
@@ -533,7 +626,9 @@ async function handleTurn({ db, user, slug, message, project, lockedAt, preBuild
           appName,
           note,
           generateOk: true,
+          ...(typeof result.gapChoiceUsed === 'string' ? { gapChoiceUsed: result.gapChoiceUsed } : {}),
           model: servedModel,
+          ...(builtGaps.length > 0 ? { coreGaps: builtGaps } : {}),
           ...(deviceFeed ? { deviceFeed: publicFeed(deviceFeed), device } : {}),
         },
         deviceFeed ? { headers: { 'Cache-Control': 'no-store' } } : undefined

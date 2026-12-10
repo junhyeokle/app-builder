@@ -1,0 +1,9 @@
+@import 'tailwindcss';
+@import 'uniwind';
+/* defaults only; TokenProvider overwrites these per mood+scheme at runtime */
+@theme {
+  --color-background: #ffffff; --color-foreground: #111111; --color-card: #ffffff; --color-card-foreground: #111111;
+  --color-primary: #2563eb; --color-primary-foreground: #ffffff; --color-secondary: #eeeeee; --color-secondary-foreground: #111111;
+  --color-muted: #eeeeee; --color-muted-foreground: #666666; --color-accent: #eeeeee; --color-accent-foreground: #111111;
+  --color-destructive: #dc2626; --color-border: #dddddd; --color-input: #dddddd; --color-ring: #2563eb;
+}

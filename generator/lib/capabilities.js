@@ -107,6 +107,47 @@ The preview inside this platform is a web page: fingerprint/face unlock, reminde
 
 Not available: voice recording or speech recognition, video recording, a map inside the app, location or sound while the app is closed or in the background, notifications sent by a server or by other people, uploading photos or files, home-screen widgets, Bluetooth / NFC, contacts, calendar.`;
 
+// The capabilities a CORE GAP can name (lib/core-gaps.js): the model picks one
+// id per gap, so a gap is identified by what is missing, never by how it was
+// worded. 'other' is the last resort.
+const GAP_CAPABILITIES = [
+  { id: 'shared_data', meaning: "what one person enters is seen by other people (accounts cannot see each other's data): customers' orders shown to an owner, sellers' listings shown to buyers, members of a group seeing each other, friends' scores or rankings" },
+  { id: 'realtime_between_people', meaning: "one person's change appearing live on other people's phones" },
+  { id: 'messaging', meaning: 'chat or messages between users' },
+  { id: 'server_push', meaning: 'notifications sent by a server or by other people' },
+  { id: 'background_work', meaning: 'anything that must happen while the app is closed, on a schedule or on a server (automatic daily jobs, sending e-mails)' },
+  { id: 'media_upload', meaning: 'photos or files uploaded to the account or shown to other people' },
+  { id: 'outside_service', meaning: 'an outside service or AI service, social sign-in, a map, a payment-like external system' },
+  { id: 'other', meaning: 'anything else that the limits above make impossible' },
+];
+
+// What a discovery STATE says "required" for a capability that is not
+// available (relevance high, status required) - the structured evidence used
+// when the model's own gap report is unusable (lib/core-gaps.js
+// stateEvidenceGaps). Not listed on purpose: notifications (the phone's own
+// reminders are possible), data_storage / authentication (per-user data is
+// possible). realtime counts only when the app has no device feed.
+const UNAVAILABLE_STATE_GAPS = {
+  messaging: {
+    capability: 'messaging',
+    feature: '사용자끼리 대화하기',
+    whyMissing: '앱 안에서 사람들의 계정끼리 정보를 주고받을 수 없어요',
+    whatYouGetInstead: '사용자끼리 대화하는 앱이 아니라, 각자 혼자 쓰는 앱이 됩니다',
+  },
+  realtime: {
+    capability: 'realtime_between_people',
+    feature: '다른 사람과 실시간으로 함께 보기',
+    whyMissing: '다른 사람 폰에서 바뀐 내용을 바로 받아 볼 수 없어요',
+    whatYouGetInstead: '여러 사람이 실시간으로 함께 보는 앱이 아니라, 열거나 새로고침할 때 내 정보만 보이는 앱이 됩니다',
+  },
+  media_upload: {
+    capability: 'media_upload',
+    feature: '사진·파일을 올려서 저장하거나 공유하기',
+    whyMissing: '사진이나 파일을 올려 둘 곳이 없어요',
+    whatYouGetInstead: '사진이 계정에 올라가 다른 사람에게 보이는 앱이 아니라, 사진이 내 폰에만 남는 앱이 됩니다',
+  },
+};
+
 /**
  * The constraint block for the DISCOVERY conversation.
  *
@@ -144,4 +185,4 @@ function availablePackagesLine() {
   return availablePackages().join(', ');
 }
 
-module.exports = { availablePackages, availablePackagesLine, discoveryConstraints, PLATFORM_LIMITS, PHONE_FEATURES_DISCOVERY_RULE };
+module.exports = { GAP_CAPABILITIES, UNAVAILABLE_STATE_GAPS, availablePackages, availablePackagesLine, discoveryConstraints, PLATFORM_LIMITS, PHONE_FEATURES_DISCOVERY_RULE };

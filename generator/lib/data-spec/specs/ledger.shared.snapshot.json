@@ -1,0 +1,1554 @@
+{
+ "misc": {
+  "role": [
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false
+  ],
+  "types": [],
+  "schema": {
+   "acl": [
+    [
+     "anon",
+     "USAGE"
+    ],
+    [
+     "app_ledger_owner",
+     "CREATE"
+    ],
+    [
+     "app_ledger_owner",
+     "USAGE"
+    ],
+    [
+     "authenticated",
+     "USAGE"
+    ]
+   ],
+   "owner": "app_ledger_owner"
+  },
+  "role_temp": false,
+  "default_acl": [],
+  "memberships": [
+   [
+    "app_ledger_owner",
+    "postgres"
+   ],
+   [
+    "app_ledger_owner",
+    "postgres"
+   ]
+  ]
+ },
+ "functions": {
+  "ledger.trg_books_bi()": {
+   "acl": [
+    [
+     "app_ledger_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_ledger_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "ce7e00681b43b52bad950c48df35c927"
+  },
+  "ledger.trg_books_bu()": {
+   "acl": [
+    [
+     "app_ledger_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_ledger_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "5405120038825a3fe1f2ca6ede975f62"
+  },
+  "ledger.trg_entries_bi()": {
+   "acl": [
+    [
+     "app_ledger_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_ledger_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "dfac9f99e0c3ac16f5d391e5bfad68d7"
+  },
+  "ledger.trg_entries_bu()": {
+   "acl": [
+    [
+     "app_ledger_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_ledger_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "b140fcc801af1c503201c1c956cc765c"
+  },
+  "ledger.chk_books_1(uuid)": {
+   "acl": [
+    [
+     "app_ledger_owner",
+     "EXECUTE",
+     false
+    ],
+    [
+     "authenticated",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "sql",
+   "owner": "app_ledger_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": true,
+   "returns": "boolean",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "s",
+   "acl_default": false,
+   "definition_md5": "83620212e696b7f152596f85b6650ab0"
+  },
+  "ledger.trg_accounts_bi()": {
+   "acl": [
+    [
+     "app_ledger_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_ledger_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "8438d1edae3018683c9e3400a08d19d5"
+  },
+  "ledger.trg_accounts_bu()": {
+   "acl": [
+    [
+     "app_ledger_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_ledger_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "4fe0bafdf0e7f2b7c4d97bf6522da076"
+  },
+  "ledger.chk_accounts_2(uuid)": {
+   "acl": [
+    [
+     "app_ledger_owner",
+     "EXECUTE",
+     false
+    ],
+    [
+     "authenticated",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "sql",
+   "owner": "app_ledger_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": true,
+   "returns": "boolean",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "s",
+   "acl_default": false,
+   "definition_md5": "fd320154ca1317968039ed4e850dbe56"
+  },
+  "ledger.chk_accounts_3(uuid)": {
+   "acl": [
+    [
+     "app_ledger_owner",
+     "EXECUTE",
+     false
+    ],
+    [
+     "authenticated",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "sql",
+   "owner": "app_ledger_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": true,
+   "returns": "boolean",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "s",
+   "acl_default": false,
+   "definition_md5": "83bb69b4b28172a6c9f0ed20140d1012"
+  },
+  "ledger.trg_book_members_bi()": {
+   "acl": [
+    [
+     "app_ledger_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_ledger_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "d3ea138697af25e95d445fcf9766cbbe"
+  },
+  "ledger.mem_book_members_1(uuid)": {
+   "acl": [
+    [
+     "app_ledger_owner",
+     "EXECUTE",
+     false
+    ],
+    [
+     "authenticated",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "sql",
+   "owner": "app_ledger_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": true,
+   "returns": "boolean",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "s",
+   "acl_default": false,
+   "definition_md5": "99f425dcc6ea893761990816cad665ae"
+  },
+  "public.ledger__create_book(text)": {
+   "acl": [
+    [
+     "app_ledger_owner",
+     "EXECUTE",
+     false
+    ],
+    [
+     "authenticated",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "sql",
+   "owner": "app_ledger_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": true,
+   "returns": "uuid",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "3ab55239673fa900a5965b1ca965d46c"
+  },
+  "public.ledger__transfer(uuid, uuid, bigint)": {
+   "acl": [
+    [
+     "app_ledger_owner",
+     "EXECUTE",
+     false
+    ],
+    [
+     "authenticated",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "sql",
+   "owner": "app_ledger_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "void",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "fb9b01316f59087f99b50c69ea6cf34e"
+  }
+ },
+ "relations": {
+  "public.ledger__books": {
+   "acl": [
+    [
+     "app_ledger_owner",
+     "DELETE",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "app_ledger_owner",
+     "INSERT",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "app_ledger_owner",
+     "MAINTAIN",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "app_ledger_owner",
+     "REFERENCES",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "app_ledger_owner",
+     "SELECT",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "app_ledger_owner",
+     "TRIGGER",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "app_ledger_owner",
+     "TRUNCATE",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "app_ledger_owner",
+     "UPDATE",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "authenticated",
+     "DELETE",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "authenticated",
+     "INSERT",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "authenticated",
+     "SELECT",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "authenticated",
+     "UPDATE",
+     false,
+     "app_ledger_owner"
+    ]
+   ],
+   "rls": true,
+   "kind": "r",
+   "owner": "app_ledger_owner",
+   "rules": [],
+   "columns": [
+    [
+     "id",
+     "uuid",
+     true,
+     "gen_random_uuid()",
+     "",
+     "",
+     []
+    ],
+    [
+     "created_at",
+     "timestamp with time zone",
+     true,
+     "now()",
+     "",
+     "",
+     []
+    ],
+    [
+     "created_by",
+     "uuid",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "title",
+     "text",
+     true,
+     null,
+     "",
+     "",
+     []
+    ]
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX ledger__books_pkey ON public.ledger__books USING btree (id)"
+   ],
+   "options": null,
+   "inherits": [],
+   "policies": [
+    [
+     "app_builder_frozen_d",
+     "d",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_writable('ledger'::text) AS app_writable)",
+     null
+    ],
+    [
+     "app_builder_frozen_i",
+     "a",
+     false,
+     [
+      "public"
+     ],
+     null,
+     "( SELECT app_builder.app_writable('ledger'::text) AS app_writable)"
+    ],
+    [
+     "app_builder_frozen_u",
+     "w",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_writable('ledger'::text) AS app_writable)",
+     "( SELECT app_builder.app_writable('ledger'::text) AS app_writable)"
+    ],
+    [
+     "app_builder_open",
+     "r",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_open('ledger'::text) AS app_open)",
+     null
+    ],
+    [
+     "app_builder_wall",
+     "*",
+     false,
+     [
+      "authenticated"
+     ],
+     "( SELECT app_builder.in_app('ledger'::text) AS in_app)",
+     "( SELECT app_builder.in_app('ledger'::text) AS in_app)"
+    ],
+    [
+     "books_del_1",
+     "d",
+     true,
+     [
+      "authenticated"
+     ],
+     "(created_by = ( SELECT app_builder.uid() AS uid))",
+     null
+    ],
+    [
+     "books_ins_1",
+     "a",
+     true,
+     [
+      "authenticated"
+     ],
+     null,
+     "(created_by = ( SELECT app_builder.uid() AS uid))"
+    ],
+    [
+     "books_sel_1",
+     "r",
+     true,
+     [
+      "authenticated"
+     ],
+     "ledger.mem_book_members_1(id)",
+     null
+    ],
+    [
+     "books_upd_1",
+     "w",
+     true,
+     [
+      "authenticated"
+     ],
+     "(created_by = ( SELECT app_builder.uid() AS uid))",
+     "(created_by = ( SELECT app_builder.uid() AS uid))"
+    ]
+   ],
+   "triggers": [
+    [
+     "trg_bi",
+     "O",
+     "CREATE TRIGGER trg_bi BEFORE INSERT ON public.ledger__books FOR EACH ROW EXECUTE FUNCTION ledger.trg_books_bi()",
+     "ledger.trg_books_bi"
+    ],
+    [
+     "trg_bu",
+     "O",
+     "CREATE TRIGGER trg_bu BEFORE UPDATE ON public.ledger__books FOR EACH ROW EXECUTE FUNCTION ledger.trg_books_bu()",
+     "ledger.trg_books_bu"
+    ]
+   ],
+   "view_def": null,
+   "force_rls": false,
+   "partition": false,
+   "acl_default": false,
+   "constraints": [
+    [
+     "ledger__books_created_by_fkey",
+     "f",
+     "FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE CASCADE",
+     true
+    ],
+    [
+     "ledger__books_pkey",
+     "p",
+     "PRIMARY KEY (id)",
+     true
+    ],
+    [
+     "ledger__books_title_check",
+     "c",
+     "CHECK ((char_length(title) <= 60))",
+     true
+    ]
+   ],
+   "persistence": "p"
+  },
+  "public.ledger__balance": {
+   "acl": [
+    [
+     "app_ledger_owner",
+     "DELETE",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "app_ledger_owner",
+     "INSERT",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "app_ledger_owner",
+     "MAINTAIN",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "app_ledger_owner",
+     "REFERENCES",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "app_ledger_owner",
+     "SELECT",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "app_ledger_owner",
+     "TRIGGER",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "app_ledger_owner",
+     "TRUNCATE",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "app_ledger_owner",
+     "UPDATE",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "authenticated",
+     "SELECT",
+     false,
+     "app_ledger_owner"
+    ]
+   ],
+   "rls": false,
+   "kind": "v",
+   "owner": "app_ledger_owner",
+   "rules": [],
+   "columns": [
+    [
+     "grp",
+     "uuid",
+     false,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "val",
+     "numeric",
+     false,
+     null,
+     "",
+     "",
+     []
+    ]
+   ],
+   "indexes": [],
+   "options": [
+    "security_invoker=true"
+   ],
+   "inherits": [],
+   "policies": [],
+   "triggers": [],
+   "view_def": " SELECT account AS grp,\n    sum(amount) AS val\n   FROM public.ledger__entries x\n  WHERE true AND true\n  GROUP BY account;",
+   "force_rls": false,
+   "partition": false,
+   "acl_default": false,
+   "constraints": [],
+   "persistence": "p"
+  },
+  "public.ledger__entries": {
+   "acl": [
+    [
+     "app_ledger_owner",
+     "DELETE",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "app_ledger_owner",
+     "INSERT",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "app_ledger_owner",
+     "MAINTAIN",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "app_ledger_owner",
+     "REFERENCES",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "app_ledger_owner",
+     "SELECT",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "app_ledger_owner",
+     "TRIGGER",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "app_ledger_owner",
+     "TRUNCATE",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "app_ledger_owner",
+     "UPDATE",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "authenticated",
+     "DELETE",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "authenticated",
+     "INSERT",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "authenticated",
+     "SELECT",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "authenticated",
+     "UPDATE",
+     false,
+     "app_ledger_owner"
+    ]
+   ],
+   "rls": true,
+   "kind": "r",
+   "owner": "app_ledger_owner",
+   "rules": [],
+   "columns": [
+    [
+     "id",
+     "uuid",
+     true,
+     "gen_random_uuid()",
+     "",
+     "",
+     []
+    ],
+    [
+     "created_at",
+     "timestamp with time zone",
+     true,
+     "now()",
+     "",
+     "",
+     []
+    ],
+    [
+     "book",
+     "uuid",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "account",
+     "uuid",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "created_by",
+     "uuid",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "amount",
+     "bigint",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "kind",
+     "text",
+     true,
+     "'지출'::text",
+     "",
+     "",
+     []
+    ]
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX ledger__entries_pkey ON public.ledger__entries USING btree (id)"
+   ],
+   "options": null,
+   "inherits": [],
+   "policies": [
+    [
+     "app_builder_frozen_d",
+     "d",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_writable('ledger'::text) AS app_writable)",
+     null
+    ],
+    [
+     "app_builder_frozen_i",
+     "a",
+     false,
+     [
+      "public"
+     ],
+     null,
+     "( SELECT app_builder.app_writable('ledger'::text) AS app_writable)"
+    ],
+    [
+     "app_builder_frozen_u",
+     "w",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_writable('ledger'::text) AS app_writable)",
+     "( SELECT app_builder.app_writable('ledger'::text) AS app_writable)"
+    ],
+    [
+     "app_builder_open",
+     "r",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_open('ledger'::text) AS app_open)",
+     null
+    ],
+    [
+     "app_builder_wall",
+     "*",
+     false,
+     [
+      "authenticated"
+     ],
+     "( SELECT app_builder.in_app('ledger'::text) AS in_app)",
+     "( SELECT app_builder.in_app('ledger'::text) AS in_app)"
+    ],
+    [
+     "entries_del_1",
+     "d",
+     true,
+     [
+      "authenticated"
+     ],
+     "(ledger.mem_book_members_1(book) AND ledger.chk_accounts_2(account) AND ledger.chk_accounts_3(account))",
+     null
+    ],
+    [
+     "entries_ins_1",
+     "a",
+     true,
+     [
+      "authenticated"
+     ],
+     null,
+     "(ledger.mem_book_members_1(book) AND ledger.chk_accounts_2(account) AND ledger.chk_accounts_3(account))"
+    ],
+    [
+     "entries_sel_1",
+     "r",
+     true,
+     [
+      "authenticated"
+     ],
+     "(ledger.mem_book_members_1(book) AND ledger.chk_accounts_2(account) AND ledger.chk_accounts_3(account))",
+     null
+    ],
+    [
+     "entries_upd_1",
+     "w",
+     true,
+     [
+      "authenticated"
+     ],
+     "(ledger.mem_book_members_1(book) AND ledger.chk_accounts_2(account) AND ledger.chk_accounts_3(account))",
+     "(ledger.mem_book_members_1(book) AND ledger.chk_accounts_2(account) AND ledger.chk_accounts_3(account))"
+    ]
+   ],
+   "triggers": [
+    [
+     "trg_bi",
+     "O",
+     "CREATE TRIGGER trg_bi BEFORE INSERT ON public.ledger__entries FOR EACH ROW EXECUTE FUNCTION ledger.trg_entries_bi()",
+     "ledger.trg_entries_bi"
+    ],
+    [
+     "trg_bu",
+     "O",
+     "CREATE TRIGGER trg_bu BEFORE UPDATE ON public.ledger__entries FOR EACH ROW EXECUTE FUNCTION ledger.trg_entries_bu()",
+     "ledger.trg_entries_bu"
+    ]
+   ],
+   "view_def": null,
+   "force_rls": false,
+   "partition": false,
+   "acl_default": false,
+   "constraints": [
+    [
+     "ledger__entries_account_fkey",
+     "f",
+     "FOREIGN KEY (account) REFERENCES public.ledger__accounts(id) ON DELETE CASCADE",
+     true
+    ],
+    [
+     "ledger__entries_book_fkey",
+     "f",
+     "FOREIGN KEY (book) REFERENCES public.ledger__books(id) ON DELETE CASCADE",
+     true
+    ],
+    [
+     "ledger__entries_created_by_fkey",
+     "f",
+     "FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE CASCADE",
+     true
+    ],
+    [
+     "ledger__entries_kind_check",
+     "c",
+     "CHECK ((kind = ANY (ARRAY['수입'::text, '지출'::text, '이체'::text])))",
+     true
+    ],
+    [
+     "ledger__entries_pkey",
+     "p",
+     "PRIMARY KEY (id)",
+     true
+    ]
+   ],
+   "persistence": "p"
+  },
+  "public.ledger__accounts": {
+   "acl": [
+    [
+     "app_ledger_owner",
+     "DELETE",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "app_ledger_owner",
+     "INSERT",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "app_ledger_owner",
+     "MAINTAIN",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "app_ledger_owner",
+     "REFERENCES",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "app_ledger_owner",
+     "SELECT",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "app_ledger_owner",
+     "TRIGGER",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "app_ledger_owner",
+     "TRUNCATE",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "app_ledger_owner",
+     "UPDATE",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "authenticated",
+     "DELETE",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "authenticated",
+     "INSERT",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "authenticated",
+     "SELECT",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "authenticated",
+     "UPDATE",
+     false,
+     "app_ledger_owner"
+    ]
+   ],
+   "rls": true,
+   "kind": "r",
+   "owner": "app_ledger_owner",
+   "rules": [],
+   "columns": [
+    [
+     "id",
+     "uuid",
+     true,
+     "gen_random_uuid()",
+     "",
+     "",
+     []
+    ],
+    [
+     "created_at",
+     "timestamp with time zone",
+     true,
+     "now()",
+     "",
+     "",
+     []
+    ],
+    [
+     "book",
+     "uuid",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "created_by",
+     "uuid",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "name",
+     "text",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "private",
+     "boolean",
+     false,
+     "false",
+     "",
+     "",
+     []
+    ],
+    [
+     "currency",
+     "text",
+     true,
+     "'KRW'::text",
+     "",
+     "",
+     []
+    ]
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX ledger__accounts_pkey ON public.ledger__accounts USING btree (id)"
+   ],
+   "options": null,
+   "inherits": [],
+   "policies": [
+    [
+     "accounts_del_1",
+     "d",
+     true,
+     [
+      "authenticated"
+     ],
+     "(ledger.mem_book_members_1(book) AND ((private = false) OR (created_by = ( SELECT app_builder.uid() AS uid))))",
+     null
+    ],
+    [
+     "accounts_ins_1",
+     "a",
+     true,
+     [
+      "authenticated"
+     ],
+     null,
+     "(ledger.mem_book_members_1(book) AND ((private = false) OR (created_by = ( SELECT app_builder.uid() AS uid))))"
+    ],
+    [
+     "accounts_sel_1",
+     "r",
+     true,
+     [
+      "authenticated"
+     ],
+     "(ledger.mem_book_members_1(book) AND ((private = false) OR (created_by = ( SELECT app_builder.uid() AS uid))))",
+     null
+    ],
+    [
+     "accounts_upd_1",
+     "w",
+     true,
+     [
+      "authenticated"
+     ],
+     "(ledger.mem_book_members_1(book) AND ((private = false) OR (created_by = ( SELECT app_builder.uid() AS uid))))",
+     "(ledger.mem_book_members_1(book) AND ((private = false) OR (created_by = ( SELECT app_builder.uid() AS uid))))"
+    ],
+    [
+     "app_builder_frozen_d",
+     "d",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_writable('ledger'::text) AS app_writable)",
+     null
+    ],
+    [
+     "app_builder_frozen_i",
+     "a",
+     false,
+     [
+      "public"
+     ],
+     null,
+     "( SELECT app_builder.app_writable('ledger'::text) AS app_writable)"
+    ],
+    [
+     "app_builder_frozen_u",
+     "w",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_writable('ledger'::text) AS app_writable)",
+     "( SELECT app_builder.app_writable('ledger'::text) AS app_writable)"
+    ],
+    [
+     "app_builder_open",
+     "r",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_open('ledger'::text) AS app_open)",
+     null
+    ],
+    [
+     "app_builder_wall",
+     "*",
+     false,
+     [
+      "authenticated"
+     ],
+     "( SELECT app_builder.in_app('ledger'::text) AS in_app)",
+     "( SELECT app_builder.in_app('ledger'::text) AS in_app)"
+    ]
+   ],
+   "triggers": [
+    [
+     "trg_bi",
+     "O",
+     "CREATE TRIGGER trg_bi BEFORE INSERT ON public.ledger__accounts FOR EACH ROW EXECUTE FUNCTION ledger.trg_accounts_bi()",
+     "ledger.trg_accounts_bi"
+    ],
+    [
+     "trg_bu",
+     "O",
+     "CREATE TRIGGER trg_bu BEFORE UPDATE ON public.ledger__accounts FOR EACH ROW EXECUTE FUNCTION ledger.trg_accounts_bu()",
+     "ledger.trg_accounts_bu"
+    ]
+   ],
+   "view_def": null,
+   "force_rls": false,
+   "partition": false,
+   "acl_default": false,
+   "constraints": [
+    [
+     "ledger__accounts_book_fkey",
+     "f",
+     "FOREIGN KEY (book) REFERENCES public.ledger__books(id) ON DELETE CASCADE",
+     true
+    ],
+    [
+     "ledger__accounts_created_by_fkey",
+     "f",
+     "FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE CASCADE",
+     true
+    ],
+    [
+     "ledger__accounts_currency_check",
+     "c",
+     "CHECK ((currency = ANY (ARRAY['KRW'::text, 'USD'::text, 'JPY'::text, 'EUR'::text])))",
+     true
+    ],
+    [
+     "ledger__accounts_name_check",
+     "c",
+     "CHECK ((char_length(name) <= 60))",
+     true
+    ],
+    [
+     "ledger__accounts_pkey",
+     "p",
+     "PRIMARY KEY (id)",
+     true
+    ]
+   ],
+   "persistence": "p"
+  },
+  "public.ledger__book_members": {
+   "acl": [
+    [
+     "app_ledger_owner",
+     "DELETE",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "app_ledger_owner",
+     "INSERT",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "app_ledger_owner",
+     "MAINTAIN",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "app_ledger_owner",
+     "REFERENCES",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "app_ledger_owner",
+     "SELECT",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "app_ledger_owner",
+     "TRIGGER",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "app_ledger_owner",
+     "TRUNCATE",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "app_ledger_owner",
+     "UPDATE",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "authenticated",
+     "DELETE",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "authenticated",
+     "INSERT",
+     false,
+     "app_ledger_owner"
+    ],
+    [
+     "authenticated",
+     "SELECT",
+     false,
+     "app_ledger_owner"
+    ]
+   ],
+   "rls": true,
+   "kind": "r",
+   "owner": "app_ledger_owner",
+   "rules": [],
+   "columns": [
+    [
+     "id",
+     "uuid",
+     true,
+     "gen_random_uuid()",
+     "",
+     "",
+     []
+    ],
+    [
+     "created_at",
+     "timestamp with time zone",
+     true,
+     "now()",
+     "",
+     "",
+     []
+    ],
+    [
+     "book",
+     "uuid",
+     true,
+     null,
+     "",
+     "",
+     []
+    ],
+    [
+     "member",
+     "uuid",
+     true,
+     null,
+     "",
+     "",
+     []
+    ]
+   ],
+   "indexes": [
+    "CREATE UNIQUE INDEX ledger__book_members_pkey ON public.ledger__book_members USING btree (id)",
+    "CREATE UNIQUE INDEX ledger__book_members_uq1 ON public.ledger__book_members USING btree (book, member)"
+   ],
+   "options": null,
+   "inherits": [],
+   "policies": [
+    [
+     "app_builder_frozen_d",
+     "d",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_writable('ledger'::text) AS app_writable)",
+     null
+    ],
+    [
+     "app_builder_frozen_i",
+     "a",
+     false,
+     [
+      "public"
+     ],
+     null,
+     "( SELECT app_builder.app_writable('ledger'::text) AS app_writable)"
+    ],
+    [
+     "app_builder_frozen_u",
+     "w",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_writable('ledger'::text) AS app_writable)",
+     "( SELECT app_builder.app_writable('ledger'::text) AS app_writable)"
+    ],
+    [
+     "app_builder_open",
+     "r",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.app_open('ledger'::text) AS app_open)",
+     null
+    ],
+    [
+     "app_builder_wall",
+     "*",
+     false,
+     [
+      "authenticated"
+     ],
+     "( SELECT app_builder.in_app('ledger'::text) AS in_app)",
+     "( SELECT app_builder.in_app('ledger'::text) AS in_app)"
+    ],
+    [
+     "book_members_del_1",
+     "d",
+     true,
+     [
+      "authenticated"
+     ],
+     "(ledger.chk_books_1(book) OR (member = ( SELECT app_builder.uid() AS uid)))",
+     null
+    ],
+    [
+     "book_members_ins_1",
+     "a",
+     true,
+     [
+      "authenticated"
+     ],
+     null,
+     "ledger.chk_books_1(book)"
+    ],
+    [
+     "book_members_sel_1",
+     "r",
+     true,
+     [
+      "authenticated"
+     ],
+     "ledger.mem_book_members_1(book)",
+     null
+    ]
+   ],
+   "triggers": [
+    [
+     "trg_bi",
+     "O",
+     "CREATE TRIGGER trg_bi BEFORE INSERT ON public.ledger__book_members FOR EACH ROW EXECUTE FUNCTION ledger.trg_book_members_bi()",
+     "ledger.trg_book_members_bi"
+    ]
+   ],
+   "view_def": null,
+   "force_rls": false,
+   "partition": false,
+   "acl_default": false,
+   "constraints": [
+    [
+     "ledger__book_members_book_fkey",
+     "f",
+     "FOREIGN KEY (book) REFERENCES public.ledger__books(id) ON DELETE CASCADE",
+     true
+    ],
+    [
+     "ledger__book_members_member_fkey",
+     "f",
+     "FOREIGN KEY (member) REFERENCES auth.users(id) ON DELETE CASCADE",
+     true
+    ],
+    [
+     "ledger__book_members_pkey",
+     "p",
+     "PRIMARY KEY (id)",
+     true
+    ],
+    [
+     "ledger__book_members_uq1",
+     "u",
+     "UNIQUE (book, member)",
+     true
+    ]
+   ],
+   "persistence": "p"
+  }
+ }
+}

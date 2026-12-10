@@ -37,6 +37,23 @@ function sessionWritePath(slug, pipeline) {
   return path.join(dir, sessionName(slug, pipeline));
 }
 
+// The core-gap state (lib/core-gaps.js) of a freeform conversation: next to
+// the session, journalled and removed with it.
+function gapStateName(slug) {
+  assertValidSlug(slug);
+  return `freeform-${slug}.gaps.json`;
+}
+
+function gapStateWritePath(slug) {
+  const dir = path.join(STATE_DIR, 'sessions');
+  fs.mkdirSync(dir, { recursive: true });
+  return path.join(dir, gapStateName(slug));
+}
+
+function gapStateReadPath(slug) {
+  return firstExisting([path.join(STATE_DIR, 'sessions', gapStateName(slug))]);
+}
+
 /** The existing session file (new location first, then legacy), or null. */
 function sessionReadPath(slug, pipeline) {
   const name = sessionName(slug, pipeline);
@@ -48,6 +65,7 @@ function removeSession(slug, pipeline) {
   const name = sessionName(slug, pipeline);
   fs.rmSync(path.join(STATE_DIR, 'sessions', name), { force: true });
   fs.rmSync(path.join(LEGACY_DIR, '.sessions', name), { force: true });
+  if (pipeline === 'freeform') fs.rmSync(path.join(STATE_DIR, 'sessions', gapStateName(slug)), { force: true });
 }
 
 // Write via a temp file and a rename, so a process killed mid-write (the
@@ -78,6 +96,7 @@ function writeFileAtomic(file, content) {
 function turnFiles(slug, pipeline) {
   const name = sessionName(slug, pipeline);
   const files = [path.join(STATE_DIR, 'sessions', name), path.join(LEGACY_DIR, '.sessions', name)];
+  if (pipeline === 'freeform') files.push(path.join(STATE_DIR, 'sessions', gapStateName(slug)));
   if (pipeline === 'template') {
     files.push(path.join(STATE_DIR, 'specs', `${slug}.json`), path.join(LEGACY_DIR, 'specs', `${slug}.json`));
   }
@@ -159,6 +178,8 @@ module.exports = {
   STATE_DIR,
   sessionWritePath,
   sessionReadPath,
+  gapStateWritePath,
+  gapStateReadPath,
   removeSession,
   beginTurn,
   recoverTurn,

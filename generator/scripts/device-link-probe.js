@@ -1602,7 +1602,7 @@ Module._load = function (request, parent, isMain) {
     return s;
   };
   const finalize = (device, description = 'Intrusion monitor showing the ESP32 verdict.') =>
-    `===STATE===\n${JSON.stringify(fullState(device))}\n===END===\n===DESCRIPTION===\n${description}\n===END===\n===NOTE===\n좋아요, 지금부터 만들어볼게요!\n===END===`;
+    `===STATE===\n${JSON.stringify(fullState(device))}\n===END===\n===GAPS===\n[]\n===END===\n===DESCRIPTION===\n${description}\n===END===\n===NOTE===\n좋아요, 지금부터 만들어볼게요!\n===END===`;
   const screen = "import { Vibration, Text } from 'react-native';\nimport { useDeviceState } from '@/lib/device';\nexport default function Index() { const s = useDeviceState(); if (s.phase === 'live') Vibration.vibrate(300); return null; }\n";
   const app = JSON.stringify({
     appName: '침입 감시',
@@ -1669,7 +1669,7 @@ Module._load = function (request, parent, isMain) {
     realtime: { status: 'required', source: 'user_explicit', relevance: 'high', reason: 'Real-time monitoring of ESP32 sensor data is the core function' },
   });
   const loggedQuestion = '반갑습니다! ESP32와 Firebase를 활용한 침입 감지 시스템이라니, 정말 흥미로운 프로젝트네요. 요구사항을 아주 명확하게 정리해주셔서 바로 작업에 착수할 수 있을 것 같습니다.\n\n본격적으로 코드를 작성하기 전에, **Firebase 설정값(apiKey, authDomain, databaseURL, projectId, storageBucket, messagingSenderId, appId)**을 안전하게 관리하기 위해 앱 내부에 `firebaseConfig.ts` 파일을 생성할 예정입니다. 이 정보들을 지금 바로 알려주실 수 있을까요? \n\n정보를 주시면 바로 프로젝트 구조를 잡고, 실시간 데이터 수신 및 진동/애니메이션 로직을 포함한 핵심 코드를 작성하겠습니다. 준비되셨나요?';
-  const asQuestionReply = (state, q) => `===STATE===\n${JSON.stringify(state)}\n===END===\n===QUESTION===\n${q}\n===END===`;
+  const asQuestionReply = (state, q) => `===STATE===\n${JSON.stringify(state)}\n===END===\n===GAPS===\n[]\n===END===\n===QUESTION===\n${q}\n===END===`;
   const badReply = asQuestionReply(loggedState(), loggedQuestion);
   const noFirebase = (x) => !/firebase/i.test(JSON.stringify(x));
 
@@ -1713,7 +1713,7 @@ Module._load = function (request, parent, isMain) {
     'Probability bars for normal / warning / danger, confidence, last received time, window_id.',
     'DEMO MODE: manual normal / warning / danger switch, labelled "DEMO MODE", never writes device data.',
   ].join('\n');
-  const finalizeFirebase = `===STATE===\n${JSON.stringify(loggedState('user_confirmed'))}\n===END===\n===DESCRIPTION===\n${firebaseDescription}\n===END===\n===NOTE===\n좋아요, 지금부터 만들어볼게요!\n===END===`;
+  const finalizeFirebase = `===STATE===\n${JSON.stringify(loggedState('user_confirmed'))}\n===END===\n===GAPS===\n[]\n===END===\n===DESCRIPTION===\n${firebaseDescription}\n===END===\n===NOTE===\n좋아요, 지금부터 만들어볼게요!\n===END===`;
   resetLog();
   r = await run('freeform-analyze.js', ['proj-dev-f3', firebaseRequest, '--json'], { 'freeform-analyze.js': [finalizeFirebase, finalizeFirebase], 'freeform.js': [app] });
   res = resultOf(r.out);
@@ -1769,7 +1769,7 @@ Module._load = function (request, parent, isMain) {
   ].join('\n');
   const uState = { ...loggedState('user_confirmed'), payment: { status: 'not_available_acknowledged', source: 'user_confirmed', relevance: 'low', reason: 'n/a' } };
   const uNote = '좋아요, 그럼 지금부터 앱을 만들어볼게요! 결제 기능은 지원되지 않아 제외했으며, 테스트 모드와 연결 상태 표시 등 요청하신 모든 기능을 포함하여 완성하겠습니다. 빌드 준비가 완료되면 APK 설치 방법을 안내해 드릴게요. 바로 시작합니다!';
-  const uFinal = `===STATE===\n${JSON.stringify(uState)}\n===END===\n===DESCRIPTION===\n${compressed}\n===END===\n===NOTE===\n${uNote}\n===END===`;
+  const uFinal = `===STATE===\n${JSON.stringify(uState)}\n===END===\n===GAPS===\n[]\n===END===\n===DESCRIPTION===\n${compressed}\n===END===\n===NOTE===\n${uNote}\n===END===`;
   const uApp = JSON.stringify({ ...JSON.parse(app), appName: '침입 감시' });
   resetLog();
   r = await run('freeform-analyze.js', ['proj-dev-u', firebaseRequest, '--json'], { 'freeform-analyze.js': [asQuestionReply(loggedState(), goodQuestion)] });
@@ -1868,7 +1868,7 @@ Module._load = function (request, parent, isMain) {
 
   // D: freeform-modify on the device app cannot replace device.ts
   resetLog();
-  const mod = JSON.stringify({ supported: true, files: { 'src/lib/device.ts': '// hijack', 'src/app/index.tsx': screen.replace('300', '500') }, newTablesSql: null, note: 'done' });
+  const mod = JSON.stringify({ supported: true, coreGap: null, files: { 'src/lib/device.ts': '// hijack', 'src/app/index.tsx': screen.replace('300', '500') }, newTablesSql: null, note: 'done' });
   r = await run('freeform-modify.js', ['proj-dev-a', '진동을 더 길게', '--json'], { 'freeform-modify.js': [mod] });
   res = resultOf(r.out);
   check(r.code === 0 && res?.type === 'applied' && fs.readFileSync(path.join(proj, 'src/lib/device.ts'), 'utf8') === fs.readFileSync(path.join(TEMPLATE, 'src/lib/device.ts'), 'utf8') &&
@@ -1881,7 +1881,7 @@ Module._load = function (request, parent, isMain) {
   check(scaffold.readDeviceConfig(proj)?.mode === 'anonymous', 'e2e D2: setup - device app without accounts');
   const idBefore = scaffold.readDeviceConfig(proj).projectId;
   const login = "import { supabase } from '@/lib/supabase';\nexport async function logIn(e: string, p: string) { return supabase.auth.signInWithPassword({ email: e, password: p }); }\n";
-  const addLogin = JSON.stringify({ supported: true, files: { 'src/lib/auth.ts': login, 'src/lib/device-config.ts': "export const DEVICE_SIGN_IN = 'anonymous';" }, newTablesSql: null, note: 'login' });
+  const addLogin = JSON.stringify({ supported: true, coreGap: null, files: { 'src/lib/auth.ts': login, 'src/lib/device-config.ts': "export const DEVICE_SIGN_IN = 'anonymous';" }, newTablesSql: null, note: 'login' });
   r = await run('freeform-modify.js', ['proj-dev-a', '이메일 로그인을 추가해 주세요', '--json'], { 'freeform-modify.js': [addLogin] });
   check(r.code === 0 && resultOf(r.out)?.type === 'applied' && scaffold.readDeviceConfig(proj)?.mode === 'accounts' && scaffold.readDeviceConfig(proj).projectId === idBefore &&
     /device sign-in mode: accounts/.test(r.out), 'e2e D2: login added by modification -> device-config.ts raised to accounts (model\'s own config ignored, project id kept)', r.err.slice(-400) + r.out.slice(-300));
@@ -1890,7 +1890,7 @@ Module._load = function (request, parent, isMain) {
   resetLog();
   const cIndex = path.join(PROJECTS, 'proj-dev-c', 'src/app/index.tsx');
   const before = fs.readFileSync(cIndex, 'utf8');
-  const sneaky = JSON.stringify({ supported: true, files: { 'src/app/index.tsx': "import { useDeviceState } from '@/lib/device';\nexport default function I() { useDeviceState(); return null; }\n" }, newTablesSql: null, note: 'done' });
+  const sneaky = JSON.stringify({ supported: true, coreGap: null, files: { 'src/app/index.tsx': "import { useDeviceState } from '@/lib/device';\nexport default function I() { useDeviceState(); return null; }\n" }, newTablesSql: null, note: 'done' });
   r = await run('freeform-modify.js', ['proj-dev-c', 'ESP32 센서 값을 이 앱에 보여 주세요', '--json'], { 'freeform-modify.js': [sneaky] });
   res = resultOf(r.out);
   const ePrompt = prompts().find((p) => p.script === 'freeform-modify.js');

@@ -34,6 +34,7 @@ const { resolveModelPath, filterPlatformFiles, installDeviceLib, hasDeviceLib, s
 const { assertValidSlug } = require('./lib/slug');
 const { ENV_CONSTRAINTS } = require('./lib/env-constraints');
 const { PAYMENT_MODIFY_RULE } = require('./lib/payment-policy');
+const coreGaps = require('./lib/core-gaps');
 const { DEVICE_BUILD_RULE, DEVICE_MODIFY_DECLINE_RULE, usesDeviceFeed } = require('./lib/device-feed');
 const { appLanguageRules } = require('./lib/app-language');
 const { DB_RULES, perUserTableExample } = require('./lib/db-rules');
@@ -108,6 +109,8 @@ WHAT YOU MUST REFUSE (set "supported": false and explain in declineReason)
 - ${PAYMENT_MODIFY_RULE}
 ${deviceFeed ? '' : `- ${DEVICE_MODIFY_DECLINE_RULE}
 `}
+${coreGaps.GAP_MODIFY_RULE}
+
 RULES FOR THE CHANGE
 - Change ONLY what the request requires. Preserve everything else exactly, including code style, structure and existing features.
 - NEVER delete an existing feature to make a change easier.
@@ -128,6 +131,7 @@ Respond with ONLY a single JSON object (no markdown fences, no commentary):
 {
   "supported": true or false,
   "declineReason": "<if unsupported: one or two sentences in the same language as the request, in the teammate tone above, saying plainly what cannot be done yet and why>",
+  "coreGap": null or the object described under CORE GAP CHECK,
   "note": "<if supported: a sentence in the same language as the request, same tone, describing what changed>",
   "files": {
     "<relative path, e.g. src/app/index.tsx>": "<full new file content>"
@@ -320,6 +324,30 @@ User's modification request: "${request}"`;
       : 'Showing values from a physical device cannot be added to an existing app yet. It needs a new project, where the device connection is set up when the app is created.';
   }
 
+  // Core gap backstop (lib/core-gaps.js): a change whose central point needs a
+  // capability the platform does not have is declined in plain words, never
+  // built as a silent partial version. A smaller gap is told with the note.
+  let modifyGap = coreGaps.modifyGapOf(result.coreGap, request);
+  if (modifyGap === undefined) {
+    // The field is required: asked once more for just that field.
+    const rawGap = await callModel(
+      model,
+      `${prompt}\n\n[system note] Answer with ONLY a JSON object {"coreGap": ...} - the CORE GAP CHECK for the request above, null if it needs nothing of the kind.`,
+      buildSystemPrompt(tablePrefix, deviceFeed)
+    );
+    let again = null;
+    try {
+      again = parseJsonResponse(rawGap).coreGap;
+    } catch {
+      again = null;
+    }
+    modifyGap = coreGaps.modifyGapOf(again === undefined ? null : again, request) ?? null;
+  }
+  if (result.supported && modifyGap && modifyGap.productChange === 'different_product') {
+    result.supported = false;
+    result.declineReason = coreGaps.modifyDeclineText(modifyGap, request);
+  }
+
   if (!result.supported) {
     const reason =
       result.declineReason ||
@@ -447,7 +475,7 @@ User's modification request: "${request}"`;
   commitModification(projectDir, `Modification: ${request}`);
   publishPreview(projectDir);
 
-  const note = result.note || '수정이 적용됐습니다.';
+  const note = [result.note || '수정이 적용됐습니다.', modifyGap ? `${/[가-힣]/.test(request) ? '참고로 ' : 'Note: '}${modifyGap.feature} - ${modifyGap.whatYouGetInstead}` : ''].filter(Boolean).join(' ');
   if (asJson) {
     console.log('RESULT_JSON:' + JSON.stringify({ type: 'applied', note, loadCheck: repairOutcome.loadCheck || 'not run', llmUsage: llmUsage() }));
   } else {

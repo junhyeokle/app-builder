@@ -97,8 +97,8 @@ if (process.env.PROBE_HOLD_AFTER_RESULT) {
 `
 );
 
-const FF_Q = '===STATE==={}===END===\n===QUESTION===어떤 앱인가요?===END===';
-const FF_FINAL = '===STATE==={}===END===\n===DESCRIPTION===A small notes app.===END===';
+const FF_Q = '===STATE==={}===END===\n===GAPS===\n[]\n===END===\n===QUESTION===어떤 앱인가요?===END===';
+const FF_FINAL = '===STATE==={}===END===\n===GAPS===\n[]\n===END===\n===DESCRIPTION===A small notes app.===END===';
 const T_Q = '===QUESTION===어떤 앱인가요?===END===';
 const T_SPEC = `===SPEC===${JSON.stringify({ appName: '메모' })}===END===`;
 

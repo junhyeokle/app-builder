@@ -7,6 +7,10 @@
 // Ownership is decided by EXACT equality here and in SQL (app_builder.owns_name);
 // no LIKE, regex or startsWith on a prefix is used for it anywhere.
 const IDENT = /^[a-z][a-z0-9]*(_[a-z0-9]+)*$/;
+// The ONE definition of the grammar. validate.js and action-validator.js import this constant; the SQL migration spells the same regex
+// in a few places (table checks, provision_app, teardown_app, owns_name) and the probe asserts every spelling equals IDENT.source and that
+// app_builder.owns_name agrees with ownsName() on a generated corpus (M2: unification).
+const IDENT_SOURCE = IDENT.source;
 
 // The prefix an object name belongs to, or null if the name is not app-shaped.
 function prefixOfObject(name) {
@@ -20,4 +24,4 @@ function prefixOfObject(name) {
 
 const ownsName = (prefix, name) => typeof prefix === 'string' && IDENT.test(prefix) && prefixOfObject(name) === prefix;
 
-module.exports = { IDENT, prefixOfObject, ownsName };
+module.exports = { IDENT, IDENT_SOURCE, prefixOfObject, ownsName };

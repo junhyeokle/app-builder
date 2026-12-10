@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>설계서 두 버전 비교</title>
+<style>
+:root{--bg:#f4f3f0;--fg:#25272d;--mut:#5c5f68;--line:#d8d6d1;--pri:#4d46d8;--surf:#fff}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#17181c;--fg:#ececf0;--mut:#a9abb4;--line:#33353d;--pri:#9b96ff;--surf:#1f2026}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 "Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+header{padding:16px 20px 8px}h1{margin:0 0 4px;font-size:18px}p.l{margin:0;color:var(--mut)}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding:8px 20px 12px}
+.ctl span{color:var(--mut);font-size:12.5px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:99px;overflow:hidden;background:var(--surf)}
+.seg button{min-height:36px;padding:0 14px;border:0;background:none;color:var(--mut);font:inherit;font-weight:600;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--fg);color:var(--bg)}
+.cols{display:flex;gap:14px;padding:0 20px 16px;align-items:flex-start;overflow-x:auto}
+.col{flex:0 0 auto}.col h2{margin:0 0 6px;font-size:14px}
+.box{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surf)}
+.box iframe{border:0;display:block;transform-origin:top left}
+table{border-collapse:collapse;margin:0 20px 8px;background:var(--surf);font-size:13px;min-width:min(860px,calc(100% - 40px))}
+th,td{border:1px solid var(--line);padding:6px 10px;text-align:right}th[scope=row],thead th:first-child{text-align:left;font-weight:600}
+td.t{font-weight:700;color:var(--pri)}thead th{background:var(--bg)}
+.n{margin:6px 20px 24px;color:var(--mut);font-size:12.5px;max-width:860px}
+</style></head><body>
+<header><h1>설계서 두 버전 나란히 보기</h1><p class="l">왼쪽은 지금 버전, 오른쪽은 정돈판이에요. 같은 예시가 양쪽에 열려요. 직접 눌러 보며 비교해 보세요.</p></header>
+<div class="ctl"><span>예시</span><div class="seg" id="ex" role="group" aria-label="예시 고르기"><button type="button" data-v="club" aria-pressed="true">동아리 게시판</button><button type="button" data-v="device" aria-pressed="false">침입 감지</button><button type="button" data-v="plants" aria-pressed="false">식물 물주기</button><button type="button" data-v="cafe" aria-pressed="false">카페 주문</button></div>
+<span>너비</span><div class="seg" id="w" role="group" aria-label="너비 고르기"><button type="button" data-v="1280" aria-pressed="true">1280 (줄여서 보기)</button><button type="button" data-v="390" aria-pressed="false">390 (폰)</button></div></div>
+<div class="cols" id="cols"><div class="col"><h2>지금 버전 (index.html)</h2><div class="box" id="b1"><iframe id="f1" title="지금 버전"></iframe></div></div><div class="col"><h2>정돈판 (tidy.html)</h2><div class="box" id="b2"><iframe id="f2" title="정돈판"></iframe></div></div></div>
+<h2 style="margin:6px 20px;font-size:15px">무엇이 다른가 (직접 잰 숫자)</h2>
+<table><thead><tr><th rowspan="2">항목</th><th colspan="2">카페 주문</th><th colspan="2">침입 감지</th></tr><tr><th>지금</th><th>정돈판</th><th>지금</th><th>정돈판</th></tr></thead><tbody>
+<tr><th scope="row">눈에 보이는 꼬리표 수 (칩과 “왜?”, 설계서 안)</th><td>41</td><td class="t">13</td><td>41</td><td class="t">23</td></tr>
+<tr><th scope="row">그중 “AI가 정함” 칩</th><td>25</td><td class="t">0</td><td>15</td><td class="t">0</td></tr>
+<tr><th scope="row">DOM에 있는 “왜?” 버튼 (마우스를 올려야 보이는 것 포함)</th><td>24</td><td class="t">0</td><td>14</td><td class="t">0</td></tr>
+<tr><th scope="row">첫 화면(1280x800, 맨 위)에 보이는 버튼 수</th><td>9</td><td class="t">16</td><td>10</td><td class="t">15</td></tr>
+<tr><th scope="row">설계서 전체 높이 (px)</th><td>4596</td><td class="t">2528</td><td>4806</td><td class="t">2846</td></tr>
+<tr><th scope="row">디자인 부분 높이 (px)</th><td>1728</td><td class="t">82</td><td>1688</td><td class="t">82</td></tr>
+<tr><th scope="row">설계서 항목 줄 수</th><td>32</td><td class="t">17</td><td>38</td><td class="t">26</td></tr>
+</tbody></table>
+<p class="n">잰 방법: 두 파일을 1280x800 창에서 열고, 예시의 준비된 대화를 끝까지 진행한 뒤 설계서를 맨 위로 올려서 잰 값이에요. 정돈판의 디자인 부분은 한 줄 요약 카드의 높이이고, 펼친 디자인 패널은 이 숫자에 들어 있지 않아요. 정돈판은 문제 부분(못 만드는 것, 맞지 않는 것)을 앞에 두기 때문에 첫 화면의 버튼 수가 오히려 늘 수 있어요. 이 숫자는 2026-12-10에 잰 것이에요.</p>
+<script>
+(function(){var ex='club',w='1280';var f1=document.getElementById('f1'),f2=document.getElementById('f2'),b1=document.getElementById('b1'),b2=document.getElementById('b2');
+function go(){var q='?tour=0&ex='+ex;f1.src='index.html'+q;f2.src='tidy.html'+q;
+ var W=w==='390'?390:1280,H=w==='390'?844:800,s=w==='390'?1:Math.min(.5,(Math.max(innerWidth,700)-80)/2/1280);
+ [f1,f2].forEach(function(f){f.style.width=W+'px';f.style.height=H+'px';f.style.transform='scale('+s+')'});
+ [b1,b2].forEach(function(b){b.style.width=Math.round(W*s)+'px';b.style.height=Math.round(H*s)+'px'});}
+function seg(id,fn){var g=document.getElementById(id);g.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;g.querySelectorAll('button').forEach(function(x){x.setAttribute('aria-pressed',x===b)});fn(b.dataset.v);go()})}
+seg('ex',function(v){ex=v});seg('w',function(v){w=v});go();})();
+</script></body></html>

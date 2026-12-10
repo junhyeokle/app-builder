@@ -886,6 +886,38 @@
   background: var(--surface-muted);
 }
 
+/* Earlier versions sit under a divider, quieter than the newest ones. */
+.model-subhead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 10px 4px;
+  color: var(--text-faint);
+  font-size: 11.5px;
+}
+
+.model-subhead::before,
+.model-subhead::after {
+  flex: 1 1 0;
+  height: 1px;
+  background: var(--border);
+  content: '';
+}
+
+.model-row-older {
+  min-height: 34px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.model-row-older .provider-mark {
+  opacity: 0.45;
+}
+
+.model-row-older[aria-pressed='true'] {
+  color: var(--foreground);
+}
+
 .model-row[aria-pressed='true'] {
   background: #e9e7e2;
   font-weight: 600;
@@ -1035,6 +1067,111 @@
 
 .model-inline-use:hover {
   background: var(--primary-hover);
+}
+
+/* What the app will not do, above a message (project-workspace.tsx CoreGapBlock).
+   The warning is its own block, never a sentence in the paragraph; reduced
+   gaps are a quiet list. */
+.gap-warning {
+  display: grid;
+  gap: 8px;
+  margin: 2px 0 10px;
+  padding: 12px 14px;
+  border: 1px solid #e3bcb9;
+  border-left: 3px solid var(--accent-red);
+  border-radius: 8px;
+  background: var(--accent-red-bg);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.gap-warning > strong {
+  color: var(--accent-red);
+  font-size: 13.5px;
+}
+
+.gap-warning-resolved {
+  border-color: var(--border);
+  border-left-color: var(--text-faint);
+  background: var(--surface-muted);
+}
+
+.gap-warning-resolved > strong {
+  color: var(--text-muted);
+}
+
+.gap-warning > em {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-style: normal;
+}
+
+.gap-warning-item {
+  display: grid;
+  gap: 2px;
+}
+
+.gap-warning-item span {
+  color: var(--foreground);
+}
+
+.gap-list {
+  margin: 2px 0 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-muted);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.gap-list > strong {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.gap-list ul {
+  margin: 4px 0 0;
+  padding-left: 16px;
+}
+
+.gap-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.gap-choice {
+  padding: 8px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  color: var(--foreground);
+  background: var(--surface);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.gap-choice:hover:not(:disabled) {
+  border-color: var(--primary-soft-border);
+  background: var(--primary-soft);
+}
+
+.gap-choice-primary {
+  border-color: var(--primary);
+  color: var(--primary-foreground);
+  background: var(--primary);
+}
+
+.gap-choice-primary:hover:not(:disabled) {
+  border-color: var(--primary-hover);
+  color: var(--primary-foreground);
+  background: var(--primary-hover);
+}
+
+.gap-choice:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 .message-model {
