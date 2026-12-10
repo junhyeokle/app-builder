@@ -9,8 +9,13 @@ import { Icon } from './icons';
 import { AttachMenu } from './attach-menu';
 import { ModelPicker, useModelChoice } from './model-picker';
 import { useElementSize, useSplitPane } from './use-resizable';
+import type { ListCursor } from './project-list';
 import { WorkspaceSidebar, type SidebarProject } from './workspace-sidebar';
 import { setLeaveGuard } from './leave-guard';
+import { ModeSwitch } from './mode-switch';
+import { SheetPanel } from './sheet-panel';
+import { ChatText } from './chat-text';
+import type { DesignSheet, Mood } from '@/lib/design-sheet';
 
 // What the app will not do, told before the build (generator/lib/core-gaps.js),
 // and the answers offered when one of them makes it another kind of app.
@@ -32,6 +37,7 @@ type ChatMessage = { role: 'user' | 'ai'; text: string; model?: string; coreGaps
 type ChatResponse = {
   type?:
     | 'question'
+    | 'plan'
     | 'spec'
     | 'modified'
     | 'declined'
@@ -44,6 +50,11 @@ type ChatResponse = {
   gapChoices?: GapChoice[];
   /** The button this turn consumed (the old confirmation is then closed). */
   gapChoiceUsed?: string;
+  /** A question's project status ('planned' when a design sheet stays on screen). */
+  status?: string;
+  /** A plan turn: the design sheet and its version. */
+  sheet?: DesignSheet;
+  sheetVersion?: number;
   message?: string;
   note?: string;
   appName?: string;
@@ -72,7 +83,12 @@ type Project = {
 // conversing (no files written yet) - anything else (generate.js/
 // freeform.js/modify.js's stages, or freeform-analyze.js's finalize handoff
 // message) means real generation has actually begun.
-const CONVERSATIONAL_STAGES = new Set(['생각하고 있어요...', '대화를 이어가고 있어요...']);
+const CONVERSATIONAL_STAGES = new Set(['생각하고 있어요...', '대화를 이어가고 있어요...', '설계서를 정리하고 있어요...']);
+
+// The design sheet's own statuses: 'planned' (made, not built), or 'failed'
+// after a build from it failed - either way the sheet is what gets built next.
+const SHEET_STATUSES = ['planned', 'failed'];
+const BUILD_REQUEST_TEXT = '설계서대로 만들어 주세요.';
 
 const EXAMPLES = ['음반 감상 기록 앱', '동아리 출석부', '냉장고 재료 관리'];
 
@@ -143,14 +159,20 @@ function CoreGapBlock({ gaps, resolved }: { gaps: CoreGap[]; resolved?: string }
 export function ProjectWorkspace({
   initialProject,
   projects,
+  moreAfter,
   accountLabel,
   storedModel,
   userKey,
   deviceFeed: initialDeviceFeed,
   deviceUnavailable = null,
+  sheet: initialSheet,
+  moods,
+  kitPreview,
 }: {
   initialProject: Project;
   projects: SidebarProject[];
+  /** Where the sidebar's "더 보기" continues, or null when no older projects exist. */
+  moreAfter: ListCursor | null;
   accountLabel: string;
   /** platform_projects.generation_model, or null (unset, or the column does not exist yet). */
   storedModel: string | null;
@@ -160,6 +182,12 @@ export function ProjectWorkspace({
   deviceFeed: PublicDeviceFeed | null;
   /** A device app whose feed cannot be read now: why (the panel shows it instead). */
   deviceUnavailable?: string | null;
+  /** The design sheet (설계서) and its version, when the project has one. */
+  sheet: { sheet: DesignSheet; version: number } | null;
+  /** The moods the sheet offers. */
+  moods: Mood[];
+  /** The static kit preview's path, when it exists. */
+  kitPreview: string | null;
 }) {
   const [project, setProject] = useState(initialProject);
   const modelChoice = useModelChoice(initialProject.slug, storedModel, userKey);
@@ -194,7 +222,13 @@ export function ProjectWorkspace({
   const [deviceSaved, setDeviceSaved] = useState(false);
   const deviceUnsaved = !deviceSaved && !!(deviceIssued?.deviceKey || deviceIssued?.claimCode);
   const hasDevicePanel = !!deviceFeed || !!deviceUnavailable;
-  const sideOpen = codeOpen || (deviceOpen && hasDevicePanel);
+  // The design sheet: editable beside the chat while planned; once the app
+  // exists, a read-only panel in the code panel's slot. `mobileTab`: which of
+  // chat / sheet a narrow window shows.
+  const [sheetState, setSheetState] = useState(initialSheet);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [mobileTab, setMobileTab] = useState<'chat' | 'sheet'>('sheet');
+  const sideOpen = codeOpen || (deviceOpen && hasDevicePanel) || (sheetOpen && !!sheetState);
   // Cancelling a sent message. `cancelling` only covers the moment between
   // the click and the server confirming - the button has to stop looking
   // clickable immediately, because killing a process group is not instant.
@@ -411,15 +445,45 @@ export function ProjectWorkspace({
   async function sendMessage(override?: string, gapChoice?: string) {
     const text = (override ?? input).trim();
     if (!text || busy) return;
-    setMessages((m) => [...m, { role: 'user', text }]);
     if (override === undefined) setInput('');
     if (inputRef.current) inputRef.current.style.height = 'auto';
+    await runTurn(
+      `/api/projects/${project.slug}/chat`,
+      {
+        message: text,
+        // `model` only when the creator chose one; otherwise the server's
+        // default applies, exactly as before the picker existed.
+        ...(modelChoice.requestModel ? { model: modelChoice.requestModel } : {}),
+        ...(gapChoice ? { gapChoice } : {}),
+      },
+      text,
+      true
+    );
+  }
+
+  // "이대로 만들기" on the design sheet: the build is its own request
+  // (POST /api/projects/[slug]/build), shown and cancelled like a message.
+  async function startBuild() {
+    if (busy) return;
+    setMobileTab('chat');
+    await runTurn(
+      `/api/projects/${project.slug}/build`,
+      modelChoice.requestModel ? { model: modelChoice.requestModel } : {},
+      BUILD_REQUEST_TEXT,
+      false
+    );
+  }
+
+  // `typed`: the text was typed by the creator (a cancel puts it back in the
+  // composer; a refused build request takes its bubble away instead).
+  async function runTurn(url: string, body: Record<string, unknown>, text: string, typed: boolean) {
+    setMessages((m) => [...m, { role: 'user', text }]);
     setBusy(true);
     setBuildStarted(false);
 
     const controller = new AbortController();
     abortRef.current = controller;
-    inFlightTextRef.current = text;
+    inFlightTextRef.current = typed ? text : '';
 
     // Everything from here is wrapped: res.json() used to run BEFORE
     // setBusy(false) with no catch, so any non-JSON response (a 500 HTML
@@ -429,19 +493,21 @@ export function ProjectWorkspace({
     // useful instead of failing silently.
     let result: ChatResponse = {};
     try {
-      const res = await fetch(`/api/projects/${project.slug}/chat`, {
+      const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        // `model` only when the creator chose one; otherwise the server's
-        // default applies, exactly as before the picker existed.
-        body: JSON.stringify({
-          message: text,
-          ...(modelChoice.requestModel ? { model: modelChoice.requestModel } : {}),
-          ...(gapChoice ? { gapChoice } : {}),
-        }),
+        body: JSON.stringify(body),
         signal: controller.signal,
       });
       result = await res.json();
+      // A build the server refused (limits, a choice still open) never
+      // started: its bubble goes, the reason is shown below.
+      if (!res.ok && !typed) {
+        setMessages((m) => {
+          const last = m[m.length - 1];
+          return last?.role === 'user' ? m.slice(0, -1) : m;
+        });
+      }
     } catch (err) {
       // An abort is not a connection failure - it is what the user asked
       // for. Telling them the server dropped would be wrong, and the
@@ -484,7 +550,12 @@ export function ProjectWorkspace({
           ...(result.gapChoices?.length ? { gapChoices: result.gapChoices } : {}),
         },
       ]);
-      setProject((p) => ({ ...p, status: 'chatting' }));
+      setProject((p) => ({ ...p, status: result.status ?? 'chatting' }));
+    } else if (result.type === 'plan') {
+      setMessages((m) => [...withGapResolved(m, result.gapChoiceUsed), { role: 'ai', text: result.note ?? '설계서를 만들었어요.' }]);
+      if (result.sheet && typeof result.sheetVersion === 'number') setSheetState({ sheet: result.sheet, version: result.sheetVersion });
+      setProject((p) => ({ ...p, status: 'planned', app_name: result.appName ?? p.app_name }));
+      setMobileTab('sheet');
     } else if (result.type === 'spec') {
       setMessages((m) => [
         ...withGapResolved(m, result.gapChoiceUsed),
@@ -566,9 +637,11 @@ export function ProjectWorkspace({
   const isReady = project.status === 'ready' || project.status === 'ready_with_apk';
   // V0.2: a ready project can be modified via chat (generator/modify.js),
   // so it's no longer locked. Only genuinely unmodifiable states are: no
-  // working app to modify (failed), or a build in progress (building_apk/
-  // apk_failed - avoid racing a concurrent APK build with a code change).
-  const isBlocked = ['failed', 'building_apk', 'apk_failed'].includes(project.status);
+  // working app to modify, or a build in progress (building_apk - avoid racing
+  // a concurrent APK build with a code change). After a failure ('failed',
+  // 'apk_failed') the server accepts a new message, so the input stays open.
+  const isBlocked = project.status === 'building_apk';
+  const isFailed = project.status === 'failed' || project.status === 'apk_failed';
   // Show a plain chat-only landing (like a GPT/Claude/Gemini conversation)
   // for as long as the project is still just a conversation with nothing
   // built yet. This stays true across multiple clarifying-question turns -
@@ -671,6 +744,7 @@ export function ProjectWorkspace({
       collapsed={sidebarCollapsed}
       onToggle={() => setSidebarCollapsed((v) => !v)}
       projects={projects}
+      moreAfter={moreAfter}
       currentSlug={project.slug}
       accountLabel={accountLabel}
       onRenamed={(_slug, name) => setProject((p) => ({ ...p, app_name: name }))}
@@ -692,7 +766,9 @@ export function ProjectWorkspace({
           }
         }}
         placeholder={
-          isReady
+          project.status === 'failed'
+            ? '어떻게 바꿔서 다시 만들까요? 예: 그래프는 빼 주세요'
+            : isReady || project.status === 'apk_failed'
             ? '앱에서 바꾸고 싶은 내용을 입력하세요.'
             : project.mode === 'freeform'
             ? '만들고 싶은 앱을 편하게 설명해 주세요.'
@@ -757,7 +833,7 @@ export function ProjectWorkspace({
             <div className="ai-badge">A</div>
             <div className="message-content">
               {m.coreGaps && m.coreGaps.length > 0 && <CoreGapBlock gaps={m.coreGaps} resolved={resolvedChoice(m, i === openGap)} />}
-              <p>{m.text}</p>
+              <ChatText text={m.text} />
               {m.gapChoices && m.gapChoices.length > 0 && i === openGap && (
                 <div className="gap-choices">
                   {m.gapChoices.map((choice, n) => (
@@ -873,6 +949,32 @@ export function ProjectWorkspace({
   // ---------------------------------------------------------------------
   const panelsVisible = previewOpen || sideOpen;
   const canBuildApk = isReady && !buildingApk;
+  // The sheet beside the chat, in place of the preview: while planned (or
+  // after a failed build from it), until a build from it actually starts.
+  const sheetMode = !!sheetState && SHEET_STATUSES.includes(project.status) && !isGeneratingNow;
+  const sheetPanel = (editable: boolean, onClose?: () => void) =>
+    sheetState && (
+      <SheetPanel
+        slug={project.slug}
+        sheet={sheetState.sheet}
+        version={sheetState.version}
+        moods={moods}
+        editable={editable}
+        busy={busy || isBlocked}
+        choiceOpen={openGap >= 0}
+        kitPreview={kitPreview}
+        onSaved={(sheet, version) => {
+          setSheetState({ sheet, version });
+          setProject((p) => ({ ...p, app_name: sheet.appName !== sheetState.sheet.appName ? sheet.appName : p.app_name }));
+        }}
+        onBuild={startBuild}
+        onGoToChat={() => {
+          setMobileTab('chat');
+          bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+        }}
+        onClose={onClose}
+      />
+    );
 
   return (
     <div className="workspace-shell">
@@ -897,6 +999,9 @@ export function ProjectWorkspace({
                 on the APK button. */}
           </div>
           <div className="topbar-actions">
+            <ModeSwitch slug={project.slug} current="build" />
+            {!sheetMode && (
+            <>
             <button
               className={`panel-toggle ${previewOpen ? 'on' : ''}`}
               onClick={() => setPreviewOpen((v) => !v)}
@@ -910,6 +1015,7 @@ export function ProjectWorkspace({
               className={`panel-toggle ${codeOpen ? 'on' : ''}`}
               onClick={() => {
                 setDeviceOpen(false);
+                setSheetOpen(false);
                 setCodeOpen((v) => !v);
               }}
               aria-pressed={codeOpen}
@@ -923,12 +1029,28 @@ export function ProjectWorkspace({
                 className={`panel-toggle ${deviceOpen ? 'on' : ''}`}
                 onClick={() => {
                   setCodeOpen(false);
+                  setSheetOpen(false);
                   setDeviceOpen((v) => !v);
                 }}
                 aria-pressed={deviceOpen}
               >
                 <Icon name="link" size={16} />
                 기기 연결
+                <span />
+              </button>
+            )}
+            {sheetState && (
+              <button
+                className={`panel-toggle ${sheetOpen ? 'on' : ''}`}
+                onClick={() => {
+                  setCodeOpen(false);
+                  setDeviceOpen(false);
+                  setSheetOpen((v) => !v);
+                }}
+                aria-pressed={sheetOpen}
+              >
+                <Icon name="file" size={16} />
+                설계서
                 <span />
               </button>
             )}
@@ -952,10 +1074,22 @@ export function ProjectWorkspace({
               <span className="phone-glyph" />
               {buildingApk ? 'APK 빌드 중...' : project.apk_url ? 'APK 다시 받기' : 'APK 빌드'}
             </button>
+            </>
+            )}
           </div>
         </header>
 
-        <div className="split-workspace" ref={splitRef}>
+        {sheetMode && (
+          <div className="sheet-tabs" role="tablist" aria-label="화면 전환">
+            <button type="button" role="tab" aria-selected={mobileTab === 'chat'} onClick={() => setMobileTab('chat')}>
+              대화
+            </button>
+            <button type="button" role="tab" aria-selected={mobileTab === 'sheet'} onClick={() => setMobileTab('sheet')}>
+              설계서
+            </button>
+          </div>
+        )}
+        <div className={`split-workspace ${sheetMode ? 'sheet-split' : ''}`} data-tab={sheetMode ? mobileTab : undefined} ref={splitRef}>
           <section
             className="chat-pane split-chat"
             // The dragged width applies ONLY while a work panel is open. With
@@ -963,19 +1097,23 @@ export function ProjectWorkspace({
             // takes all of it - keeping the 40% here is what left a blank
             // white slab next to the conversation.
             style={
-              panelsVisible && chat.width
+              sheetMode
+                ? { flex: '0 0 auto', width: 'min(440px, 40%)', borderRight: '1px solid var(--border)' }
+                : panelsVisible && chat.width
                 ? { flex: '0 0 auto', width: chat.width, borderRight: '1px solid var(--border)' }
                 : { flex: '1 1 auto', width: 'auto', borderRight: 'none' }
             }
           >
             {conversation}
-            {isBlocked && (
-              <div className="chat-notice danger">
-                {project.status === 'failed'
-                  ? '생성에 실패했습니다. 어떤 앱을 원하는지 다시 설명해주시면 이어서 시도해요.'
+            {(isBlocked || isFailed) && (
+              <div className="chat-notice danger" role="status">
+                {project.status === 'failed' && sheetMode
+                  ? "만들다가 멈췄어요. 설계서에서 '이대로 만들기'를 다시 누르거나, 바꾸고 싶은 점을 말해 주세요."
+                  : project.status === 'failed'
+                  ? '만들다가 멈췄어요. 바꾸고 싶은 점을 적어서 보내면 이어서 다시 만들어 볼게요.'
                   : project.status === 'apk_failed'
-                  ? 'APK 빌드는 실패했지만 앱 자체는 정상이에요. 수정을 계속할 수 있습니다.'
-                  : 'APK 빌드가 진행 중이라 지금은 수정할 수 없습니다. 끝나면 다시 시도해주세요.'}
+                  ? 'APK 파일을 만들지 못했지만 앱은 그대로 쓸 수 있어요. 수정은 계속할 수 있어요.'
+                  : 'APK 빌드가 진행 중이라 지금은 수정할 수 없어요. 끝나면 다시 시도해주세요.'}
               </div>
             )}
             {isReady && !isBlocked && messages.length > 0 && messages[messages.length - 1].role !== 'ai' && (
@@ -989,11 +1127,13 @@ export function ProjectWorkspace({
               placeholder panel that just said "열 수 있어요" while holding
               300px of empty grey next to a cramped chat - the toggles that
               reopen a panel are in the topbar, right there. */}
-          {(previewOpen || sideOpen) && (
+          {sheetMode && sheetPanel(true)}
+
+          {!sheetMode && (previewOpen || sideOpen) && (
             <div {...chat.handleProps} aria-label="채팅 영역 너비 조절" />
           )}
 
-          {(previewOpen || sideOpen) && (
+          {!sheetMode && (previewOpen || sideOpen) && (
           <div
             className="work-panels"
             ref={panelsRef}
@@ -1191,6 +1331,8 @@ export function ProjectWorkspace({
             {deviceOpen && !deviceFeed && deviceUnavailable && !codeOpen && (
               <DeviceUnavailablePanel reason={deviceUnavailable} onClose={() => setDeviceOpen(false)} />
             )}
+
+            {sheetOpen && !codeOpen && !deviceOpen && sheetPanel(false, () => setSheetOpen(false))}
 
           </div>
           )}

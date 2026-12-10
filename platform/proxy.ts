@@ -19,6 +19,9 @@ export async function proxy(request: NextRequest) {
     }
     if (isPreviewPath) return new NextResponse('Not found', { status: 404 });
   }
+  // The relay is called by end users of generated apps, who have no platform
+  // session (lib/relay.ts checks their own token); exactly this path.
+  if (request.nextUrl.pathname.startsWith('/api/relay/v1/')) return NextResponse.next();
   return updateSession(request);
 }
 

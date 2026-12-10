@@ -4,9 +4,27 @@ import { createClient } from '@/lib/supabase/server';
 import { projectWriter, SERVICE_UNAVAILABLE_MESSAGE } from '@/lib/supabase/admin';
 import { ACCOUNT_DELETING_MESSAGE, isAccountDeleting } from '@/lib/account-marker';
 import { isValidSlug } from '@/lib/generated-projects';
-import { checkRequestedModel, modelDisplayName, resolveDefaultModel } from '@/lib/model-catalog';
+import { checkRequestedModel, resolveDefaultModel } from '@/lib/model-catalog';
 import { saveProjectModel } from '@/lib/project-model';
-import { deviceFeedOf, issueDevice, mayHaveDevice, publicFeed, readProjectSpec, sanitizeContract, type DeviceFeed } from '@/lib/device-link';
+import { deviceFeedOf, mayHaveDevice, readProjectSpec } from '@/lib/device-link';
+import {
+  coreGapsOf,
+  GAP_CHOICE_IDS,
+  isShortText,
+  LOCK_STAGE,
+  markGapResolved,
+  openGapIndex,
+  PRE_BUILD_STAGES,
+  servedModelLabel,
+  usageFrom,
+  userRequestOf,
+  withSheetFile,
+  type ChatMsg,
+  type GapChoice,
+} from '@/lib/chat-turns';
+import { validateSheet } from '@/lib/design-sheet';
+import { loadMoods } from '@/lib/sheet-moods';
+import { ensureDashboardSpec } from '@/lib/dashboard-spec';
 import { diagnosticText, toUserMessage } from '@/lib/user-errors';
 import {
   CancelledError,
@@ -25,63 +43,6 @@ import {
   USER_BUSY_MESSAGE,
   type UsageUser,
 } from '@/lib/usage-limits';
-
-// `model` (ai messages only): which generation model produced the result,
-// as shown under the message.
-//
-// `coreGaps` / `gapChoices` (ai messages only): what the app will NOT do, told
-// before the build (generator/lib/core-gaps.js), and the answers offered when
-// one of them makes it another kind of app. Kept with the message so a reload
-// shows the same warning.
-type CoreGap = {
-  feature: string;
-  whyMissing: string;
-  whatYouGetInstead: string;
-  productChange: 'different_product' | 'reduced';
-  confirmedByUser?: boolean;
-};
-type GapChoice = { id: string; label: string; reply: string };
-// `gapResolved`: the button id the user pressed on this confirmation (it is
-// then closed); a confirmation without it is still open.
-type ChatMsg = { role: 'user' | 'ai'; text: string; model?: string; coreGaps?: CoreGap[]; gapChoices?: GapChoice[]; gapResolved?: string };
-
-const GAP_CHOICE_IDS = ['reduced', 'wait', 'change'];
-
-/** Index of the newest ai message whose gap choices are still open, or -1. */
-function openGapIndex(msgs: ChatMsg[]): number {
-  for (let i = msgs.length - 1; i >= 0; i--) {
-    const m = msgs[i];
-    if (m.role === 'ai' && m.gapChoices?.length) return m.gapResolved ? -1 : i;
-  }
-  return -1;
-}
-
-/** Closes the open confirmation, if any, with the button that was pressed. */
-function markGapResolved(msgs: ChatMsg[], used: unknown) {
-  if (typeof used !== 'string' || !GAP_CHOICE_IDS.includes(used)) return;
-  const i = openGapIndex(msgs);
-  if (i >= 0) msgs[i] = { ...msgs[i], gapResolved: used };
-}
-
-const GAP_TEXT_MAX = 400;
-const isShortText = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0 && v.length <= GAP_TEXT_MAX;
-
-/** The generator's coreGaps, checked field by field (it is stored and rendered); null when it is not a list. */
-function coreGapsOf(raw: unknown): CoreGap[] | null {
-  if (!Array.isArray(raw)) return null;
-  const gaps: CoreGap[] = [];
-  for (const g of raw.slice(0, 8) as Record<string, unknown>[]) {
-    if (!g || !isShortText(g.feature) || !isShortText(g.whyMissing) || !isShortText(g.whatYouGetInstead)) continue;
-    gaps.push({
-      feature: g.feature,
-      whyMissing: g.whyMissing,
-      whatYouGetInstead: g.whatYouGetInstead,
-      productChange: g.productChange === 'reduced' ? 'reduced' : 'different_product',
-      ...(g.confirmedByUser === true ? { confirmedByUser: true } : {}),
-    });
-  }
-  return gaps;
-}
 
 function gapChoicesOf(raw: unknown): GapChoice[] | null {
   if (!Array.isArray(raw)) return null;
@@ -120,12 +81,9 @@ const MAX_MESSAGE_LENGTH = 20000;
 // the lock is held: the APK claim requires the lock to be free, a build's
 // final write requires 'building_apk' (which taking the lock excludes), and
 // the rename route does not touch it. Staleness: CHAT_LOCK_STALE_MS in
-// lib/generator-runs.ts.
-// Written as the lock. One of the UI's conversational stages
-// (CONVERSATIONAL_STAGES in project-workspace.tsx), so taking the lock does
-// not look like code generation has started.
-const LOCK_STAGE = '생각하고 있어요...';
-
+// lib/generator-runs.ts; the stage written as the lock: LOCK_STAGE in
+// lib/chat-turns.ts.
+//
 // V0.2: a finished project can be modified, not just generated.
 //
 // 'apk_failed' counts as modifiable: only the APK build failed, the app
@@ -137,15 +95,6 @@ const LOCK_STAGE = '생각하고 있어요...';
 // discovery model call), and additionally a generation once it actually
 // starts building (see runGenerator in handleTurn).
 const MODIFIABLE_STATUSES = ['ready', 'ready_with_apk', 'apk_failed'];
-
-// progress_stage values a pre-build turn writes before any building starts:
-// the lock itself, and freeform-analyze.js's discovery stages
-// (generator/freeform-analyze.js, analyze.js). Any other stage left on the
-// row when a pre-build turn ends means freeform.js / generate.js got as far
-// as building - the expensive part - so the turn counts as a generation even
-// if it then failed or was cancelled. Must follow those scripts' setProgress
-// calls.
-const PRE_BUILD_STAGES = new Set([LOCK_STAGE, '대화를 이어가고 있어요...', '지금까지 얘기한 내용을 정리하고 있어요...']);
 
 type ProjectRow = {
   status: string;
@@ -274,14 +223,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
     try {
       // Counted here, under the lock and right before the generator starts:
       // the model call is what costs, whether or not the turn then succeeds.
-      // A pre-build turn may end up building, so it claims a generation up
-      // front as well as the question - claimed, not just checked, so that
-      // accounts sharing a usage key cannot together slip past the limit.
-      // runGenerator (handleTurn) gives the generation back if the turn
-      // ends without building.
+      // A template pre-build turn may end up building, so it claims a
+      // generation up front as well as the question - claimed, not just
+      // checked, so that accounts sharing a usage key cannot together slip
+      // past the limit. runGenerator (handleTurn) gives the generation back
+      // if the turn ends without building. A freeform turn never builds: it
+      // ends in a question or a design sheet, and the build is its own
+      // request (POST /api/projects/[slug]/build), which claims the generation.
       const preBuild = !MODIFIABLE_STATUSES.includes(project.status);
       let generationEventId: number | null = null;
-      if (preBuild) {
+      if (preBuild && project.mode !== 'freeform') {
         const generation = await claimUsage(user, 'generation', slug);
         if (!generation.ok) return NextResponse.json({ error: generation.message }, { status: generation.status });
         generationEventId = generation.eventId;
@@ -336,47 +287,6 @@ type Turn = {
   generationModel: string | null;
 };
 
-type UsageEntry = { model?: unknown; requestedModel?: unknown; role?: unknown };
-
-// The generator reports every model call in `llmUsage` (RESULT_JSON) and in an
-// LLM_USAGE_JSON line on exit. Not metered yet - logged, so it is not lost.
-function usageFrom(result: Record<string, unknown> | null, output?: string): UsageEntry[] {
-  if (result && Array.isArray(result.llmUsage)) return result.llmUsage as UsageEntry[];
-  const line = (output ?? '').split('\n').reverse().find((l) => l.startsWith('LLM_USAGE_JSON:'));
-  if (!line) return [];
-  try {
-    const entries = JSON.parse(line.slice('LLM_USAGE_JSON:'.length));
-    return Array.isArray(entries) ? entries : [];
-  } catch {
-    return [];
-  }
-}
-
-/**
- * What to show as the model that produced a result: the last generation-role
- * call's served model, and the requested one when they differ (Claude's
- * server-side refusal fallback can answer with another model). Null when no
- * generation call was made (a question turn).
- */
-async function servedModelLabel(usage: UsageEntry[]): Promise<string | null> {
-  const last = [...usage].reverse().find((e) => e.role === 'generation' && typeof e.model === 'string');
-  if (!last) return null;
-  const served = await modelDisplayName(last.model as string);
-  if (typeof last.requestedModel === 'string' && last.requestedModel !== last.model) {
-    return `${served} (${await modelDisplayName(last.requestedModel)} 대신 응답)`;
-  }
-  return served;
-}
-
-/** { turns: string[], omittedTurns } as the generator reports it, or null. */
-function userRequestOf(raw: unknown): { turns: string[]; omittedTurns: number } | null {
-  const r = raw as { turns?: unknown; omittedTurns?: unknown } | null | undefined;
-  if (!r || typeof r !== 'object' || !Array.isArray(r.turns) || r.turns.length === 0) return null;
-  if (!r.turns.every((t) => typeof t === 'string')) return null;
-  const omitted = typeof r.omittedTurns === 'number' && Number.isInteger(r.omittedTurns) && r.omittedTurns >= 0 ? r.omittedTurns : 0;
-  return { turns: r.turns as string[], omittedTurns: omitted };
-}
-
 // The caller holds the lock and has established that `user` owns `slug`.
 //
 // Every row write is conditional on updated_at = lockedAt, like the lock's
@@ -421,7 +331,7 @@ async function handleTurn({ db, user, slug, message, gapChoice, project, lockedA
       }
       throw err;
     }
-    if (preBuild && result.type !== 'freeform_discovery_complete' && result.type !== 'spec') {
+    if (preBuild && result.type !== 'spec') {
       await releaseUsage(generationEventId);
     }
     const usage = usageFrom(result);
@@ -435,9 +345,11 @@ async function handleTurn({ db, user, slug, message, gapChoice, project, lockedA
   // support yet (modify.js assumes the template's types/services/screen
   // file layout, which freeform output doesn't follow). See ROADMAP.md.
   // Unlike the old single-shot version, freeform now has its own discovery
-  // conversation (freeform-analyze.js) before any code gets generated - it
-  // only calls freeform.js once the conversation resolves what the app
-  // actually needs (including whether it needs auth at all).
+  // conversation (freeform-analyze.js) before any code gets generated. When
+  // the conversation resolves what the app actually needs, it ends in a
+  // design sheet (--plan, status 'planned'), which the creator checks and
+  // edits (POST .../sheet); the build starts only from the sheet
+  // (POST .../build). Further messages while planned change the sheet.
   if (project.mode === 'freeform') {
     // Freeform apps are now modifiable too, via their own script: modify.js
     // cannot serve them because it assumes the template's fixed three-file
@@ -487,15 +399,26 @@ async function handleTurn({ db, user, slug, message, gapChoice, project, lockedA
         .from('platform_projects')
         .update({ messages, preview_version: previewVersion, progress_stage: null })
         .eq('slug', slug).eq('user_id', userId).eq('updated_at', lockedAt);
+      void ensureDashboardSpec(db, userId, slug).catch(() => undefined);
       return NextResponse.json({ type: 'modified', note: result.note, previewVersion, model: servedModel });
     }
 
     const messages: ChatMsg[] = [...existingMessages, { role: 'user', text: message }];
     try {
+      // The design sheet the creator has now (planned, or a build from it
+      // failed): the turn is a change to it, and the generator gets it to
+      // update. Anything else starts the conversation's own first sheet.
+      const priorSpec = (await readProjectSpec(db, userId, slug)).spec;
+      const moods = loadMoods();
+      const priorSheet = ['planned', 'failed'].includes(project.status) ? validateSheet(priorSpec?.sheet, { moods }).sheet : null;
+      const priorVersion = typeof priorSpec?.sheetVersion === 'number' && Number.isInteger(priorSpec.sheetVersion) ? priorSpec.sheetVersion : 0;
       // A choice counts only while a confirmation is open in this
       // project's conversation (the generator checks its own state again).
       const openChoice = gapChoice && openGapIndex(existingMessages) >= 0 ? gapChoice : null;
-      const result = await runGenerator('freeform-analyze.js', openChoice ? [`--gap-choice=${openChoice}`] : []);
+      const args = ['--plan', ...(openChoice ? [`--gap-choice=${openChoice}`] : [])];
+      const result = priorSheet
+        ? await withSheetFile(priorSheet, (file) => runGenerator('freeform-analyze.js', [...args, `--sheet-file=${file}`]))
+        : await runGenerator('freeform-analyze.js', args);
 
       if (result.type === 'question') {
         const questionGaps = coreGapsOf(result.coreGaps);
@@ -507,152 +430,78 @@ async function handleTurn({ db, user, slug, message, gapChoice, project, lockedA
           ...(questionGaps && questionGaps.length > 0 ? { coreGaps: questionGaps } : {}),
           ...(gapChoices ? { gapChoices } : {}),
         });
-        await db.from('platform_projects').update({ status: 'chatting', messages, progress_stage: null }).eq('slug', slug).eq('user_id', userId).eq('updated_at', lockedAt);
+        // A question while a sheet exists keeps the sheet on screen: what it
+        // says is still what would be built.
+        const status = priorSheet ? 'planned' : 'chatting';
+        await db.from('platform_projects').update({ status, messages, progress_stage: null }).eq('slug', slug).eq('user_id', userId).eq('updated_at', lockedAt);
         return NextResponse.json({
           type: 'question',
           question: result.question,
+          status,
           ...(typeof result.gapChoiceUsed === 'string' ? { gapChoiceUsed: result.gapChoiceUsed } : {}),
           ...(questionGaps && questionGaps.length > 0 ? { coreGaps: questionGaps } : {}),
           ...(gapChoices ? { gapChoices } : {}),
         });
       }
 
-      // type === 'freeform_discovery_complete'
-      const generateOk = result.generateOk as boolean;
+      if (result.type !== 'plan') throw new Error(`Unexpected result from freeform-analyze.js --plan: ${String(result.type)}`);
+      // The generator checked the sheet; checked again here because it is
+      // stored and rendered.
+      const sheet = validateSheet(result.sheet, { moods }).sheet;
+      if (!sheet) throw new Error('Design sheet could not be made: the generator returned an unusable sheet');
       markGapResolved(messages, result.gapChoiceUsed);
+      const note = typeof result.note === 'string' && result.note ? result.note : '설계서를 만들었어요.';
+      messages.push({ role: 'ai', text: note });
 
-      // What the discovery conversation actually agreed on, persisted so
-      // anything later can answer "what was this app supposed to do?". It
-      // used to live only inside the generator process and get thrown away,
-      // which is why a freeform project could be generated but never
-      // modified. Shaped so it cannot be mistaken for a template spec (which
-      // has resource/screen) - freeform-modify.js keys off `mode`.
-      // Device link (lib/device-link.ts): the payload contract the discovery
-      // agreed on is kept in spec.deviceFeed, together with what an earlier
-      // build recorded about the app's device (so a rebuild keeps it). A
-      // rebuild without a contract still keeps a feed whose device may
-      // exist: deletion relies on it to remove that device.
-      const contract = sanitizeContract((result.deviceFeed as { contract?: unknown } | null | undefined)?.contract);
-      const priorSpec = (await readProjectSpec(db, userId, slug)).spec;
+      // What the discovery agreed on, kept in the spec as before (a build
+      // and a later modification read it), now with the sheet. The device
+      // contract is recorded by the build; a feed whose device may already
+      // exist is kept (deletion relies on it).
       const prior = deviceFeedOf(priorSpec);
-      const deviceFeed: DeviceFeed | null = contract ? { ...(prior ?? {}), contract } : mayHaveDevice(prior) ? prior : null;
-      // The user's own request turns, verbatim (generator freeform-analyze
-      // RESULT_JSON.userRequest = { turns, omittedTurns }): the modify path
-      // reads them from the spec so later changes keep honouring the user's
-      // words. User content - stored server-only like the rest of spec, never
-      // logged. A result without it (older generator) keeps what was stored.
-      const userRequest = userRequestOf(result.userRequest) ?? userRequestOf(priorSpec?.userRequest);
-      // What the user was told the app will not do (and, for a different_product
-      // gap, confirmed): kept in the spec so a modification and a later "this
-      // is possible now" upgrade can find it. A result without it keeps what
-      // was stored.
-      const builtGaps = coreGapsOf(result.coreGaps) ?? coreGapsOf(priorSpec?.coreGaps) ?? [];
+      const builtGaps = coreGapsOf(result.coreGaps) ?? [];
+      const sheetVersion = priorVersion + 1;
       const freeformSpec = {
         mode: 'freeform' as const,
-        appName: (result.appName as string) ?? project.app_name ?? null,
-        description: (result.description as string) ?? null,
+        appName: sheet.appName,
+        description: typeof result.description === 'string' ? result.description : null,
         requirementState: result.requirementState ?? null,
-        userRequest,
+        userRequest: userRequestOf(result.userRequest) ?? userRequestOf(priorSpec?.userRequest),
         ...(builtGaps.length > 0 ? { coreGaps: builtGaps } : {}),
-        ...(deviceFeed ? { deviceFeed } : {}),
+        ...(mayHaveDevice(prior) ? { deviceFeed: prior } : {}),
+        sheet,
+        sheetVersion,
+        // The dashboard spec with the creator's arrangement (lib/dashboard-spec.ts).
+        ...(priorSpec?.dashboard ? { dashboard: priorSpec.dashboard } : {}),
       };
-
-      if (!generateOk) {
-        const note = toUserMessage(result.error);
-        messages.push(aiMessage(note));
-        // last_error is a diagnosis-only side channel (never shown to the
-        // user directly) - freeform's creative generation step can fail
-        // non-deterministically (e.g. a large/complex app's JSON response
-        // gets truncated or malformed), and without this, reproducing a
-        // failure means digging through the DB by hand every time.
-        await db
-          .from('platform_projects')
-          // The spec is saved even on failure: the intent is still worth
-          // keeping, for a retry and for diagnosis.
-          .update({
-            status: 'failed',
-            messages,
-            progress_stage: null,
-            last_error: (result.error as string) || null,
-            spec: freeformSpec,
-          })
-          .eq('slug', slug).eq('user_id', userId).eq('updated_at', lockedAt);
-        // `error` is deliberately NOT returned: it is the generator's raw
-        // failure text, it is already stored in last_error, and the frontend
-        // would render it verbatim in the conversation.
-        return NextResponse.json({
-          type: 'spec',
-          generateOk: false,
-          note,
-          appName: project.app_name,
-          model: servedModel,
-        });
-      }
-
-      // A finished device app gets its device registered now, still under
-      // the lock (the write below releases it); issueDevice records the
-      // outcome in spec.deviceFeed itself, so it survives even if the write
-      // below matches no row. An app that already has its device keeps it.
-      // The key and the code go to the browser in this response only -
-      // never into the row.
-      let device: Record<string, unknown> | null = null;
-      if (deviceFeed && contract && !deviceFeed.provisionedAt) {
-        const outcome = await issueDevice(db, userId, slug, deviceFeed);
-        // Mutated in place: freeformSpec above holds this same object.
-        if (outcome.feedPatch) Object.assign(deviceFeed, outcome.feedPatch);
-        device =
-          outcome.kind === 'issued'
-            ? { issued: outcome.secrets }
-            : { issue: outcome.kind, message: outcome.message, ...(outcome.reason ? { reason: outcome.reason } : {}) };
-      }
-
-      const note = (result.note as string) || '앱이 생성됐습니다.';
-      messages.push(aiMessage(note, builtGaps.length > 0 ? { coreGaps: builtGaps } : {}));
-      const appName = project.app_name || (result.appName as string);
+      const appName = project.app_name || sheet.appName;
       await db
         .from('platform_projects')
-        .update({
-          app_name: appName,
-          status: 'ready',
-          messages,
-          progress_stage: null,
-          last_error: null,
-          spec: freeformSpec,
-        })
+        .update({ app_name: appName, status: 'planned', messages, progress_stage: null, last_error: null, spec: freeformSpec })
         .eq('slug', slug).eq('user_id', userId).eq('updated_at', lockedAt);
-      return NextResponse.json(
-        {
-          type: 'spec',
-          appName,
-          note,
-          generateOk: true,
-          ...(typeof result.gapChoiceUsed === 'string' ? { gapChoiceUsed: result.gapChoiceUsed } : {}),
-          model: servedModel,
-          ...(builtGaps.length > 0 ? { coreGaps: builtGaps } : {}),
-          ...(deviceFeed ? { deviceFeed: publicFeed(deviceFeed), device } : {}),
-        },
-        deviceFeed ? { headers: { 'Cache-Control': 'no-store' } } : undefined
-      );
+      return NextResponse.json({
+        type: 'plan',
+        note,
+        appName,
+        sheet,
+        sheetVersion,
+        ...(typeof result.gapChoiceUsed === 'string' ? { gapChoiceUsed: result.gapChoiceUsed } : {}),
+      });
     } catch (err) {
-      // Checked before anything is written: a cancelled run must not leave
-      // the project marked 'failed', which would make the chat treat it as a
-      // broken generation on the next turn.
+      // Checked before anything is written: a cancelled run leaves the
+      // project exactly as it was.
       if (err instanceof CancelledError) return NextResponse.json(CANCELLED_RESPONSE);
       // The raw text goes to last_error (diagnosis only); the user gets a
-      // sentence they can act on. See lib/user-errors.ts.
+      // sentence they can act on. See lib/user-errors.ts. The status is left
+      // alone: nothing was built, so nothing broke - the conversation (and a
+      // sheet, if there is one) carries on.
       const raw = diagnosticText(err as { stdout?: string; message?: string });
       const note = toUserMessage(raw);
       messages.push({ role: 'ai', text: note });
       await db
         .from('platform_projects')
-        .update({ status: 'failed', messages, progress_stage: null, last_error: raw })
+        .update({ messages, progress_stage: null, last_error: raw })
         .eq('slug', slug).eq('user_id', userId).eq('updated_at', lockedAt);
-      return NextResponse.json({
-        type: 'spec',
-        generateOk: false,
-        note,
-        appName: project.app_name,
-      });
+      return NextResponse.json({ type: 'failed', message: note });
     }
   }
 
@@ -677,6 +526,7 @@ async function handleTurn({ db, user, slug, message, gapChoice, project, lockedA
       // freshly rebuilt static export instead of a stale cached version.
       const previewVersion = (project.preview_version ?? 0) + 1;
       await db.from('platform_projects').update({ messages, preview_version: previewVersion, progress_stage: null }).eq('slug', slug).eq('user_id', userId).eq('updated_at', lockedAt);
+      void ensureDashboardSpec(db, userId, slug).catch(() => undefined);
       return NextResponse.json({ type: 'modified', note: result.note, previewVersion, model: servedModel });
     }
 
@@ -698,12 +548,15 @@ async function handleTurn({ db, user, slug, message, gapChoice, project, lockedA
     // #2 "새 프로젝트" naming) - only fall back to the AI's name if none was set.
     const appName = project.app_name || spec.appName;
     // A device the project may still hold stays recorded (deletion removes it).
-    const keptFeed = deviceFeedOf((await readProjectSpec(db, userId, slug)).spec);
+    const storedSpec = (await readProjectSpec(db, userId, slug)).spec;
+    const keptFeed = deviceFeedOf(storedSpec);
+    // The dashboard spec with the creator's arrangement is kept too (lib/dashboard-spec.ts).
+    const keptDashboard = storedSpec?.dashboard ? { dashboard: storedSpec.dashboard } : {};
     await db
       .from('platform_projects')
       .update({
         app_name: appName,
-        spec: mayHaveDevice(keptFeed) ? { ...spec, deviceFeed: keptFeed } : spec,
+        spec: mayHaveDevice(keptFeed) ? { ...spec, ...keptDashboard, deviceFeed: keptFeed } : { ...spec, ...keptDashboard },
         status: generateOk ? 'ready' : 'failed',
         messages,
         progress_stage: null,
