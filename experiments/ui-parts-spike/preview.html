@@ -1,0 +1,22 @@
+<!doctype html><meta charset="utf-8"><title>Preview host demo</title>
+<style>body{font:14px system-ui;margin:16px;display:flex;gap:24px;align-items:flex-start}iframe{width:390px;height:844px;border:1px solid #888;border-radius:8px}
+button,textarea{font:inherit}textarea{width:300px;height:180px}#log{white-space:pre;color:#555}.row{margin:6px 0}</style>
+<iframe id="f" src="dist/index.html#mood=clean&scheme=light"></iframe>
+<div>
+ <div class="row">Mood: <button data-m="cozy">cozy</button> <button data-m="clean">clean</button> <button data-m="sharp">sharp</button>
+ Scheme: <button data-s="light">light</button> <button data-s="dark">dark</button></div>
+ <div class="row">Screen description (JSON):<br><textarea id="j">{"title":"Tea House","items":[{"title":"Green tea","price":"$3.20"},{"title":"Chai","price":"$3.80"},{"title":"Matcha","price":"$5.50"}]}</textarea><br><button id="send">Send screen</button></div>
+ <div id="log"></div>
+</div>
+<script>
+const f=document.getElementById('f'), log=document.getElementById('log'), t0=performance.now();
+const send=m=>{f.contentWindow.postMessage(m,'*');log.textContent+='sent '+JSON.stringify(m).slice(0,80)+'\n'};
+addEventListener('message',e=>{ if(e.data&&e.data.type==='preview-ready'){ window.__ready=Math.round(performance.now()-t0); log.textContent+='first render (app ready) after '+window.__ready+' ms from page load\n'; } });
+document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>send({mood:b.dataset.m}));
+document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>send({scheme:b.dataset.s}));
+document.getElementById('send').onclick=()=>send({screen:JSON.parse(document.getElementById('j').value)});
+// URL hash on the host page drives the iframe on load, for screenshots: preview.html#m=cozy&s=dark&screen=1
+const h=new URLSearchParams(location.hash.slice(1)); if(h.get('tall')) f.style.height='1300px';
+if(h.get('m')||h.get('s')) f.src='dist/index.html#mood='+(h.get('m')||'clean')+'&scheme='+(h.get('s')||'light')+(h.get('sheet')?'&sheet=1':'');
+if(h.get('screen')) addEventListener('message',e=>{ if(e.data&&e.data.type==='preview-ready') setTimeout(()=>send({screen:JSON.parse(document.getElementById('j').value)}),300); });
+</script>

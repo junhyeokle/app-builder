@@ -1,0 +1,2 @@
+{ "expo": { "name": "ui-parts-spike", "slug": "ui-parts-spike", "version": "1.0.0", "orientation": "portrait", "userInterfaceStyle": "automatic",
+  "web": { "output": "single", "bundler": "metro" }, "experiments": { "reactCompiler": false, "baseUrl": "/dist" } } }

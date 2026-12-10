@@ -1,0 +1,1969 @@
+{
+ "rules": [
+  "화면은 이 부품들로만 만든다. View, Text, Pressable을 직접 쓰지 않는다.",
+  "색, 간격, 둥글기, 글자 크기를 숫자나 #색상으로 직접 쓰지 않는다. 필요하면 useTokens()에서 읽는다. 없는 색이 필요하면 만들지 말고 가장 가까운 토큰을 쓴다.",
+  "목록은 List로만 만든다. 로딩, 비어 있음, 오류가 빠질 수 없다.",
+  "아이콘만 있는 버튼은 IconButton이고 accessibilityLabel이 필수다.",
+  "파괴적인 동작은 ConfirmDialog로 확인받고, 결과를 consequences에 적는다. 되돌릴 수 있는 한 가지는 Toast의 undo로 돌려준다.",
+  "앱 맨 위에 <TokenProvider>와 <ToastProvider>를 한 번씩 둔다. 화면마다 <Screen> 하나."
+ ],
+ "tokens": {
+  "colors": {
+   "bg": "화면 바탕",
+   "surface": "카드, 입력칸 바탕",
+   "surfaceAlt": "살짝 다른 바탕 (눌림, 칩, 배너, 자리표시)",
+   "text": "본문 글자",
+   "textMuted": "보조 글자 (4.5:1 보장)",
+   "primary": "주요 동작과 강조",
+   "onPrimary": "primary 위의 글자",
+   "danger": "위험, 오류",
+   "onDanger": "danger 위의 글자",
+   "success": "성공 표시 (글자와 함께)",
+   "warning": "주의 표시 (글자와 함께)",
+   "border": "입력칸, 칩, 스위치의 테두리 (3:1 보장)",
+   "hairline": "구분선, 카드 가장자리 (장식)",
+   "focus": "키보드 포커스 테두리",
+   "overlay": "다이얼로그, 시트 뒤 어두운 막",
+   "shadow": "그림자 색"
+  },
+  "spacing": "xs 4, sm 8, md 12, lg 16, xl 24, xxl 32 (분위기와 밀도에 따라 자동으로 늘고 줆). 화면 가장자리는 lg.",
+  "radius": "sm, md(버튼, 입력칸), lg(카드, 시트), pill(칩, 배지). 분위기에 따라 값이 다름 (또렷은 모두 0).",
+  "elevation": "0~3단계. 웹은 boxShadow, 네이티브는 shadow*와 elevation. 또렷 분위기는 그림자 대신 2px 테두리.",
+  "type": "display 28/40, title 20/30, body 16/24, label 14/21 (굵게), caption 13/19. 줄 높이는 한글 기준.",
+  "density": "comfortable | compact. 간격과 줄 안쪽 여백만 줄어든다. 누를 수 있는 곳은 어느 쪽이든 44 이상.",
+  "minTouch": "44",
+  "moods": "분위기는 데이터다. moods.ts에 객체 하나를 더하면 된다 (라이트/다크 팔레트, 둥글기, 간격 배율, 그림자 단계, 제목 굵기).",
+  "moodNames": {
+   "cozy": "포근",
+   "clean": "깔끔",
+   "sharp": "또렷"
+  }
+ },
+ "parts": [
+  {
+   "name": "Text",
+   "purpose": "모든 글자. 크기 단계와 색을 토큰으로 정해 준다.",
+   "props": [
+    {
+     "name": "children",
+     "type": "React.ReactNode",
+     "required": true,
+     "description": ""
+    },
+    {
+     "name": "variant",
+     "type": "TypeRole",
+     "required": false,
+     "default": "\"body\"",
+     "description": "Type scale step."
+    },
+    {
+     "name": "color",
+     "type": "TextColor",
+     "required": false,
+     "default": "\"text\"",
+     "description": "Only colours that keep 4.5:1 on their usual background."
+    },
+    {
+     "name": "weight",
+     "type": "'regular' | 'semibold' | 'bold'",
+     "required": false,
+     "description": "Overrides the weight of the variant."
+    },
+    {
+     "name": "lines",
+     "type": "number",
+     "required": false,
+     "description": "Number of lines before cutting with an ellipsis. Leave empty to wrap fully (the default for Korean text)."
+    },
+    {
+     "name": "align",
+     "type": "'left' | 'center' | 'right'",
+     "required": false,
+     "description": ""
+    },
+    {
+     "name": "heading",
+     "type": "boolean",
+     "required": false,
+     "description": "Marks a heading for screen readers."
+    }
+   ],
+   "variants": [
+    "display",
+    "title",
+    "body",
+    "label",
+    "caption"
+   ],
+   "states": [
+    "긴 글은 기본으로 줄바꿈",
+    "lines를 주면 줄임표",
+    "다크/라이트 자동"
+   ],
+   "tokens": [
+    "color.bg"
+   ],
+   "uses": [],
+   "do": [
+    "제목에는 heading을 줘서 화면 읽기 프로그램이 제목으로 읽게 한다",
+    "이름처럼 한 줄이어야 하는 곳에만 lines={1}"
+   ],
+   "dont": [
+    "fontSize를 직접 쓰지 않는다",
+    "긴 문장에 lines={1}을 걸지 않는다"
+   ],
+   "example": "<Text variant=\"title\" heading>모모 카페</Text>"
+  },
+  {
+   "name": "Screen",
+   "purpose": "한 화면의 바탕. 안전 영역, 스크롤, 키보드 피하기, 읽기 좋은 폭을 한 번에 처리한다.",
+   "props": [
+    {
+     "name": "children",
+     "type": "React.ReactNode",
+     "required": true,
+     "description": ""
+    },
+    {
+     "name": "scroll",
+     "type": "boolean",
+     "required": false,
+     "default": "true",
+     "description": "Scroll the content. Turn off when the screen's main content is a <List>, which scrolls itself."
+    },
+    {
+     "name": "footer",
+     "type": "React.ReactNode",
+     "required": false,
+     "description": "Pinned below the content, above the keyboard and home indicator: a <BottomBar>."
+    },
+    {
+     "name": "gap",
+     "type": "SpaceStep",
+     "required": false,
+     "default": "\"lg\"",
+     "description": "Space between direct children."
+    },
+    {
+     "name": "padded",
+     "type": "boolean",
+     "required": false,
+     "default": "true",
+     "description": "Side padding of the content."
+    }
+   ],
+   "variants": [
+    "scroll (기본)",
+    "scroll={false} (List가 직접 스크롤)"
+   ],
+   "states": [
+    "footer에 넣은 BottomBar가 키보드 위로 올라옴"
+   ],
+   "tokens": [
+    "color.bg",
+    "space.lg",
+    "space.xl"
+   ],
+   "uses": [],
+   "do": [
+    "화면마다 하나만 쓴다",
+    "입력칸이 있는 화면은 반드시 Screen으로 감싼다"
+   ],
+   "dont": [
+    "Screen 안에 ScrollView를 또 넣지 않는다",
+    "scroll 화면 안에 긴 List를 넣지 않는다 (scroll={false}로 바꾼다)"
+   ],
+   "example": "<Screen footer={<BottomBar label=\"저장\" onPress={save} />}>...</Screen>"
+  },
+  {
+   "name": "Stack",
+   "purpose": "세로로 쌓기. 간격은 토큰 이름으로 준다.",
+   "props": [
+    {
+     "name": "children",
+     "type": "React.ReactNode",
+     "required": false,
+     "description": ""
+    },
+    {
+     "name": "gap",
+     "type": "SpaceStep",
+     "required": false,
+     "default": "\"md\"",
+     "description": "Space between children."
+    },
+    {
+     "name": "padding",
+     "type": "SpaceStep",
+     "required": false,
+     "default": "\"none\"",
+     "description": "Inner padding on all sides."
+    },
+    {
+     "name": "align",
+     "type": "'start' | 'center' | 'end' | 'stretch'",
+     "required": false,
+     "description": ""
+    },
+    {
+     "name": "justify",
+     "type": "'start' | 'center' | 'end' | 'between'",
+     "required": false,
+     "description": ""
+    },
+    {
+     "name": "wrap",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "Let children continue on the next line."
+    },
+    {
+     "name": "grow",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "Take the remaining space of the parent."
+    }
+   ],
+   "variants": [
+    "gap xs..xxl",
+    "align",
+    "justify",
+    "wrap"
+   ],
+   "states": [],
+   "tokens": [],
+   "uses": [],
+   "do": [
+    "묶음 안은 sm, 묶음 사이는 lg~xl로 간격에 리듬을 준다"
+   ],
+   "dont": [
+    "숫자 간격(13, 18)을 쓰지 않는다"
+   ],
+   "example": "<Stack gap=\"sm\"><Text variant=\"label\">이름</Text><Text>김민준서현</Text></Stack>"
+  },
+  {
+   "name": "Row",
+   "purpose": "가로로 놓기. 안의 글자는 줄어들고 줄바꿈해서 옆 칸을 밀어내지 않는다.",
+   "props": [
+    {
+     "name": "children",
+     "type": "React.ReactNode",
+     "required": false,
+     "description": ""
+    },
+    {
+     "name": "gap",
+     "type": "SpaceStep",
+     "required": false,
+     "default": "\"md\"",
+     "description": "Space between children."
+    },
+    {
+     "name": "padding",
+     "type": "SpaceStep",
+     "required": false,
+     "default": "\"none\"",
+     "description": "Inner padding on all sides."
+    },
+    {
+     "name": "align",
+     "type": "'start' | 'center' | 'end' | 'stretch'",
+     "required": false,
+     "description": ""
+    },
+    {
+     "name": "justify",
+     "type": "'start' | 'center' | 'end' | 'between'",
+     "required": false,
+     "description": ""
+    },
+    {
+     "name": "wrap",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "Let children continue on the next line."
+    },
+    {
+     "name": "grow",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "Take the remaining space of the parent."
+    }
+   ],
+   "variants": [
+    "gap",
+    "justify between",
+    "wrap"
+   ],
+   "states": [],
+   "tokens": [],
+   "uses": [],
+   "do": [
+    "칩이 여러 개면 wrap"
+   ],
+   "dont": [
+    "오른쪽 값이 밀려나지 않게 긴 글자 옆에는 ListRow의 trailing을 쓴다"
+   ],
+   "example": "<Row justify=\"between\"><Text weight=\"bold\">합계</Text><Text weight=\"bold\">12,500원</Text></Row>"
+  },
+  {
+   "name": "Spacer",
+   "purpose": "빈 공간. size를 주면 고정 간격, 안 주면 남는 공간을 채운다.",
+   "props": [
+    {
+     "name": "size",
+     "type": "SpaceStep",
+     "required": false,
+     "description": "Fixed size from the spacing scale. Leave empty to fill the remaining space."
+    }
+   ],
+   "variants": [
+    "size",
+    "(없음) = 남는 공간"
+   ],
+   "states": [],
+   "tokens": [],
+   "uses": [],
+   "do": [
+    "Row 안에서 오른쪽 끝으로 밀 때 쓴다"
+   ],
+   "dont": [],
+   "example": "<Row><Text>제목</Text><Spacer /><IconButton icon={Pencil} accessibilityLabel=\"수정\" /></Row>"
+  },
+  {
+   "name": "Divider",
+   "purpose": "구분선.",
+   "props": [
+    {
+     "name": "inset",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "Start the line after the screen padding."
+    }
+   ],
+   "variants": [
+    "inset"
+   ],
+   "states": [],
+   "tokens": [
+    "color.hairline",
+    "space.lg"
+   ],
+   "uses": [],
+   "do": [
+    "관련 없는 묶음 사이에만 쓴다"
+   ],
+   "dont": [
+    "모든 줄 사이에 습관처럼 넣지 않는다 (ListRow가 이미 divider를 가짐)"
+   ],
+   "example": "<Divider />"
+  },
+  {
+   "name": "Button",
+   "purpose": "누르면 동작이 일어나는 큰 버튼. 화면의 주요 동작은 primary 하나만.",
+   "props": [
+    {
+     "name": "label",
+     "type": "string",
+     "required": true,
+     "description": "What the button does, as a verb: \"주문하기\", \"저장\"."
+    },
+    {
+     "name": "onPress",
+     "type": "() => void",
+     "required": false,
+     "description": ""
+    },
+    {
+     "name": "variant",
+     "type": "'primary' | 'secondary' | 'ghost' | 'danger'",
+     "required": false,
+     "default": "\"primary\"",
+     "description": "primary = the one main action; secondary = other actions; ghost = low emphasis; danger = destructive."
+    },
+    {
+     "name": "size",
+     "type": "'sm' | 'md' | 'lg'",
+     "required": false,
+     "default": "\"md\"",
+     "description": "Heights 44, 48, 56."
+    },
+    {
+     "name": "loading",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "Shows a spinner and ignores taps. Keep the label."
+    },
+    {
+     "name": "disabled",
+     "type": "boolean",
+     "required": false,
+     "description": ""
+    },
+    {
+     "name": "disabledReason",
+     "type": "string",
+     "required": false,
+     "description": "Shown under a disabled button so it is never silently dead: \"이름을 입력하면 저장할 수 있어요\"."
+    },
+    {
+     "name": "icon",
+     "type": "LucideIcon",
+     "required": false,
+     "description": "A lucide icon component."
+    },
+    {
+     "name": "iconPosition",
+     "type": "'left' | 'right'",
+     "required": false,
+     "default": "\"left\"",
+     "description": ""
+    },
+    {
+     "name": "fullWidth",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "Stretch to the full width of the parent."
+    }
+   ],
+   "variants": [
+    "primary",
+    "secondary",
+    "ghost",
+    "danger",
+    "size sm 44 / md 48 / lg 56",
+    "icon 왼쪽/오른쪽",
+    "fullWidth"
+   ],
+   "states": [
+    "눌림",
+    "포커스",
+    "disabled (disabledReason으로 이유 표시)",
+    "loading (스피너, 눌러도 무반응)"
+   ],
+   "tokens": [
+    "borderWidth",
+    "color.border",
+    "color.danger",
+    "color.onDanger",
+    "color.onPrimary",
+    "color.primary",
+    "color.surface",
+    "color.surfaceAlt",
+    "color.text",
+    "color.textMuted",
+    "elevation",
+    "minTouch",
+    "radius.md",
+    "space.lg",
+    "space.sm",
+    "space.xl",
+    "space.xs",
+    "type.caption"
+   ],
+   "uses": [
+    "Text"
+   ],
+   "do": [
+    "라벨은 결과를 말하는 동사: \"주문하기\", \"저장\"",
+    "비활성이면 disabledReason을 꼭 준다",
+    "저장 중에는 loading"
+   ],
+   "dont": [
+    "라벨을 \"확인\", \"OK\"로 두지 않는다",
+    "danger를 primary 바로 옆에 붙여 두지 않는다 (간격 md 이상)"
+   ],
+   "example": "<Button label=\"저장\" onPress={save} loading={saving} disabled={!name} disabledReason=\"이름을 입력하면 저장할 수 있어요\" />"
+  },
+  {
+   "name": "IconButton",
+   "purpose": "아이콘만 있는 44pt 버튼. 닫기, 뒤로, 좋아요 같은 곳.",
+   "props": [
+    {
+     "name": "icon",
+     "type": "LucideIcon",
+     "required": true,
+     "description": ""
+    },
+    {
+     "name": "accessibilityLabel",
+     "type": "string",
+     "required": true,
+     "description": "Required: an icon alone says nothing to a screen reader. \"닫기\", \"수량 늘리기\"."
+    },
+    {
+     "name": "onPress",
+     "type": "() => void",
+     "required": false,
+     "description": ""
+    },
+    {
+     "name": "variant",
+     "type": "'ghost' | 'tonal' | 'filled'",
+     "required": false,
+     "default": "\"ghost\"",
+     "description": "ghost = bare icon; tonal = soft background; filled = main colour."
+    },
+    {
+     "name": "size",
+     "type": "'md' | 'lg'",
+     "required": false,
+     "default": "\"md\"",
+     "description": "Square size 44 or 52."
+    },
+    {
+     "name": "selected",
+     "type": "boolean",
+     "required": false,
+     "description": "Shows the on state for toggles (favourite, filter)."
+    },
+    {
+     "name": "disabled",
+     "type": "boolean",
+     "required": false,
+     "description": ""
+    }
+   ],
+   "variants": [
+    "ghost",
+    "tonal",
+    "filled",
+    "md 44 / lg 52",
+    "selected (켜짐 표시)"
+   ],
+   "states": [
+    "눌림",
+    "포커스",
+    "disabled",
+    "selected"
+   ],
+   "tokens": [
+    "color.onPrimary",
+    "color.primary",
+    "color.surfaceAlt",
+    "color.text",
+    "minTouch",
+    "radius.md"
+   ],
+   "uses": [],
+   "do": [
+    "accessibilityLabel은 타입상 필수. 무엇을 하는지 적는다: \"닫기\""
+   ],
+   "dont": [
+    "아이콘 크기를 키워서 눌림 영역을 흉내 내지 않는다"
+   ],
+   "example": "<IconButton icon={X} accessibilityLabel=\"닫기\" onPress={close} />"
+  },
+  {
+   "name": "BottomBar",
+   "purpose": "화면 아래에 붙는 주요 동작 줄. 요약(개수, 합계)과 큰 버튼.",
+   "props": [
+    {
+     "name": "label",
+     "type": "string",
+     "required": true,
+     "description": "The one main action of the screen, as a verb: \"주문하기\"."
+    },
+    {
+     "name": "onPress",
+     "type": "() => void",
+     "required": false,
+     "description": ""
+    },
+    {
+     "name": "summary",
+     "type": "string",
+     "required": false,
+     "description": "What the action will do, so the number is visible before the tap: \"3개 · 12,500원\"."
+    },
+    {
+     "name": "loading",
+     "type": "boolean",
+     "required": false,
+     "description": ""
+    },
+    {
+     "name": "disabled",
+     "type": "boolean",
+     "required": false,
+     "description": ""
+    },
+    {
+     "name": "disabledReason",
+     "type": "string",
+     "required": false,
+     "description": ""
+    }
+   ],
+   "variants": [
+    "summary 있음/없음"
+   ],
+   "states": [
+    "disabled + 이유",
+    "loading"
+   ],
+   "tokens": [
+    "color.hairline",
+    "color.surface",
+    "color.textMuted",
+    "elevation",
+    "space.lg",
+    "space.md",
+    "space.xs",
+    "type.body",
+    "type.caption"
+   ],
+   "uses": [
+    "Text",
+    "Button"
+   ],
+   "do": [
+    "Screen의 footer에 넣는다",
+    "장바구니처럼 숫자가 있으면 summary에 보여 준다"
+   ],
+   "dont": [
+    "BottomBar를 Screen 밖에서 position absolute로 띄우지 않는다"
+   ],
+   "example": "<Screen footer={<BottomBar label=\"주문하기\" summary=\"3개 · 12,500원\" onPress={order} />}>...</Screen>"
+  },
+  {
+   "name": "TextField",
+   "purpose": "글자 입력칸. 라벨이 항상 위에 보이고, 도움말과 오류가 칸 바로 아래에 나온다.",
+   "props": [
+    {
+     "name": "label",
+     "type": "string",
+     "required": true,
+     "description": "Always visible above the field. A placeholder is not a label."
+    },
+    {
+     "name": "value",
+     "type": "string",
+     "required": true,
+     "description": ""
+    },
+    {
+     "name": "onChangeText",
+     "type": "(v: string) => void",
+     "required": true,
+     "description": ""
+    },
+    {
+     "name": "placeholder",
+     "type": "string",
+     "required": false,
+     "description": ""
+    },
+    {
+     "name": "helper",
+     "type": "string",
+     "required": false,
+     "description": "Grey hint under the field."
+    },
+    {
+     "name": "error",
+     "type": "string",
+     "required": false,
+     "description": "Plain-Korean fix instruction. Replaces the helper and turns the field red, with an icon (never colour alone)."
+    },
+    {
+     "name": "required",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "Adds a red * to the label."
+    },
+    {
+     "name": "multiline",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "Several lines."
+    },
+    {
+     "name": "secure",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "Password field with a show/hide button."
+    },
+    {
+     "name": "disabled",
+     "type": "boolean",
+     "required": false,
+     "description": ""
+    },
+    {
+     "name": "keyboardType",
+     "type": "'default' | 'number-pad' | 'phone-pad' | 'email-address' | 'decimal-pad'",
+     "required": false,
+     "description": ""
+    },
+    {
+     "name": "maxLength",
+     "type": "number",
+     "required": false,
+     "description": ""
+    },
+    {
+     "name": "onSubmitEditing",
+     "type": "() => void",
+     "required": false,
+     "description": ""
+    }
+   ],
+   "variants": [
+    "multiline",
+    "secure (보기/숨기기 버튼)",
+    "required 표시",
+    "keyboardType"
+   ],
+   "states": [
+    "포커스 (테두리 굵게)",
+    "error (빨간 테두리 + 아이콘 + 문장)",
+    "disabled",
+    "helper"
+   ],
+   "tokens": [
+    "borderWidth",
+    "color.border",
+    "color.danger",
+    "color.focus",
+    "color.surface",
+    "color.text",
+    "color.textMuted",
+    "minTouch",
+    "radius.md",
+    "space.md",
+    "space.sm",
+    "space.xs",
+    "type.body",
+    "type.caption",
+    "type.label"
+   ],
+   "uses": [
+    "Text",
+    "IconButton"
+   ],
+   "do": [
+    "오류는 고치는 방법을 말한다: \"전화번호는 숫자 10~11자리로 입력해 주세요\"",
+    "실패해도 입력값을 지우지 않는다",
+    "오류는 칸을 벗어나거나 제출한 뒤에 보여 준다"
+   ],
+   "dont": [
+    "placeholder를 라벨 대신 쓰지 않는다",
+    "\"Invalid input\" 같은 영어 문구"
+   ],
+   "example": "<TextField label=\"이름\" required value={name} onChangeText={setName} error={touched && !name ? \"이름을 입력해 주세요\" : undefined} />"
+  },
+  {
+   "name": "SwitchRow",
+   "purpose": "켜고 끄는 설정 한 줄. 줄 전체가 누르는 곳이다.",
+   "props": [
+    {
+     "name": "title",
+     "type": "string",
+     "required": true,
+     "description": ""
+    },
+    {
+     "name": "description",
+     "type": "string",
+     "required": false,
+     "description": "One line saying what changes when it is on."
+    },
+    {
+     "name": "value",
+     "type": "boolean",
+     "required": true,
+     "description": ""
+    },
+    {
+     "name": "onValueChange",
+     "type": "(v: boolean) => void",
+     "required": true,
+     "description": ""
+    },
+    {
+     "name": "disabled",
+     "type": "boolean",
+     "required": false,
+     "description": ""
+    }
+   ],
+   "variants": [
+    "description 있음/없음"
+   ],
+   "states": [
+    "켜짐",
+    "꺼짐",
+    "눌림",
+    "포커스",
+    "disabled"
+   ],
+   "tokens": [
+    "borderWidth",
+    "color.border",
+    "color.onPrimary",
+    "color.primary",
+    "color.surfaceAlt",
+    "color.textMuted",
+    "density.rowPad",
+    "radius.pill",
+    "radius.sm",
+    "space.md",
+    "type.body",
+    "type.caption"
+   ],
+   "uses": [
+    "Text"
+   ],
+   "do": [
+    "description에 켜면 무엇이 바뀌는지 한 줄"
+   ],
+   "dont": [
+    "실제로 하지 않는 일을 약속하지 않는다 (알림 기능이 없으면 \"알림 받기\"를 만들지 않는다)"
+   ],
+   "example": "<SwitchRow title=\"맨 위에 고정\" description=\"공지처럼 맨 위에 보여요\" value={pinned} onValueChange={setPinned} />"
+  },
+  {
+   "name": "Stepper",
+   "purpose": "수량을 올리고 내리는 − 숫자 + 묶음. 버튼이 각각 44pt.",
+   "props": [
+    {
+     "name": "value",
+     "type": "number",
+     "required": true,
+     "description": ""
+    },
+    {
+     "name": "onChange",
+     "type": "(n: number) => void",
+     "required": true,
+     "description": ""
+    },
+    {
+     "name": "label",
+     "type": "string",
+     "required": true,
+     "description": "What is being counted; read out by screen readers: \"아이스 라떼 수량\"."
+    },
+    {
+     "name": "min",
+     "type": "number",
+     "required": false,
+     "default": "0",
+     "description": ""
+    },
+    {
+     "name": "max",
+     "type": "number",
+     "required": false,
+     "default": "99",
+     "description": ""
+    },
+    {
+     "name": "step",
+     "type": "number",
+     "required": false,
+     "default": "1",
+     "description": ""
+    }
+   ],
+   "variants": [
+    "min / max / step"
+   ],
+   "states": [
+    "최소/최대에서 해당 버튼 비활성",
+    "눌림",
+    "포커스"
+   ],
+   "tokens": [
+    "borderWidth",
+    "color.border",
+    "color.surface",
+    "radius.md",
+    "type.body"
+   ],
+   "uses": [
+    "Text",
+    "IconButton"
+   ],
+   "do": [
+    "label에 \"아이스 라떼 수량\"처럼 무엇의 수량인지 적는다"
+   ],
+   "dont": [
+    "직접 숫자를 입력하게 하는 곳에는 쓰지 않는다 (TextField)"
+   ],
+   "example": "<Stepper label=\"아이스 라떼 수량\" value={qty} onChange={setQty} max={9} />"
+  },
+  {
+   "name": "SegmentedTabs",
+   "purpose": "같은 화면 안에서 보기를 바꾸는 탭 (커피/음료/디저트).",
+   "props": [
+    {
+     "name": "options",
+     "type": "{ value: string; label: string }[]",
+     "required": true,
+     "description": ""
+    },
+    {
+     "name": "value",
+     "type": "string",
+     "required": true,
+     "description": ""
+    },
+    {
+     "name": "onChange",
+     "type": "(v: string) => void",
+     "required": true,
+     "description": ""
+    },
+    {
+     "name": "scrollable",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "Few options share the width; many options scroll sideways."
+    }
+   ],
+   "variants": [
+    "고정 폭 (2~4개)",
+    "scrollable (많을 때)"
+   ],
+   "states": [
+    "선택됨",
+    "눌림",
+    "포커스"
+   ],
+   "tokens": [
+    "color.surfaceAlt",
+    "radius.md",
+    "space.xs"
+   ],
+   "uses": [],
+   "do": [
+    "항목은 짧은 단어",
+    "5개 넘으면 scrollable"
+   ],
+   "dont": [
+    "화면 이동(하단 탭)에는 쓰지 않는다"
+   ],
+   "example": "<SegmentedTabs options={[{value:\"coffee\",label:\"커피\"},{value:\"drink\",label:\"음료\"}]} value={cat} onChange={setCat} />"
+  },
+  {
+   "name": "Card",
+   "purpose": "관련된 내용을 하나로 묶는 상자.",
+   "props": [
+    {
+     "name": "children",
+     "type": "React.ReactNode",
+     "required": true,
+     "description": ""
+    },
+    {
+     "name": "variant",
+     "type": "'raised' | 'outlined' | 'filled'",
+     "required": false,
+     "default": "\"raised\"",
+     "description": "raised = shadow (or a 2px outline in flat moods); outlined = thin edge; filled = tinted background."
+    },
+    {
+     "name": "padding",
+     "type": "SpaceStep",
+     "required": false,
+     "default": "\"lg\"",
+     "description": ""
+    },
+    {
+     "name": "onPress",
+     "type": "undefined | () => void",
+     "required": false,
+     "description": ""
+    },
+    {
+     "name": "accessibilityLabel",
+     "type": "undefined | string",
+     "required": false,
+     "description": ""
+    }
+   ],
+   "variants": [
+    "raised (그림자 또는 또렷 분위기에서는 테두리)",
+    "outlined",
+    "filled",
+    "onPress (눌러서 열기)",
+    "padding"
+   ],
+   "states": [
+    "눌림",
+    "포커스"
+   ],
+   "tokens": [
+    "borderWidth",
+    "color.border",
+    "color.hairline",
+    "color.surface",
+    "color.surfaceAlt",
+    "elevation",
+    "radius.lg"
+   ],
+   "uses": [],
+   "do": [
+    "눌리는 카드는 accessibilityLabel이 타입상 필수",
+    "ListRow를 담을 때는 padding=\"none\""
+   ],
+   "dont": [
+    "카드 안에 카드를 넣지 않는다"
+   ],
+   "example": "<Card padding=\"none\"><ListRow title=\"공지\" chevron onPress={open} /></Card>"
+  },
+  {
+   "name": "ListRow",
+   "purpose": "목록의 한 줄. 왼쪽 그림, 제목과 부제목, 오른쪽 값, 화살표.",
+   "props": [
+    {
+     "name": "title",
+     "type": "string",
+     "required": true,
+     "description": ""
+    },
+    {
+     "name": "subtitle",
+     "type": "string",
+     "required": false,
+     "description": ""
+    },
+    {
+     "name": "leading",
+     "type": "React.ReactNode",
+     "required": false,
+     "description": "Left side: an <Avatar>, <ImageSlot> or icon."
+    },
+    {
+     "name": "trailing",
+     "type": "React.ReactNode",
+     "required": false,
+     "description": "Right side: a price, <Badge>, <Stepper> or switch. Stays visible however long the title is."
+    },
+    {
+     "name": "chevron",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "Arrow showing that the row opens something."
+    },
+    {
+     "name": "onPress",
+     "type": "() => void",
+     "required": false,
+     "description": "Makes the whole row a button."
+    },
+    {
+     "name": "titleLines",
+     "type": "number",
+     "required": false,
+     "description": "Cut the title after this many lines. Leave empty to wrap fully."
+    },
+    {
+     "name": "subtitleLines",
+     "type": "number",
+     "required": false,
+     "description": ""
+    },
+    {
+     "name": "divider",
+     "type": "boolean",
+     "required": false,
+     "default": "true",
+     "description": "Line under the row."
+    }
+   ],
+   "variants": [
+    "leading",
+    "trailing",
+    "chevron",
+    "onPress",
+    "titleLines",
+    "divider"
+   ],
+   "states": [
+    "눌림",
+    "포커스",
+    "긴 제목은 줄바꿈 또는 titleLines로 줄임"
+   ],
+   "tokens": [
+    "color.surfaceAlt",
+    "color.textMuted",
+    "density.rowPad",
+    "minTouch",
+    "space.lg",
+    "space.md",
+    "type.body",
+    "type.caption"
+   ],
+   "uses": [
+    "Text",
+    "Divider"
+   ],
+   "do": [
+    "긴 이름이 올 수 있는 곳이니 오른쪽 값(가격, 상태)은 trailing에 둔다. 밀려나지 않는다"
+   ],
+   "dont": [
+    "줄 높이를 고정하지 않는다"
+   ],
+   "example": "<ListRow title=\"아메리카노\" subtitle=\"4,000원\" trailing={<Stepper label=\"아메리카노 수량\" value={q} onChange={setQ} />} />"
+  },
+  {
+   "name": "List",
+   "purpose": "목록 전체. 로딩, 비어 있음, 오류, 내용 네 상태를 빠뜨릴 수 없게 만든 틀.",
+   "props": [
+    {
+     "name": "data",
+     "type": "T[]",
+     "required": true,
+     "description": "Items to show. Keep passing the old array while loading again, so old data stays on screen."
+    },
+    {
+     "name": "loading",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "First load in progress."
+    },
+    {
+     "name": "error",
+     "type": "string | null",
+     "required": false,
+     "description": "Plain-Korean sentence of what failed. Shows the error state."
+    },
+    {
+     "name": "onRetry",
+     "type": "() => void",
+     "required": true,
+     "description": "Required: what \"다시 불러오기\" does."
+    },
+    {
+     "name": "empty",
+     "type": "{ title: string; description?: string; actionLabel?: string; onAction?: () => void }",
+     "required": true,
+     "description": "Required: what to show when there is nothing yet."
+    },
+    {
+     "name": "renderItem",
+     "type": "(item: T, index: number) => React.ReactElement",
+     "required": true,
+     "description": ""
+    },
+    {
+     "name": "keyExtractor",
+     "type": "(item: T) => string",
+     "required": true,
+     "description": "Required: a stable id, never the index."
+    },
+    {
+     "name": "onRefresh",
+     "type": "() => void",
+     "required": false,
+     "description": "Pull to refresh."
+    },
+    {
+     "name": "refreshing",
+     "type": "boolean",
+     "required": false,
+     "description": ""
+    },
+    {
+     "name": "inline",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "Render rows in place instead of in a virtual list. Only for short lists (under about 20 rows) inside a scrolling <Screen>."
+    },
+    {
+     "name": "skeletonRows",
+     "type": "number",
+     "required": false,
+     "default": "4",
+     "description": "Placeholder rows while loading."
+    }
+   ],
+   "variants": [
+    "가상 목록 (기본)",
+    "inline (짧은 목록)"
+   ],
+   "states": [
+    "loading (자리표시 줄)",
+    "empty (EmptyState)",
+    "error (다시 불러오기)",
+    "content",
+    "새로고침 중에도 기존 데이터를 유지"
+   ],
+   "tokens": [
+    "color.primary",
+    "color.surfaceAlt",
+    "color.textMuted",
+    "density.rowPad",
+    "radius.md",
+    "radius.sm",
+    "space.lg",
+    "space.md",
+    "space.sm",
+    "space.xs",
+    "type.caption"
+   ],
+   "uses": [
+    "Text",
+    "EmptyState",
+    "Banner"
+   ],
+   "do": [
+    "empty에 이 화면이 무엇인지와 다음 행동을 적는다",
+    "keyExtractor는 고유 id"
+   ],
+   "dont": [
+    ".map으로 긴 목록을 직접 그리지 않는다",
+    "index를 key로 쓰지 않는다"
+   ],
+   "example": "<List data={posts} loading={loading} error={error} onRetry={load} empty={{title:\"아직 글이 없어요\",actionLabel:\"글쓰기\",onAction:write}} keyExtractor={p=>p.id} renderItem={p=><ListRow title={p.title} />} />"
+  },
+  {
+   "name": "Badge",
+   "purpose": "짧은 상태 표시 (공지, 취소됨, 준비 완료). 글자가 항상 같이 있다.",
+   "props": [
+    {
+     "name": "label",
+     "type": "string",
+     "required": true,
+     "description": ""
+    },
+    {
+     "name": "tone",
+     "type": "'neutral' | 'primary' | 'danger' | 'success' | 'warning'",
+     "required": false,
+     "default": "\"neutral\"",
+     "description": "Status is always the word plus a colour, never colour alone."
+    }
+   ],
+   "variants": [
+    "neutral",
+    "primary",
+    "danger",
+    "success (점)",
+    "warning (점)"
+   ],
+   "states": [],
+   "tokens": [
+    "color.danger",
+    "color.primary",
+    "color.success",
+    "color.surfaceAlt",
+    "color.warning",
+    "radius.pill",
+    "space.sm",
+    "space.xs",
+    "type.caption"
+   ],
+   "uses": [
+    "Text"
+   ],
+   "do": [
+    "색만으로 뜻을 전하지 않는다. 라벨 글자가 뜻을 말한다"
+   ],
+   "dont": [
+    "눌러지는 용도로 쓰지 않는다 (Tag)"
+   ],
+   "example": "<Badge label=\"준비 완료\" tone=\"success\" />"
+  },
+  {
+   "name": "Tag",
+   "purpose": "누르는 칩. 필터, 분류 선택.",
+   "props": [
+    {
+     "name": "label",
+     "type": "string",
+     "required": true,
+     "description": ""
+    },
+    {
+     "name": "selected",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "Chosen filter or category."
+    },
+    {
+     "name": "onPress",
+     "type": "() => void",
+     "required": false,
+     "description": ""
+    }
+   ],
+   "variants": [
+    "selected"
+   ],
+   "states": [
+    "선택됨",
+    "눌림",
+    "포커스"
+   ],
+   "tokens": [
+    "borderWidth",
+    "color.border",
+    "color.primary",
+    "color.surface",
+    "color.surfaceAlt",
+    "minTouch",
+    "radius.pill",
+    "space.md",
+    "space.xs",
+    "type.label"
+   ],
+   "uses": [
+    "Text"
+   ],
+   "do": [
+    "여러 개를 Row wrap으로 놓는다"
+   ],
+   "dont": [
+    "보기 전환에는 SegmentedTabs를 쓴다"
+   ],
+   "example": "<Row wrap gap=\"sm\"><Tag label=\"전체\" selected onPress={all} /><Tag label=\"공지\" onPress={notice} /></Row>"
+  },
+  {
+   "name": "Avatar",
+   "purpose": "사람이나 모임의 동그란 그림. 사진이 없거나 실패하면 이름의 첫 글자.",
+   "props": [
+    {
+     "name": "name",
+     "type": "string",
+     "required": true,
+     "description": "Used for the initial and the screen reader."
+    },
+    {
+     "name": "uri",
+     "type": "string",
+     "required": false,
+     "description": "Picture; if it fails or is missing the initial shows."
+    },
+    {
+     "name": "size",
+     "type": "'sm' | 'md' | 'lg'",
+     "required": false,
+     "default": "\"md\"",
+     "description": "40, 48 or 64."
+    }
+   ],
+   "variants": [
+    "sm 40 / md 48 / lg 64"
+   ],
+   "states": [
+    "사진 있음",
+    "사진 없음",
+    "사진 실패"
+   ],
+   "tokens": [
+    "color.surfaceAlt",
+    "color.textMuted",
+    "radius.pill"
+   ],
+   "uses": [
+    "Text"
+   ],
+   "do": [
+    "name은 꼭 준다 (화면 읽기 프로그램용)"
+   ],
+   "dont": [],
+   "example": "<Avatar name=\"김민준서현\" uri={member.photo} />"
+  },
+  {
+   "name": "ImageSlot",
+   "purpose": "사진 자리. 비율이 고정이라 로딩 중에 화면이 흔들리지 않고, 사진이 없어도 자리가 남는다.",
+   "props": [
+    {
+     "name": "alt",
+     "type": "string",
+     "required": true,
+     "description": "Describe the picture for screen readers: \"아이스 라떼 사진\"."
+    },
+    {
+     "name": "uri",
+     "type": "string",
+     "required": false,
+     "description": ""
+    },
+    {
+     "name": "ratio",
+     "type": "'1:1' | '4:3' | '16:9' | '3:4'",
+     "required": false,
+     "default": "\"4:3\"",
+     "description": "Width:height, fixed so the layout never jumps while loading."
+    },
+    {
+     "name": "width",
+     "type": "number",
+     "required": false,
+     "description": "Fixed width in points. Leave empty to fill the parent."
+    }
+   ],
+   "variants": [
+    "1:1",
+    "4:3",
+    "16:9",
+    "3:4",
+    "width"
+   ],
+   "states": [
+    "자리표시",
+    "불러옴",
+    "실패 (자리표시 유지)"
+   ],
+   "tokens": [
+    "color.surfaceAlt",
+    "color.textMuted",
+    "radius.md"
+   ],
+   "uses": [],
+   "do": [
+    "alt에 무엇의 사진인지 적는다"
+   ],
+   "dont": [
+    "사진이 없다고 영역을 없애지 않는다"
+   ],
+   "example": "<ImageSlot alt=\"아이스 라떼 사진\" ratio=\"1:1\" width={56} uri={item.photo} />"
+  },
+  {
+   "name": "EmptyState",
+   "purpose": "내용이 없거나 불러오지 못했을 때의 안내. 아이콘, 제목, 설명, 다음 행동 하나.",
+   "props": [
+    {
+     "name": "title",
+     "type": "string",
+     "required": true,
+     "description": "What this place is for, in a friendly sentence: \"아직 기록이 없어요\"."
+    },
+    {
+     "name": "description",
+     "type": "string",
+     "required": false,
+     "description": ""
+    },
+    {
+     "name": "actionLabel",
+     "type": "string",
+     "required": false,
+     "description": "One natural next step: \"첫 기록 남기기\"."
+    },
+    {
+     "name": "onAction",
+     "type": "() => void",
+     "required": false,
+     "description": ""
+    },
+    {
+     "name": "tone",
+     "type": "'empty' | 'error'",
+     "required": false,
+     "default": "\"empty\"",
+     "description": "error shows a warning icon; empty shows an inbox."
+    },
+    {
+     "name": "icon",
+     "type": "LucideIcon",
+     "required": false,
+     "description": ""
+    }
+   ],
+   "variants": [
+    "empty",
+    "error"
+   ],
+   "states": [],
+   "tokens": [
+    "color.danger",
+    "color.primary",
+    "color.surfaceAlt",
+    "color.textMuted",
+    "radius.pill",
+    "space.lg",
+    "space.md",
+    "space.xxl",
+    "type.body",
+    "type.title"
+   ],
+   "uses": [
+    "Text",
+    "Button"
+   ],
+   "do": [
+    "\"없음\"만 쓰지 말고 이 자리가 무엇을 위한 곳인지 말한다",
+    "자연스러운 다음 행동이 있으면 actionLabel"
+   ],
+   "dont": [
+    "오류 코드나 영어 메시지를 보이지 않는다"
+   ],
+   "example": "<EmptyState title=\"아직 주문이 없어요\" description=\"첫 주문이 들어오면 여기에 보여요\" />"
+  },
+  {
+   "name": "Banner",
+   "purpose": "화면 위쪽에 계속 보이는 안내. 정보, 주의, 오류.",
+   "props": [
+    {
+     "name": "tone",
+     "type": "'info' | 'warn' | 'error'",
+     "required": false,
+     "default": "\"info\"",
+     "description": ""
+    },
+    {
+     "name": "message",
+     "type": "string",
+     "required": true,
+     "description": ""
+    },
+    {
+     "name": "title",
+     "type": "string",
+     "required": false,
+     "description": ""
+    },
+    {
+     "name": "action",
+     "type": "{ label: string; onPress: () => void }",
+     "required": false,
+     "description": ""
+    },
+    {
+     "name": "onDismiss",
+     "type": "() => void",
+     "required": false,
+     "description": "Adds a close button."
+    }
+   ],
+   "variants": [
+    "info",
+    "warn",
+    "error",
+    "title",
+    "action",
+    "onDismiss"
+   ],
+   "states": [],
+   "tokens": [
+    "color.danger",
+    "color.primary",
+    "color.surfaceAlt",
+    "color.warning",
+    "radius.md",
+    "space.md",
+    "space.xs",
+    "type.body",
+    "type.label"
+   ],
+   "uses": [
+    "Text",
+    "Button",
+    "IconButton"
+   ],
+   "do": [
+    "오류는 무엇이 안 됐고 입력은 그대로라는 것까지 말한다"
+   ],
+   "dont": [
+    "잠깐 보이고 사라질 알림에는 쓰지 않는다 (Toast)"
+   ],
+   "example": "<Banner tone=\"warn\" message=\"바스크 치즈케이크가 3조각 남았어요\" />"
+  },
+  {
+   "name": "ConfirmDialog",
+   "purpose": "되돌리기 어려운 동작 전 확인창. 결과를 한 줄씩 적어 눈먼 확인이 안 되게 한다.",
+   "props": [
+    {
+     "name": "visible",
+     "type": "boolean",
+     "required": true,
+     "description": ""
+    },
+    {
+     "name": "title",
+     "type": "string",
+     "required": true,
+     "description": "Name the thing: \"'아이스 라떼' 메뉴를 삭제할까요?\"."
+    },
+    {
+     "name": "consequences",
+     "type": "[string, ...string[]]",
+     "required": true,
+     "description": "What will really happen, one line each. At least one is required, so a delete cannot be confirmed blind."
+    },
+    {
+     "name": "confirmLabel",
+     "type": "string",
+     "required": true,
+     "description": "The outcome as a verb: \"삭제\", \"주문 취소\". Never \"확인\"."
+    },
+    {
+     "name": "cancelLabel",
+     "type": "string",
+     "required": false,
+     "default": "\"취소\"",
+     "description": ""
+    },
+    {
+     "name": "onConfirm",
+     "type": "() => void",
+     "required": true,
+     "description": ""
+    },
+    {
+     "name": "onCancel",
+     "type": "() => void",
+     "required": true,
+     "description": ""
+    },
+    {
+     "name": "destructive",
+     "type": "boolean",
+     "required": false,
+     "default": "true",
+     "description": "Red confirm button."
+    }
+   ],
+   "variants": [
+    "destructive (기본, 빨간 확인 버튼)",
+    "destructive={false}"
+   ],
+   "states": [
+    "열림/닫힘",
+    "바깥 누르면 취소"
+   ],
+   "tokens": [
+    "borderWidth",
+    "color.border",
+    "color.overlay",
+    "color.surface",
+    "color.textMuted",
+    "elevation",
+    "radius.lg",
+    "space.lg",
+    "space.md",
+    "space.sm",
+    "space.xl",
+    "type.body",
+    "type.title"
+   ],
+   "uses": [
+    "Text",
+    "Button"
+   ],
+   "do": [
+    "제목에 대상을 적는다: \"'아이스 라떼' 메뉴를 삭제할까요?\"",
+    "confirmLabel은 결과 동사: \"삭제\"",
+    "consequences는 최소 한 줄이 타입으로 강제된다"
+   ],
+   "dont": [
+    "모든 동작에 확인창을 달지 않는다. 심각하거나 되돌리기 어려운 것만"
+   ],
+   "example": "<ConfirmDialog visible={open} title=\"메뉴를 삭제할까요?\" consequences={[\"메뉴판에서 바로 사라져요\"]} confirmLabel=\"삭제\" onConfirm={del} onCancel={close} />"
+  },
+  {
+   "name": "ToastProvider",
+   "purpose": "토스트를 띄울 자리. 앱 맨 위에 한 번만 둔다.",
+   "props": [
+    {
+     "name": "children",
+     "type": "React.ReactNode",
+     "required": true,
+     "description": ""
+    },
+    {
+     "name": "bottomOffset",
+     "type": "number",
+     "required": false,
+     "description": ""
+    }
+   ],
+   "variants": [
+    "bottomOffset (BottomBar 높이만큼)"
+   ],
+   "states": [],
+   "tokens": [
+    "color.inverse",
+    "color.text",
+    "elevation",
+    "minTouch",
+    "radius.md",
+    "space.lg",
+    "space.md",
+    "space.sm",
+    "type.body"
+   ],
+   "uses": [
+    "Text",
+    "BottomBar"
+   ],
+   "do": [
+    "BottomBar가 있는 화면이면 bottomOffset으로 가리지 않게 한다"
+   ],
+   "dont": [],
+   "example": "<ToastProvider bottomOffset={96}><App /></ToastProvider>"
+  },
+  {
+   "name": "useToast",
+   "purpose": "잠깐 보이는 알림을 띄운다. 되돌리기는 정확히 한 동작만 되돌린다.",
+   "props": [],
+   "variants": [
+    "message만",
+    "message + undo"
+   ],
+   "states": [
+    "6초(되돌리기) / 4초 뒤 사라짐",
+    "한 번에 하나"
+   ],
+   "tokens": [],
+   "uses": [
+    "ToastProvider"
+   ],
+   "do": [
+    "\"메뉴 1개를 삭제했어요 [되돌리기]\"처럼 무엇을 했는지 말한다",
+    "onUndo는 그 한 가지를 위치와 값까지 그대로 복원한다"
+   ],
+   "dont": [
+    "되돌릴 수 없는 일에 되돌리기를 달지 않는다"
+   ],
+   "example": "const toast = useToast(); toast.show({ message: \"메뉴 1개를 삭제했어요\", undo: { onUndo: restore } });"
+  },
+  {
+   "name": "Sheet",
+   "purpose": "아래에서 올라오는 시트 (장바구니, 선택 목록). @gorhom/bottom-sheet를 토큰으로 입힘.",
+   "props": [
+    {
+     "name": "visible",
+     "type": "boolean",
+     "required": true,
+     "description": ""
+    },
+    {
+     "name": "onClose",
+     "type": "() => void",
+     "required": true,
+     "description": "Called when the user drags it down or taps outside. Set `visible` to false here."
+    },
+    {
+     "name": "title",
+     "type": "string",
+     "required": false,
+     "description": ""
+    },
+    {
+     "name": "children",
+     "type": "React.ReactNode",
+     "required": true,
+     "description": ""
+    },
+    {
+     "name": "size",
+     "type": "'content' | 'half' | 'full'",
+     "required": false,
+     "default": "\"content\"",
+     "description": "content = as tall as its content; half = 50% of the screen; full = 92%."
+    },
+    {
+     "name": "scroll",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "Make the content scroll (use with half or full)."
+    }
+   ],
+   "variants": [
+    "size content / half / full",
+    "scroll"
+   ],
+   "states": [
+    "열림/닫힘",
+    "아래로 끌어 닫기",
+    "바깥 누르면 닫기"
+   ],
+   "tokens": [
+    "borderWidth",
+    "color.border",
+    "color.overlay",
+    "color.surface",
+    "color.textMuted",
+    "elevation",
+    "minTouch",
+    "radius.lg",
+    "space.lg",
+    "space.md",
+    "space.xl",
+    "type.title"
+   ],
+   "uses": [
+    "Text",
+    "IconButton"
+   ],
+   "do": [
+    "visible과 onClose로 제어한다",
+    "화면 맨 바깥(Screen 형제)에 둔다"
+   ],
+   "dont": [
+    "ScrollView 안에 두지 않는다"
+   ],
+   "example": "<Sheet visible={open} onClose={() => setOpen(false)} title=\"내 주문\">...</Sheet>"
+  },
+  {
+   "name": "Calendar",
+   "purpose": "달력에서 날짜 고르기. react-native-calendars를 토큰으로 입힘. 한국어, 날짜 칸 44pt.",
+   "props": [
+    {
+     "name": "selected",
+     "type": "string",
+     "required": false,
+     "description": "Chosen day as \"2026-12-14\"."
+    },
+    {
+     "name": "onSelect",
+     "type": "(date: string) => void",
+     "required": true,
+     "description": ""
+    },
+    {
+     "name": "marked",
+     "type": "string[]",
+     "required": false,
+     "description": "Days that have something on them (shown with a dot)."
+    },
+    {
+     "name": "minDate",
+     "type": "string",
+     "required": false,
+     "description": "Earliest pickable day, \"2026-12-10\"."
+    },
+    {
+     "name": "maxDate",
+     "type": "string",
+     "required": false,
+     "description": ""
+    },
+    {
+     "name": "month",
+     "type": "string",
+     "required": false,
+     "description": "Month to show first, any day of it. Defaults to the selected day."
+    }
+   ],
+   "variants": [
+    "selected",
+    "marked (점)",
+    "minDate / maxDate"
+   ],
+   "states": [
+    "선택됨",
+    "오늘 (테두리)",
+    "선택할 수 없는 날"
+   ],
+   "tokens": [
+    "borderWidth",
+    "color.border",
+    "color.hairline",
+    "color.onPrimary",
+    "color.primary",
+    "color.surface",
+    "color.text",
+    "color.textMuted",
+    "elevation",
+    "minTouch",
+    "radius.lg",
+    "radius.pill",
+    "space.sm"
+   ],
+   "uses": [],
+   "do": [
+    "날짜는 \"2026-12-14\" 문자열",
+    "예약처럼 과거를 막을 때 minDate"
+   ],
+   "dont": [
+    "날짜를 글자로만 입력받는 곳이 멀리 있을 수 있으면 TextField도 함께 제공"
+   ],
+   "example": "<Calendar selected={day} onSelect={setDay} minDate=\"2026-12-10\" marked={bookedDays} />"
+  },
+  {
+   "name": "TokenProvider",
+   "purpose": "분위기, 라이트/다크, 밀도를 모든 부품에 전달한다. 앱 맨 위에 한 번.",
+   "props": [
+    {
+     "name": "mood",
+     "type": "string",
+     "required": true,
+     "description": ""
+    },
+    {
+     "name": "scheme",
+     "type": "Scheme",
+     "required": true,
+     "description": ""
+    },
+    {
+     "name": "density",
+     "type": "Density",
+     "required": false,
+     "description": ""
+    },
+    {
+     "name": "children",
+     "type": "React.ReactNode",
+     "required": true,
+     "description": ""
+    }
+   ],
+   "variants": [
+    "mood: cozy | clean | sharp",
+    "scheme",
+    "density"
+   ],
+   "states": [],
+   "tokens": [],
+   "uses": [],
+   "do": [
+    "useTokens()로 읽는 값은 t.c.*, t.s.*, t.r.*, t.type.*, t.elev"
+   ],
+   "dont": [
+    "Provider 없이 부품을 쓰지 않는다 (오류가 난다)"
+   ],
+   "example": "<TokenProvider mood=\"cozy\" scheme=\"light\" density=\"comfortable\"><App /></TokenProvider>"
+  },
+  {
+   "name": "useTokens",
+   "purpose": "부품에 없는 모양이 꼭 필요할 때 토큰 값을 읽는다. 색과 간격은 여기서만 가져온다.",
+   "props": [],
+   "variants": [
+    "t.c.* 색",
+    "t.s.* 간격",
+    "t.r.* 둥글기",
+    "t.type.* 글자",
+    "t.elev[0..3] 그림자",
+    "t.minTouch 44"
+   ],
+   "states": [],
+   "tokens": [],
+   "uses": [
+    "TokenProvider"
+   ],
+   "do": [
+    "정말 부품으로 안 될 때만 쓴다. 쓰더라도 값은 토큰에서 읽는다"
+   ],
+   "dont": [
+    "#색상이나 숫자를 직접 적지 않는다"
+   ],
+   "example": "const t = useTokens(); <View style={{ backgroundColor: t.c.surfaceAlt, padding: t.s.md }} />"
+  }
+ ]
+}

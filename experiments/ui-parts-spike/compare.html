@@ -1,0 +1,6 @@
+<!doctype html><meta charset="utf-8"><title>A / B / C</title>
+<style>body{margin:8px;display:flex;gap:10px;font:12px system-ui}iframe{width:390px;height:900px;border:1px solid #888;border-radius:6px}</style>
+<script>
+const h=new URLSearchParams(location.hash.slice(1));
+for(const v of ['a','b','c']) document.write('<iframe src="dist/index.html#mood='+(h.get('m')||'cozy')+'&scheme='+(h.get('s')||'light')+'&view='+v+'"></iframe>');
+</script>
