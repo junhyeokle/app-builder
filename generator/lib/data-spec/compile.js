@@ -102,16 +102,21 @@ function tableChecks(tname, t) {
   let n = 0;
   const name = () => q(`${tname}_chk${++n}`);
   const colName = (c) => q(c);
+  // R12-1, revised: an optional column a check covers may be empty (declared: `col is null or ...`); a value that is given must pass.
+  // A required column stays NOT NULL and the check fails closed (coalesce ... false) as before.
+  const optional = (n) => { const c = t.columns.find((x) => x.name === n); return !!c && !c.required; };
+  const emptyOk = (names) => names.filter(optional).map((n) => `${colName(n)} is null or `).join('');
   (t.checks || []).forEach((c) => {
     if (c.kind === 'range') {
       const parts = [];
       if (c.min !== undefined) parts.push(`${colName(c.column)} >= ${lit(c.min)}`);
       if (c.max !== undefined) parts.push(`${colName(c.column)} <= ${lit(c.max)}`);
-      out.push(`constraint ${name()} check (coalesce(${parts.join(' and ')}, false))`);       // R12-1: an empty value is refused, not waved through
-    } else if (c.kind === 'not_negative') out.push(`constraint ${name()} check (coalesce(${colName(c.column)} >= 0, false))`);
+      out.push(`constraint ${name()} check (${emptyOk([c.column])}coalesce(${parts.join(' and ')}, false))`);
+    } else if (c.kind === 'not_negative') out.push(`constraint ${name()} check (${emptyOk([c.column])}coalesce(${colName(c.column)} >= 0, false))`);
     else if (c.kind === 'compare') {
-      const right = typeof c.right === 'string' && t.columns.some((x) => x.name === c.right) ? colName(c.right) : lit(c.right);
-      out.push(`constraint ${name()} check (coalesce(${colName(c.left)} ${c.op} ${right}, false))`);
+      const rightCol = typeof c.right === 'string' && t.columns.some((x) => x.name === c.right);
+      const right = rightCol ? colName(c.right) : lit(c.right);
+      out.push(`constraint ${name()} check (${emptyOk(rightCol ? [c.left, c.right] : [c.left])}coalesce(${colName(c.left)} ${c.op} ${right}, false))`);
     } else if (c.kind === 'required_if') {
       out.push(`constraint ${name()} check (coalesce(${colName(c.when.column)} is distinct from ${lit(c.when.equals)} or ${colName(c.column)} is not null, false))`);
     }
@@ -169,8 +174,7 @@ function compile(spec, { target = 'shared', prefix, projectId, apiRole = 'authen
   const tables = new Map(spec.tables.map((t) => [t.name, t]));
   // R12: a column an invariant reads (sum, times, where field, via, a cap) or a check covers is NOT NULL whatever the spec says (the validator requires it too)
   const inputOf = (tname, cname) => (spec.invariants || []).some((inv) => (inv.of.table === tname && (inv.of.via === cname || inv.of.sum === cname || (inv.of.sum && (inv.of.sum.column === cname || inv.of.sum.times === cname)) || (inv.of.where && inv.of.where.field === cname)))
-    || (inv.table === tname && inv.column === cname && inv.op === '<='))
-    || (tables.get(tname).checks || []).some((k) => (k.kind !== 'required_if' && k.column === cname) || k.left === cname || k.right === cname || (k.when && k.when.column === cname));   // R13: a required_if TARGET stays optional (only its "when" column is forced)
+    || (inv.table === tname && inv.column === cname && inv.op === '<='));   // a check no longer forces NOT NULL: on an optional column it is written as "empty or passes" (tableChecks)
   const tn = (t) => `${app}__${t.name}`;                       // physical table name
   const rel = (t) => `public.${q(tn(t))}`;
   const fn = (name) => `${q(app)}.${q(name)}`;                 // function in schema P
@@ -247,7 +251,8 @@ function compile(spec, { target = 'shared', prefix, projectId, apiRole = 'authen
   emit('set local check_function_bodies = on;');
   if (shared) {
     emit(`select app_builder.assert_project(${lit(app)}, ${lit(projectId)});`);
-    emit(`select app_builder.configure_app(${lit(app)}, ${lit(projectId)}, ${lit(JSON.stringify(spec.join))}::pg_catalog.jsonb, ${lit(JSON.stringify((spec.roles || []).map((r) => ({
+    // the login method rides in the app's join_config (public.app_builder_apps, platform-only): the relay reads it from there
+    emit(`select app_builder.configure_app(${lit(app)}, ${lit(projectId)}, ${lit(JSON.stringify(spec.login ? { ...spec.join, login: spec.login } : spec.join))}::pg_catalog.jsonb, ${lit(JSON.stringify((spec.roles || []).map((r) => ({
       name: r.name, grantedBy: r.grantedBy, ...(r.max !== undefined ? { max: r.max } : {}), ...(r.canSuspend ? { canSuspend: true } : {}) }))))}::pg_catalog.jsonb);`);
   } else {
     // the project is the app's own: the script makes the owner role and the schema that provision_app makes in the shared database
@@ -348,7 +353,7 @@ function compile(spec, { target = 'shared', prefix, projectId, apiRole = 'authen
 
     // ---- platform trigger templates -------------------------------------
     const governed = [...new Set((spec.transitions || []).filter((x) => x.table === t.name).map((x) => x.column))];
-    const limit = (spec.limits || []).find((l) => l.table === t.name);
+    const limits = (spec.limits || []).filter((l) => l.table === t.name);
     const stmts = [`  if not (${ownerCheck}) or app_builder.uid() is not null then\n    new."created_at" := pg_catalog.now();\n  end if;`];       // a client never chooses when a row was made (limits and ordering depend on it)
     for (const c of t.columns.filter((x) => x.serverSet)) {
       const k = c.serverSet.kind;
@@ -367,10 +372,16 @@ function compile(spec, { target = 'shared', prefix, projectId, apiRole = 'authen
       stmts.push(`  if not (${ownerCheck}) then\n    new.${q(cn)} := ${defaultLit(c)};\n  elsif app_builder.uid() is not null and new.${q(cn)} is distinct from ${defaultLit(c)} then\n    raise exception using errcode = 'P0001', message = 'transition_not_allowed';\n  end if;`);
     }
     let limStmt = null;
-    if (limit) {
-      const per = limit.per === 'ever' ? `'-infinity'::pg_catalog.timestamptz` : `pg_catalog.now() operator(pg_catalog.-) ${PER_SQL[limit.per]}`;
-      limStmt = `  if coalesce((${whoAnySql([limit.who])}), true) then\n    if not app_builder.is_serializable() then\n      raise exception using errcode = 'P0001', message = 'not_serializable';\n    end if;\n`
-        + `    if ${countFn(t)}(coalesce(app_builder.uid(), new.${q(t.owner)}), ${per}) >= ${limit.max} then\n      raise exception using errcode = 'P0001', message = 'limit_reached';\n    end if;\n    perform ${recordFn(t)}(coalesce(app_builder.uid(), new.${q(t.owner)}), case when app_builder.uid() is null then new."created_at" else pg_catalog.now() end);\n  end if;`;
+    if (limits.length) {
+      // every limit whose who fits the writer is checked against the same creation log; the row is recorded once if any applied
+      const caller = `coalesce(app_builder.uid(), new.${q(t.owner)})`;
+      const anyWho = whoAnySql(limits.map((l) => l.who));
+      const checks = limits.map((limit) => {
+        const per = limit.per === 'ever' ? `'-infinity'::pg_catalog.timestamptz` : `pg_catalog.now() operator(pg_catalog.-) ${PER_SQL[limit.per]}`;
+        return `    if coalesce((${whoAnySql([limit.who])}), true) and ${countFn(t)}(${caller}, ${per}) >= ${limit.max} then\n      raise exception using errcode = 'P0001', message = 'limit_reached';\n    end if;\n`;
+      }).join('');
+      limStmt = `  if coalesce((${anyWho}), true) then\n    if not app_builder.is_serializable() then\n      raise exception using errcode = 'P0001', message = 'not_serializable';\n    end if;\n`
+        + `${checks}    perform ${recordFn(t)}(${caller}, case when app_builder.uid() is null then new."created_at" else pg_catalog.now() end);\n  end if;`;
     }
     const biName = `trg_${t.name}_bi`;
     triggerSql.push(`create function ${fn(biName)}() returns trigger language plpgsql security invoker set search_path = pg_catalog, pg_temp as ${dollarQuote(`begin\n${stmts.join('\n')}\n  return new;\nend`)};`);

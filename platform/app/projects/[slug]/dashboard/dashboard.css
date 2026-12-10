@@ -840,3 +840,27 @@
   font-size: 16px;
   letter-spacing: 0.08em;
 }
+
+/* multi-user app card: the login and remake blocks, and the in-page confirmation of a change */
+.dash-toolBlock {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  display: grid;
+  gap: 8px;
+}
+
+.dash-subhead {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.dash-confirm {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--bad-border);
+  border-radius: 9px;
+  background: var(--bad-bg);
+}

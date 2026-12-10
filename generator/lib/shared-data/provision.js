@@ -71,4 +71,79 @@ async function teardown({ databaseUrl, prefix }) {
   }
 }
 
-module.exports = { provisionAndApply, teardown, AlreadyProvisioned, isProvisioned, connect };
+// ---- the creator's tools on the dashboard (platform-only connection; the platform has checked the creator first) ----------------
+
+class NotProvisioned extends Error {
+  constructor(prefix) { super(`app "${prefix}" has no shared data in the database`); this.code = 'not_provisioned'; }
+}
+
+// The registry row of THIS project's app, locked for the transaction; refuses a prefix that belongs to another project.
+async function ownRow(c, { prefix, slug, projectId }) {
+  const row = (await c.query('select app_slug, project_id from public.app_builder_apps where app_prefix = $1 for update', [prefix])).rows[0];
+  if (!row) throw new NotProvisioned(prefix);
+  if (row.app_slug !== slug || row.project_id !== projectId) throw Object.assign(new Error('the app belongs to another project'), { code: 'not_this_project' });
+  return row;
+}
+
+async function inTx(databaseUrl, fn) {
+  const c = await connect(databaseUrl);
+  try {
+    if (!(await migrationPresent(c))) throw Object.assign(new Error('the shared apps database does not have the app-data migration yet'), { code: 'no_migration' });
+    await c.query('begin');
+    try {
+      const out = await fn(c);
+      await c.query('commit');
+      return out;
+    } catch (err) {
+      await c.query('rollback').catch(() => {});
+      throw err;
+    }
+  } finally {
+    await c.end().catch(() => {});
+  }
+}
+
+/**
+ * "사장님 자리 비우기": the app has no creator seat and nobody holds the owner role any more, so the owner code works again
+ * (relay/core.js claimOwner refuses only while creator_id is set). The former owner stays an ordinary member; nothing else changes.
+ */
+const resetOwner = ({ databaseUrl, prefix, slug, projectId }) => inTx(databaseUrl, async (c) => {
+  await ownRow(c, { prefix, slug, projectId });
+  const roles = await c.query("delete from public.app_builder_app_roles where app_prefix = $1 and role = 'owner'", [prefix]);
+  await c.query("update public.app_builder_app_users set seat = 'member' where app_prefix = $1 and seat = 'creator'", [prefix]);
+  await c.query('update public.app_builder_apps set creator_id = null where app_prefix = $1', [prefix]);
+  return { cleared: roles.rowCount > 0 };
+});
+
+/** The login method only (join_config.login, what the relay reads on every call): no table, row, member or role is touched. */
+const setLogin = ({ databaseUrl, prefix, slug, projectId, login }) => inTx(databaseUrl, async (c) => {
+  if (!['none', 'simple', 'email', 'id'].includes(login)) throw Object.assign(new Error('unknown login method'), { code: 'bad_login_method' });
+  await ownRow(c, { prefix, slug, projectId });
+  await c.query("update public.app_builder_apps set join_config = coalesce(join_config, '{}'::jsonb) || jsonb_build_object('login', $2::text) where app_prefix = $1", [prefix, login]);
+  return { login };
+});
+
+/**
+ * "데이터 다시 만들기": ONE transaction that drops this app's objects and data (app_builder.teardown_app: exact-name ownership
+ * through app_builder.owns_name, the owner role, the app's own schema, and the registry's dry-run gate - the same checks a failed
+ * generation's teardown uses), provisions the prefix again and applies the newly compiled spec. Kept: the app credential the
+ * built app carries (so the app keeps working without a rebuild) and which accounts belong to this app (one account, one app).
+ * Cleared: every row, member, role, invite code and the creator seat (the owner code works again). Any failure rolls all of it back.
+ */
+const reprovision = ({ databaseUrl, prefix, slug, projectId, compiled, log = () => {} }) => inTx(databaseUrl, async (c) => {
+  if (compiled.app !== prefix) throw Object.assign(new Error('the compiled spec names another app'), { code: 'app_mismatch' });
+  await ownRow(c, { prefix, slug, projectId });
+  const cred = (await c.query('select secret_hash, issued_at from app_builder.app_credentials where app_prefix = $1', [prefix])).rows[0];
+  const accounts = (await c.query('select user_id, created_at from app_builder.accounts where home_app = $1', [prefix])).rows;
+  await c.query('select app_builder.teardown_app($1)', [prefix]);
+  await c.query('select app_builder.provision_app($1, $2, $3, null)', [prefix, slug, projectId]);
+  if (cred) await c.query('insert into app_builder.app_credentials (app_prefix, secret_hash, issued_at) values ($1, $2, $3)', [prefix, cred.secret_hash, cred.issued_at]);
+  for (const a of accounts) await c.query('insert into app_builder.accounts (user_id, home_app, created_at) values ($1, $2, $3) on conflict (user_id) do nothing', [a.user_id, prefix, a.created_at]);
+  // the compiled script runs inside this transaction (its own BEGIN only warns); applyCompiled re-checks the stored actions and COMMITS
+  await applyCompiled(c, compiled);
+  await c.query("notify pgrst, 'reload schema'");
+  log(`  shared data remade: ${compiled.tableNames.length} table(s) under ${prefix}__`);
+  return { tables: compiled.tableNames, credentialKept: !!cred };
+});
+
+module.exports = { provisionAndApply, teardown, AlreadyProvisioned, NotProvisioned, isProvisioned, connect, resetOwner, setLogin, reprovision };

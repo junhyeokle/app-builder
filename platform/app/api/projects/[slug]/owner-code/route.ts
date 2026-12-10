@@ -21,5 +21,5 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   if (!res.ok) {
     return NextResponse.json({ error: '지금은 코드를 만들 수 없어요. 잠시 후 다시 시도해주세요.' }, { status: 503, headers: NO_STORE });
   }
-  return NextResponse.json({ shared: true, claimed: false, code: res.code, validUntil: res.validUntil }, { headers: NO_STORE });
+  return NextResponse.json({ shared: true, claimed: false, code: res.code, validUntil: res.validUntil, noExpiry: res.noExpiry }, { headers: NO_STORE });
 }

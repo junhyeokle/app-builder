@@ -13,9 +13,9 @@ async function main() {
   try {
     Object.assign(process.env, stack.env);
     const shared = require('../lib/shared-data');
-    const X = await shared.prepare({ slug: 'bind-x', prefix: 'bind_x', description: '', specFile: process.argv[2] });
+    const X = await shared.prepare({ slug: 'bind-x', prefix: 'bind_x', description: '', specFile: process.argv[2], login: 'email' });
     await shared.apply(X);
-    const Y = await shared.prepare({ slug: 'bind-y', prefix: 'bind_y', description: '', specFile: process.argv[2] });
+    const Y = await shared.prepare({ slug: 'bind-y', prefix: 'bind_y', description: '', specFile: process.argv[2], login: 'email' });
     await shared.apply(Y);
     const relay = async (p, body) => { const r = await fetch(`${stack.relayUrl}${p}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); return { status: r.status, json: await r.json().catch(() => ({})) }; };
     const as = (A) => ({ app: A.prefix, credential: A.credential });
@@ -36,7 +36,8 @@ async function main() {
     const first = await relay('/v1/auth/signin', { ...as(X), email: e1, password: pw });
     ok('1. first confirmed sign-in through X: works and binds X', first.json.ok && (await homeOf(e1)) === X.prefix, `home=${await homeOf(e1)}`);
     const other = await relay('/v1/auth/signin', { ...as(Y), email: e1, password: pw });
-    ok('1. the same account through Y afterwards: generic bad_login', JSON.stringify(other.json) === wrongAnswer);
+    // owner decision 2026-12-11: an account of another app is told so (email_unavailable) - only after its correct password
+    ok('1. the same account through Y afterwards: refused as "used by another app" (email_unavailable), not as a wrong password', other.json.ok === false && other.json.error === 'email_unavailable', JSON.stringify(other.json));
 
     // 2
     const e2 = `two-${Date.now()}@example.com`;
@@ -45,7 +46,7 @@ async function main() {
     await stack.confirmEmail(e2);
     const [x2, y2] = await Promise.all([relay('/v1/auth/signin', { ...as(X), email: e2, password: pw }), relay('/v1/auth/signin', { ...as(Y), email: e2, password: pw })]);
     const winners = [x2, y2].filter((r) => r.json.ok).length;
-    ok('2. concurrent first sign-ins through X and Y: exactly one wins, the other gets bad_login', winners === 1 && [x2, y2].some((r) => JSON.stringify(r.json) === wrongAnswer), `home=${await homeOf(e2)} x=${JSON.stringify(x2.json).slice(0, 60)} y=${JSON.stringify(y2.json).slice(0, 60)}`);
+    ok('2. concurrent first sign-ins through X and Y: exactly one wins, the other is told the address is used by another app', winners === 1 && [x2, y2].some((r) => r.json.ok === false && r.json.error === 'email_unavailable'), `home=${await homeOf(e2)} x=${JSON.stringify(x2.json).slice(0, 60)} y=${JSON.stringify(y2.json).slice(0, 60)}`);
 
     // 3
     const e3 = `victim-${Date.now()}@example.com`;

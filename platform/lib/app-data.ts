@@ -23,7 +23,7 @@ const MAX_CONCURRENT_RUNS = 3;
 const WAIT_MS = 8_000;
 const RUN_TIMEOUT_MS = 25_000;
 
-const CHILD_ENV_NAMES = ['PATH', 'HOME', 'TMPDIR', 'TMP', 'TEMP', 'LANG', 'LC_ALL', 'TZ', 'NODE_ENV', 'NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE', 'SSL_CERT_DIR'];
+const CHILD_ENV_NAMES = ['PATH', 'HOME', 'TMPDIR', 'TMP', 'TEMP', 'LANG', 'LC_ALL', 'TZ', 'NODE_ENV', 'NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE', 'SSL_CERT_DIR', 'GENERATED_PROJECTS_DIR'];
 const CHILD_ENV_PREFIXES = ['APPS_', 'PG'];
 
 function childEnv(): NodeJS.ProcessEnv {
@@ -101,6 +101,9 @@ async function runAdmin(script: string, args: string[], timeoutMs = RUN_TIMEOUT_
 }
 
 export const appDataAdmin = (args: string[]) => runAdmin('scripts/app-data-admin.js', args);
+
+/** remake-data: may rewrite the data spec with the spec model first (up to three attempts); up to five minutes. */
+export const appDataAdminLong = (args: string[]) => runAdmin('scripts/app-data-admin.js', args, 300_000);
 
 /** The dashboard proposal (one Claude call, or the schema fallback); up to two minutes. */
 export const dashboardPropose = (args: string[]) => runAdmin('scripts/dashboard-propose.js', args, 120_000);

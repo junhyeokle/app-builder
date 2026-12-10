@@ -69,4 +69,15 @@ const scoped = { and: [{ own: true }, { parent: 'orders', via: 'order_id', which
     const g5 = parentStateGaps(JSON.parse(require('fs').readFileSync(cafeFile, 'utf8')));
     ok('the measured cafe spec (proj-yzxi2ztjnpra) is flagged on its order_items create line', g5.some((g) => /order_items/.test(g.message)), g5.map((g) => g.path).join(','));
   }
+
+  // login method (the platform sets it from the design sheet): rides into the registry row through configure_app
+  const { validateSpec } = require('../lib/data-spec/validate');
+  for (const m of ['none', 'simple', 'email', 'id']) {
+    const r = checkSpec({ ...good, login: m }, { prefix: 'rules', projectId: 'p' });
+    ok(`login "${m}": accepted and compiled into configure_app's join config`, r.ok && r.compiled.sql.includes(`'{"method":"anyone","login":"${m}"}'::pg_catalog.jsonb`));
+  }
+  ok('no login: configure_app gets the join config as before', checkSpec(good, { prefix: 'rules', projectId: 'p' }).compiled.sql.includes(`'{"method":"anyone"}'::pg_catalog.jsonb`));
+  ok('login "phone" (or anything else) is refused', ['phone', 'EMAIL', true, ''].every((m) => !validateSpec({ ...good, login: m }).ok));
+  const domainSpec = { ...good, join: { method: 'email_domain', domains: ['example.com'] } };
+  ok('join by e-mail domain needs login "email" (an unconfirmed address proves nothing)', validateSpec({ ...domainSpec, login: 'email' }).ok && ['simple', 'none', 'id'].every((m) => validateSpec({ ...domainSpec, login: m }).errors.some((e) => e.path === '$.login')));
 })();

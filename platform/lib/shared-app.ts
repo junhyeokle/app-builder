@@ -1,7 +1,7 @@
 import 'server-only';
 import fs from 'fs';
 import path from 'path';
-import { appDataAdmin } from '@/lib/app-data';
+import { appDataAdmin, appDataAdminLong } from '@/lib/app-data';
 import { resolveProjectDir } from '@/lib/generated-projects';
 
 // Multi-user (shared-data) apps, for the dashboard: whether this app is one,
@@ -20,7 +20,25 @@ export type SharedAppInfo = {
   hasOwnerRole: boolean;
   ownerClaimed: boolean;
   ownerLabel: string;
+  login: LoginMethod;
+  joinMethod: string;
+  /** data changes the creator asked for that wait for "데이터 다시 만들기" */
+  pendingDataChanges: number;
 };
+
+export type LoginMethod = 'none' | 'simple' | 'email' | 'id';
+export const LOGIN_METHODS: LoginMethod[] = ['none', 'simple', 'email', 'id'];
+
+function pendingDataChanges(slug: string): number {
+  const dir = resolveProjectDir(slug);
+  if (!dir) return 0;
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(dir, 'supabase', 'pending-data-change.json'), 'utf8')) as { requests?: unknown };
+    return Array.isArray(raw.requests) ? raw.requests.length : 0;
+  } catch {
+    return 0;
+  }
+}
 
 function roleLabels(slug: string): Map<string, string> {
   const labels = new Map<string, string>();
@@ -54,5 +72,20 @@ export async function sharedAppInfo(slug: string): Promise<SharedAppInfo | null>
     hasOwnerRole: res.data.hasOwnerRole === true,
     ownerClaimed: res.data.ownerClaimed === true,
     ownerLabel: roles.find((r) => r.role === 'owner')?.label ?? '운영자',
+    login: LOGIN_METHODS.includes(res.data.login as LoginMethod) ? (res.data.login as LoginMethod) : 'email',
+    joinMethod: typeof res.data.joinMethod === 'string' ? res.data.joinMethod : 'anyone',
+    pendingDataChanges: pendingDataChanges(slug),
   };
 }
+
+// The creator's tools (owner-only routes call these after appDataRouteContext): each changes only this slug's app
+// (generator/lib/shared-data/provision.js). -> { ok: true, data } | { ok: false, code }
+
+/** Empties the owner seat: the owner code works again; the former owner stays an ordinary member. */
+export const resetOwnerSeat = (slug: string) => appDataAdmin(['reset-owner', slug]);
+
+/** The login method only (no data touched). */
+export const setLoginMethod = (slug: string, login: LoginMethod) => appDataAdmin(['set-login', slug, login]);
+
+/** Makes this app's data again from its spec (+ the noted data changes): every saved row, member and role is gone. */
+export const remakeSharedData = (slug: string) => appDataAdminLong(['remake-data', slug]);

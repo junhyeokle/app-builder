@@ -6,14 +6,18 @@
 // What it accepts is the full grammar of section A. What the compiler can
 // emit today is narrower (see compile.js `assertCompilable`); the rest is
 // rejected THERE with `not_compiled_yet`, never silently dropped.
-const { SQL_RESERVED, AUTO_COLUMNS, RESERVED_APPS, RESERVED_ROLE_WORDS } = require('./reserved');
+const { API_RESERVED, AUTO_COLUMNS, RESERVED_APPS, RESERVED_ROLE_WORDS } = require('./reserved');
 const { validateActionBody, unfrozenDerived, analyseWrites } = require('./action-validator');
 
 const { IDENT } = require('./names');
 const MAX = { tables: 40, columns: 40, access: 200, roles: 20, enumValues: 50, which: 3 };
 const COLUMN_TYPES = ['text', 'int', 'money', 'numeric', 'bool', 'date', 'timestamp', 'enum', 'user', 'ref', 'geo', 'file'];
-const TOP_KEYS = ['specVersion', 'app', 'roles', 'join', 'tables', 'access', 'transitions', 'limits', 'derived', 'invariants', 'actions', 'automations', 'schedules', 'realtime', 'files'];
+const TOP_KEYS = ['specVersion', 'app', 'roles', 'join', 'login', 'tables', 'access', 'transitions', 'limits', 'derived', 'invariants', 'actions', 'automations', 'schedules', 'realtime', 'files'];
 const COMMANDS = ['read', 'create', 'update', 'delete'];
+// How people get into a shared-data app (set by the platform from the design sheet, never by the model): none = one account per
+// phone made by the relay, simple = sign-up without a confirmation mail, email = sign-up with one, id = an id only, no password
+// (test apps). Absent = email.
+const LOGIN_METHODS = ['none', 'simple', 'email', 'id'];
 const ON_DELETE = ['cascade', 'set_null', 'restrict'];
 const CMP_OPS = ['<', '<=', '=', '<>', '>=', '>'];
 const PRINTABLE = /^[^\u0000-\u001f\u007f]*$/;
@@ -29,7 +33,9 @@ function validateSpec(spec) {
   };
   const ident = (v, path, what, { max = 31 } = {}) => {
     if (typeof v !== 'string' || !IDENT.test(v) || v.length > max) { err(path, 'bad_identifier', `${what} must match ${IDENT} and be at most ${max} characters`); return false; }
-    if (SQL_RESERVED.has(v) || /^(app_builder|pg_)/.test(v)) { err(path, 'reserved_name', `"${v}" is reserved`); return false; }
+    // SQL keywords (user, end, group, ...) are fine: every identifier is quoted. Only the data API's own query words are not
+    if (API_RESERVED.has(v)) { err(path, 'reserved_name', `"${v}" is a word the data API uses for itself (filtering on it would not work): use e.g. "${v}_no" or "sort_${v}"`); return false; }
+    if (/^(app_builder|pg_)/.test(v)) { err(path, 'reserved_name', `"${v}" is reserved`); return false; }
     return true;
   };
   const label = (v, path, max = 60) => {
@@ -98,6 +104,9 @@ function validateSpec(spec) {
       }
     } else err('$.join.method', 'bad_join', 'method must be anyone, invite_code, approval or email_domain');
   }
+  if (spec.login !== undefined && !LOGIN_METHODS.includes(spec.login)) err('$.login', 'bad_login', `login must be one of ${LOGIN_METHODS.join(', ')}`);
+  // an e-mail domain proves something only when the address was confirmed
+  else if (spec.login !== undefined && spec.login !== 'email' && isObj(spec.join) && spec.join.method === 'email_domain') err('$.login', 'bad_login', 'join by e-mail domain needs login "email" (a confirmed address)');
 
   // ---- tables ------------------------------------------------------------
   const tables = new Map();   // name -> table
@@ -224,11 +233,8 @@ function validateSpec(spec) {
             const col = (n) => cols.get(n);
             const numeric = (n) => col(n) && ['int', 'money', 'numeric'].includes(col(n).type);
             if (!isObj(c)) return err(kp, 'bad_check', 'a check must be an object');
-            // R12-1: an empty value passes a SQL CHECK; a column a check covers must always hold a value (an optional "is set" flag can sit next to it)
-            const mustHave = (n, what) => { const cc = typeof n === 'string' ? col(n) : undefined; if (cc && !cc.required) err(kp, 'check_column_optional', `${t.name}.${n} must be required: a ${what} check does not apply to an empty value, so the rule would not hold for a row that leaves it empty`); };
-            if (c.kind === 'range' || c.kind === 'not_negative') mustHave(c.column, c.kind);
-            if (c.kind === 'compare') { mustHave(c.left, 'compare'); if (typeof c.right === 'string' && col(c.right)) mustHave(c.right, 'compare'); }
-            if (c.kind === 'required_if' && isObj(c.when)) mustHave(c.when.column, 'required_if (its "when" column)');
+            // R12-1, revised: a check may cover an optional column. It then means "when a value is given, it must pass"; the compiler
+            // writes that explicitly (`col is null or ...`), so an empty value is the declared choice, never a gap the rule falls through.
             if (c.kind === 'range') {
               unknownKeys(c, ['kind', 'column', 'min', 'max'], kp);
               if (!numeric(c.column)) err(`${kp}.column`, 'bad_check', 'range needs an int, money or numeric column');
@@ -248,12 +254,19 @@ function validateSpec(spec) {
         }
       }
     });
-    // ref cycles (creation order must exist)
-    const edges = new Map([...tables].map(([n, t]) => [n, (Array.isArray(t.columns) ? t.columns : []).filter((c) => isObj(c) && c.type === 'ref' && isObj(c.ref) && tables.has(c.ref.table)).map((c) => c.ref.table)]));
+    // ref cycles (creation order must exist). A table that points at ITSELF (a reply under a comment, a category under a category) is a
+    // tree, not a cycle: the table is created with the reference in place. Its root rows have no parent, so that column must be optional.
+    tables.forEach((t, n) => (Array.isArray(t.columns) ? t.columns : []).forEach((c, ci) => {
+      if (isObj(c) && c.type === 'ref' && isObj(c.ref) && c.ref.table === n && c.required) {
+        err(`$.tables[${tableList.indexOf(t)}].columns[${ci}].required`, 'bad_ref', `${n}.${c.name} points at its own table (a tree): it must be optional, the first rows have no parent`);
+      }
+    }));
+    // tables that point at each other (a -> b -> a) still have no creation order: refused
+    const edges = new Map([...tables].map(([n, t]) => [n, (Array.isArray(t.columns) ? t.columns : []).filter((c) => isObj(c) && c.type === 'ref' && isObj(c.ref) && tables.has(c.ref.table) && c.ref.table !== n).map((c) => c.ref.table)]));
     const state = new Map();
     const visit = (n) => {
       if (state.get(n) === 2) return;
-      if (state.get(n) === 1) { err('$.tables', 'ref_cycle', `tables reference each other in a cycle through "${n}" (self references included)`); return; }
+      if (state.get(n) === 1) { err('$.tables', 'ref_cycle', `tables reference each other in a cycle through "${n}" (a table pointing at itself is fine; two tables pointing at each other are not: drop one of the two links)`); return; }
       state.set(n, 1);
       for (const m of edges.get(n) || []) visit(m);
       state.set(n, 2);
@@ -417,8 +430,10 @@ function validateSpec(spec) {
       if (!Number.isInteger(l.max) || l.max < 1 || l.max > 100000) err(`${p}.max`, 'bad_limit', 'max must be an integer from 1 to 100000');
       if (!['hour', 'day', 'week', 'month', 'ever'].includes(l.per)) err(`${p}.per`, 'bad_limit', 'per must be hour, day, week, month or ever');
       if (l.scope !== undefined && typeof l.scope !== 'string') err(`${p}.scope`, 'bad_limit', 'scope must be a string');
-      perTable.set(l.table, (perTable.get(l.table) || 0) + 1);
-      if (perTable.get(l.table) > 1) err(p, 'bad_limit', 'at most one limit per table in this milestone');
+      // several limits on one table are fine (e.g. 3 a day and 20 a month); the same who and period twice is a mistake
+      const key = `${l.table}|${JSON.stringify(l.who)}|${l.per}`;
+      if (perTable.has(key)) err(p, 'duplicate', `a limit for ${l.table} with the same who and per is already declared`);
+      perTable.set(key, true);
     });
   }
 

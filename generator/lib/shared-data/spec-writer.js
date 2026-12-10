@@ -4,41 +4,55 @@
 // generator accepts tonight (checkSubset), compile(target 'shared') - feeding
 // every error back to the model, up to 2 retries. Nothing the model writes
 // here reaches the database except through the compiler.
-const { generateText, resolveModel } = require('../llm');
+const { generateText, resolveModel, LlmConfigError } = require('../llm');
 const { getModel } = require('../llm/catalog');
 const { validateSpec } = require('../data-spec/validate');
 const { compile, SpecError } = require('../data-spec/compile');
 const { init: initActionValidator } = require('../data-spec/action-validator');
 
-const SPEC_MODEL_DEFAULT = 'claude-sonnet-5-5';
 const MAX_RETRIES = 2;
-const ALLOWED_TOP = ['specVersion', 'app', 'roles', 'join', 'tables', 'access', 'transitions'];
+const ALLOWED_TOP = ['specVersion', 'app', 'roles', 'join', 'login', 'tables', 'access', 'transitions', 'limits', 'derived', 'invariants'];
 const OWNER_ROLE = 'owner';
 
-// What model-written specs may use tonight: roles (only the owner seat), join
-// "anyone", tables (public read), access lines, who-based transitions,
-// serverSet uid/copy, checks. No actions, automations, schedules, files,
-// realtime, limits, derived values or invariants.
+// What model-written specs may use. Open: several roles (the owner seat, and roles the owner - or another role - hands out in the
+// app, e.g. staff / admin / seller / moderator, optionally able to suspend members), join by "anyone" or by an invite code, groups
+// (rows only the members of a group see), every which form, geo columns, server-set uid / copy / now / now_on_update, transitions
+// made by people, per-person limits on creating rows, derived values (count / sum / avg / min / max, a refilling counter) and
+// invariants (a count or sum of child rows that must stay within a column of the parent, checked by the database at commit).
+// Closed, because a part of the path is not built (each would be refused later anyway, or would leave the app unable to use it):
+//   join "approval"     the approver has no way to SEE who is waiting (the apps database has no "pending requests" RPC: needs a migration)
+//   join "email_domain" proves something only with confirmed e-mail login, which is the platform's choice (design sheet), never the spec's
+//   role grantedBy code  no RPC turns a code into a role (needs a migration); firstMember is the owner seat only (claimed with the owner code)
+//   actions / action_only columns / transition "by"   built in the database, but the app's typed client has no call for them yet and
+//                        the model would write SQL bodies: a separate, reviewed step
+//   file columns, softDelete, automations, schedules, realtime, files, transition "set", limit "scope": not compiled at all
 function checkSubset(spec) {
   const errors = [];
   const err = (path, message) => errors.push({ path, code: 'not_supported_yet', message });
   if (!spec || typeof spec !== 'object') return [{ path: '$', code: 'not_object', message: 'the spec must be a JSON object' }];
   for (const k of Object.keys(spec)) if (!ALLOWED_TOP.includes(k)) err(`$.${k}`, `"${k}" is not available: use only ${ALLOWED_TOP.join(', ')}`);
-  if (!spec.join || spec.join.method !== 'anyone') err('$.join', 'join must be {"method": "anyone"}');
+  if (!spec.join || !['anyone', 'invite_code'].includes(spec.join.method)) err('$.join', 'join must be {"method": "anyone"} or {"method": "invite_code"}');
   const roles = Array.isArray(spec.roles) ? spec.roles : [];
   roles.forEach((r, i) => {
-    if (!r || r.name !== OWNER_ROLE) err(`$.roles[${i}]`, `the only role is "${OWNER_ROLE}" (the app's creator); everyone else is a plain "member"`);
-    else if (!r.grantedBy || r.grantedBy.firstMember !== true || r.max !== 1) err(`$.roles[${i}]`, `the owner role must be {"name": "owner", "label": "...", "grantedBy": {"firstMember": true}, "max": 1}`);
+    if (!r || typeof r !== 'object') return;
+    const g = r.grantedBy && typeof r.grantedBy === 'object' ? r.grantedBy : {};
+    if (r.name === OWNER_ROLE) {
+      if (g.firstMember !== true || r.max !== 1) err(`$.roles[${i}]`, `the owner role must be {"name": "owner", "label": "...", "grantedBy": {"firstMember": true}, "max": 1} (the app's creator takes it with the owner code)`);
+    } else if (g.firstMember !== undefined) err(`$.roles[${i}].grantedBy`, `only the "owner" role is the creator's seat ({"firstMember": true}); "${r.name}" must be {"role": "owner"} (or another role) - a person with that role hands it out in the app`);
+    else if (g.code !== undefined) err(`$.roles[${i}].grantedBy`, `a role cannot be taken with a code yet: use {"role": "owner"} - the owner hands "${r.name}" out in the app`);
   });
+  if (roles.length && !roles.some((r) => r && r.name === OWNER_ROLE)) err('$.roles', 'every other role is handed out by the owner (directly or through another role), so roles must include the owner');
   (Array.isArray(spec.tables) ? spec.tables : []).forEach((t, i) => {
     if (!t || typeof t !== 'object') return;
     if (t.softDelete !== undefined) err(`$.tables[${i}].softDelete`, 'softDelete is not available');
-    if (t.group !== undefined) err(`$.tables[${i}].group`, 'group is not available');
     (Array.isArray(t.columns) ? t.columns : []).forEach((c, ci) => {
       if (!c || typeof c !== 'object') return;
-      if (['geo', 'file'].includes(c.type)) err(`$.tables[${i}].columns[${ci}].type`, `${c.type} columns are not available`);
-      if (c.serverSet && !['uid', 'copy'].includes(c.serverSet.kind)) err(`$.tables[${i}].columns[${ci}].serverSet`, 'serverSet kind must be "uid" or "copy"');
+      if (c.type === 'file') err(`$.tables[${i}].columns[${ci}].type`, 'file columns are not available (store a link as text instead)');
+      if (c.serverSet && !['uid', 'copy', 'now', 'now_on_update'].includes(c.serverSet.kind)) err(`$.tables[${i}].columns[${ci}].serverSet`, 'serverSet kind must be "uid", "copy", "now" or "now_on_update"');
     });
+  });
+  (Array.isArray(spec.limits) ? spec.limits : []).forEach((l, i) => {
+    if (l && l.scope !== undefined) err(`$.limits[${i}].scope`, '"scope" is not available: a limit counts the rows one person created');
   });
   (Array.isArray(spec.transitions) ? spec.transitions : []).forEach((t, i) => {
     if (t && t.by !== undefined) err(`$.transitions[${i}].by`, 'transitions are made by people ("who"), not by actions');
@@ -53,7 +67,8 @@ function checkSubset(spec) {
     const t = tablesByName.get(a.what);
     (t && Array.isArray(t.columns) ? t.columns : []).forEach((c) => {
       const parent = c && c.type === 'ref' && c.ref ? tablesByName.get(c.ref.table) : null;
-      if (!parent || !parent.owner || hasParent(a.which, c.name)) return;
+      // a reply under another person's comment (a table pointing at itself) is a tree, not somebody else's container
+      if (!parent || !parent.owner || parent === t || hasParent(a.which, c.name)) return;
       err(`$.access[${i}].which`, `members create ${a.what} rows that point at a ${parent.name} row (${c.name}): the line must say under WHICH ${parent.name} rows, e.g. {"and": [{"own": true}, {"parent": "${parent.name}", "via": "${c.name}", "which": {"own": true}}]} (only under their own ${parent.name}) - otherwise anyone could add rows to another person's ${parent.name}`);
     });
   });
@@ -66,8 +81,6 @@ function checkSubset(spec) {
     if (!Array.isArray(a.fields)) err(`$.access[${i}].fields`, `a member update line must list the "fields" members may change${refs.length ? ` (never the link columns ${refs.join(', ')})` : ''}`);
     else a.fields.filter((f) => refs.includes(f)).forEach((f) => err(`$.access[${i}].fields`, `members may not change the link column "${f}" (it would move the row under another ${t.columns.find((c) => c.name === f).ref.table} row)`));
   });
-  const usesOwner = JSON.stringify([spec.access, spec.transitions]).includes(`"role":"${OWNER_ROLE}"`);
-  if (usesOwner && !roles.some((r) => r && r.name === OWNER_ROLE)) err('$.roles', 'access lines name the owner role, so roles must define it');
   return errors;
 }
 
@@ -112,25 +125,36 @@ GRAMMAR (anything not listed here is rejected; unknown keys are errors):
 {
   "specVersion": 1,
   "app": "<given to you>",
-  "roles": [{"name": "owner", "label": "<Korean label, e.g. 사장님>", "grantedBy": {"firstMember": true}, "max": 1}]   // the ONLY role. Everyone else who uses the app is a plain "member". Omit roles if nobody is special.
-  "join": {"method": "anyone"},          // always exactly this
+  "roles": [                              // omit when nobody is special. Everyone who uses the app is a "member"; a role is extra power on top
+    {"name": "owner", "label": "<Korean label, e.g. 사장님>", "grantedBy": {"firstMember": true}, "max": 1},   // the app's creator (takes it with a code from the platform). Required as soon as any role exists
+    {"name": "<e.g. staff, admin, seller, moderator, teacher>", "label": "<Korean, e.g. 직원>", "grantedBy": {"role": "owner"}, "max": <optional cap>, "canSuspend": <optional true: may suspend ordinary members>}
+  ],                                       // a role with grantedBy {"role": X} is handed out IN THE APP by a person holding X (e.g. the owner picks a member and makes them 직원)
+  "join": {"method": "anyone"} | {"method": "invite_code"},   // invite_code: only people with a code the owner creates in the app may join (a class, a club, a team). Otherwise "anyone".
   "tables": [ {
      "name": "<snake_case, a-z0-9_, starts with a letter, max 31>",
      "label": "<Korean>",
      "public": "read",                   // optional: ONLY when signed-out visitors may read it (then add an access line who "anyone" can ["read"]); otherwise omit
      "owner": "<a user column with serverSet uid>",   // optional: the person a row belongs to (enables which {"own": true})
+     "group": {"column": "<a ref column of this table to the group table, or \"id\" on the group table itself>", "membersTable": "<table listing who is in which group>", "memberColumn": "<its user column>", "groupColumn": "<its ref column to the group table>"},   // optional: enables which {"member": true} = rows of groups the caller belongs to
      "unique": [["col", ...]],            // optional
-     "checks": [{"kind": "range", "column": "qty", "min": 1, "max": 20} | {"kind": "not_negative", "column": "price"} | {"kind": "compare", "left": "a", "op": "<=", "right": "b"} | {"kind": "required_if", "column": "c", "when": {"column": "status", "equals": "거절"}}],   // a column a range/not_negative/compare check covers must be required
-     "columns": [ {"name": "...", "label": "<Korean>", "type": "text|int|money|numeric|bool|date|timestamp|enum|user|ref", "required": true|false,
+     "checks": [{"kind": "range", "column": "qty", "min": 1, "max": 20} | {"kind": "not_negative", "column": "price"} | {"kind": "compare", "left": "a", "op": "<=", "right": "b"} | {"kind": "required_if", "column": "c", "when": {"column": "status", "equals": "거절"}}],   // on an optional column a check means "if filled in, it must pass"
+     "columns": [ {"name": "...", "label": "<Korean>", "type": "text|int|money|numeric|bool|date|timestamp|enum|user|ref|geo", "required": true|false,
                    "max": <text only, max length>, "values": [<enum only: the allowed Korean words>], "default": <a constant of the type>,
-                   "ref": {"table": "<another table of this spec>", "onDelete": "cascade|set_null|restrict"},   // ref only
-                   "serverSet": {"kind": "uid"} | {"kind": "copy", "from": {"table": "<ref'd table>", "via": "<the ref column of THIS table>", "column": "<column there, same type>"}} } ]
+                   "ref": {"table": "<a table of this spec - may be the same table for a tree, e.g. a reply's parent comment; then not required>", "onDelete": "cascade|set_null|restrict"},   // ref only
+                   "serverSet": {"kind": "uid"} | {"kind": "now"} | {"kind": "now_on_update"} | {"kind": "copy", "from": {"table": "<ref'd table>", "via": "<the ref column of THIS table>", "column": "<column there, same type>"}} } ]
+                   // geo = a place (stored as <name>_lat and <name>_lng numbers). now = the server's time when the row is made; now_on_update = the time of the last change (both timestamp columns)
   } ],
-  "access": [ {"who": "anyone" | "member" | {"role": "owner"}, "can": ["read"|"create"|"update"|"delete", ...], "what": "<table>",
-               "which": {"all": true} | {"own": true} | {"field": "<col>", "equals": <literal or "$me" for a user column>} | {"fieldIn": "<col>", "values": [...]} | {"parent": "<table>", "via": "<ref column>", "which": <which of the parent>} | {"and": [<which>, ...]} | {"or": [<which>, ...]},
+  "access": [ {"who": "anyone" | "member" | {"role": "<a role>"}, "can": ["read"|"create"|"update"|"delete", ...], "what": "<table>",
+               "which": {"all": true} | {"own": true} | {"member": true} | {"field": "<col>", "equals": <literal or "$me" for a user column>} | {"fieldIn": "<col>", "values": [...]} | {"participant": ["<user col>", "<user col>"]} | {"parent": "<table>", "via": "<ref column>", "which": <which of the parent>} | {"and": [<which>, ...]} | {"or": [<which>, ...]},
                "fields": ["<columns an update may change>"],   // optional, update lines only; columns with serverSet cannot be listed
                "text": "<the rule as one plain Korean sentence>", "source": "ai"} ],
-  "transitions": [ {"table": "<t>", "column": "<enum column>", "from": "<value>" | "*", "to": "<value>", "who": ["member" | {"role": "owner"}, ...]} ]
+               // participant: rows where the caller is one of the two people (a deal between buyer and seller, a 1:1 chat)
+  "transitions": [ {"table": "<t>", "column": "<enum column>", "from": "<value>" | "*", "to": "<value>", "who": ["member" | {"role": "<a role>"}, ...]} ],
+  "limits": [ {"table": "<a table with an owner column>", "op": "create", "who": "member" | {"role": "<a role>"}, "max": <n>, "per": "hour|day|week|month|ever"} ],   // how many rows ONE person may create per period (several per table allowed, e.g. 3 a day and 20 a month)
+  "derived": [ {"name": "<snake_case, not a table name>", "kind": "count|sum|avg|min|max", "of": "<table>.<column or id>", "groupBy": "<column of that table, or day(<timestamp/date column or created_at>)>", "where": <optional which>, "visibleTo": ["member" | {"role": "<a role>"}, ...]} ],
+               // a number the app shows without counting rows itself: likes per post (count of likes.id grouped by post_id), sales per day (sum of orders.total grouped by day(created_at)). Each person counts only the rows they may read.
+  "invariants": [ {"name": "<snake_case, max 24>", "table": "<parent table>", "column": "<an int column of the parent: the cap>", "op": "<=", "of": {"table": "<child table>", "via": "<its ref column to the parent>", "count": true}} ]
+               // a rule the database checks at commit: e.g. bookings of a class <= the class's seats. Also {"value": <number>} instead of "column", and "sum": "<number column>" instead of "count". Every column it reads must be required.
 }
 
 RULES
@@ -144,6 +168,11 @@ RULES
 - When that parent has a status that moves, a member's create/update/delete lines on the child rows must also say in WHICH parent states they apply - put the state INSIDE the parent condition: {"parent": "orders", "via": "order_id", "which": {"and": [{"own": true}, {"field": "status", "equals": "접수"}]}} (items can be added, changed or removed only while the order is still 접수; use {"fieldIn": "status", "values": [...]} for several states). Keep the member's READ line on the child rows separate and without the state, so finished orders still show their items. Otherwise a customer could add items to an order that is already being made or done.
 - A member "update" line always lists "fields" (what they may change), and never a ref column.
 - The creator/owner must be able to read what they manage: give {"role": "owner"} explicit lines.
+- Staff-like roles (직원, 관리자, 판매자, 운영진, 선생님): define them with grantedBy {"role": "owner"} and give them their own access lines and transitions. Never make every member a seller/staff when the request says only some people are.
+- Two people on one row (a buyer and a seller of a deal, the two sides of a chat): two user columns (the buyer with serverSet uid, the seller copied from the listing with serverSet copy or chosen by the buyer) and access lines with {"participant": ["buyer", "seller"]} so BOTH see it.
+- A count or total the screens show (좋아요 수, 댓글 수, 오늘 매출): a derived value, never a number column the client keeps up to date.
+- A capacity that must never be exceeded (정원, 재고): an invariant with op "<=" against the parent's number column; a per-person quota (하루 3번): a limit.
+- A closed community (반, 동아리, 팀) where only invited people may join: join {"method": "invite_code"} (the owner makes the code in the app).
 - Keep it as small as the request allows: only the tables the app really needs.
 - The "text" of each access line and the labels are shown to the creator: plain Korean, no jargon.
 
@@ -181,10 +210,19 @@ function requestText({ description, userRequest }) {
 function parseJson(text) {
   const t = String(text).trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
   try { return JSON.parse(t); } catch {
+    // the first complete object (the model sometimes adds a note, or a second object, after it): balanced braces outside strings
     const a = t.indexOf('{');
-    const b = t.lastIndexOf('}');
-    if (a !== -1 && b > a) return JSON.parse(t.slice(a, b + 1));
-    throw new Error('the answer is not JSON');
+    if (a === -1) throw new Error('the answer is not JSON');
+    let depth = 0;
+    let inStr = false;
+    for (let i = a; i < t.length; i++) {
+      const ch = t[i];
+      if (inStr) { if (ch === '\\') i++; else if (ch === '"') inStr = false; continue; }
+      if (ch === '"') inStr = true;
+      else if (ch === '{') depth++;
+      else if (ch === '}' && --depth === 0) return JSON.parse(t.slice(a, i + 1));
+    }
+    throw new Error('the answer is not JSON (an unfinished object)');
   }
 }
 
@@ -204,10 +242,18 @@ function checkSpec(spec, { prefix, projectId }) {
   }
 }
 
+// The spec writer's model: APP_BUILDER_SPEC_MODEL when set, else the generation model the creator picked
+// (APP_BUILDER_GENERATION_MODEL, validated by resolveModel). No silent default: neither set -> LlmConfigError naming them.
 function specModel() {
-  const id = process.env.APP_BUILDER_SPEC_MODEL || SPEC_MODEL_DEFAULT;
+  const id = process.env.APP_BUILDER_SPEC_MODEL && process.env.APP_BUILDER_SPEC_MODEL.trim();
+  if (!id) {
+    if (!(process.env.APP_BUILDER_GENERATION_MODEL || '').trim()) {
+      throw new LlmConfigError('APP_BUILDER_GENERATION_MODEL is not set (and APP_BUILDER_SPEC_MODEL is not set): name the model that writes the data spec');
+    }
+    return resolveModel('generation');
+  }
   const m = getModel(id);
-  if (!m) throw new Error(`APP_BUILDER_SPEC_MODEL "${id}" is not in the model catalogue`);
+  if (!m) throw new LlmConfigError(`APP_BUILDER_SPEC_MODEL "${id}" is not in the model catalogue`);
   return m;
 }
 
@@ -260,7 +306,10 @@ async function writeSpec({ prefix, projectId, description, userRequest, log = ()
     last = { spec, errors: r.errors };
     prompt = `${base}\n\nYour previous spec:\n${JSON.stringify(spec)}\n\nThe platform rejected it with these errors - fix every one and answer with the whole corrected JSON object only:\n${formatErrors(r.errors)}`;
   }
-  const e = new Error(`the data spec was rejected ${MAX_RETRIES + 1} times`);
+  // the failure detail the platform shows: the rule violations of the last attempt, in plain words (path, then the message)
+  const errs = last ? last.errors : [];
+  const plain = errs.slice(0, 6).map((x) => `${x.path}: ${x.message || x.code}`).join(' | ');
+  const e = new Error(`the data spec was rejected ${MAX_RETRIES + 1} times${errs.length ? ` - ${errs.length} rule(s) still broken: ${plain}${errs.length > 6 ? ` (+${errs.length - 6} more)` : ''}` : ''}`);
   e.specErrors = last ? last.errors : [];
   e.lastSpec = last ? last.spec : null;
   throw e;
@@ -272,7 +321,10 @@ function ruleLines(spec) {
   return [
     ...spec.access.map((a) => `- ${a.text} [${who(a.who)}: ${a.can.join('/')} ${a.what}${a.fields ? ` (fields: ${a.fields.join(', ')})` : ''}]`),
     ...(spec.transitions || []).map((t) => `- ${t.table}.${t.column}: ${t.from} -> ${t.to} (${t.who.map(who).join(', ')})`),
+    ...(spec.limits || []).map((l) => `- limit: ${who(l.who)} may create at most ${l.max} ${l.table} row(s) per ${l.per} (more -> error 'limit_reached')`),
+    ...(spec.invariants || []).map((v) => `- rule: for each ${v.table}, ${v.of.count ? 'the number' : `the sum of ${typeof v.of.sum === 'string' ? v.of.sum : v.of.sum.column}`} of its ${v.of.table} rows ${v.op} ${v.column !== undefined ? `its ${v.column}` : v.value} (a write that breaks it -> error 'invariant_violated')`),
+    ...(spec.derived || []).map((d) => `- derived value derived.${d.name}.list() -> ${d.kind === 'time_refill' ? `[{ id, grp, val }] (${d.table}.${d.stored} refilled 1 every ${d.every} up to ${d.max})` : `[{ grp, val }] (${d.kind} of ${d.of} per ${d.groupBy}${d.where ? ', filtered' : ''})`}, visible to ${(d.visibleTo || ['member']).map(who).join(', ')}`),
   ];
 }
 
-module.exports = { writeSpec, checkSpec, checkSubset, parentStateGaps, ruleLines, OWNER_ROLE, SPEC_MODEL_DEFAULT, resolveModel };
+module.exports = { writeSpec, checkSpec, checkSubset, parentStateGaps, ruleLines, OWNER_ROLE, resolveModel };

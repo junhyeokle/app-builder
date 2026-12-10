@@ -13,10 +13,14 @@ account action goes through the relay, which talks to B's auth server
 
 Endpoints (all POST, body includes `app` and `credential`):
 
-- `/v1/auth/signup {email, password}`: signs up through GoTrue. With e-mail
-  confirmation on, the answer is `needsConfirmation`, and the confirmation link
-  goes wherever B sends it today.
+- `/v1/auth/signup {email, password}`: for an `email` app, signs up through
+  GoTrue. With e-mail confirmation on, the answer is `needsConfirmation`, and
+  the confirmation link goes wherever B sends it today. For a `simple` app, see
+  below.
 - `/v1/auth/signin {email, password}`, `/v1/auth/signout {handle}`
+- `/v1/auth/device {}`: `none` apps only. A new account for this phone.
+- `/v1/auth/id {id}`: `id` apps only. Signs in as that id, and the first use
+  makes the account. The answer has `created: true` when the id was new.
 - `/v1/session/refresh {handle, join?, proof?}`: rotates the GoTrue session and
   returns a new handle plus the app token. `join` enrols the user through
   `public.app_builder_enrol`, called as `app_builder_member` with the verified
@@ -26,6 +30,44 @@ Endpoints (all POST, body includes `app` and `credential`):
   (`app_builder.admin_grant_role`, max 1) and makes the account the app's
   creator (`app_builder.admin_set_creator`).
 - `GET /healthz`
+
+**Login method (the app creator's choice on the design sheet).** It is stored
+in the app's registry row (`public.app_builder_apps.join_config->>'login'`,
+written by `configure_app` from the data spec at build, platform-only). The
+relay reads it on every call and never takes it from the request. A missing
+value means `email`. Every endpoint not listed for the method answers
+`403 not_allowed`.
+
+| method | sheet label | signup / signin | device | id |
+|---|---|---|---|---|
+| `email` (or none set) | 이메일 확인 후 사용 | GoTrue `/signup` (mail), password grant | no | no |
+| `simple` | 가입만 하면 바로 사용 | e-mail or id + password, made confirmed via the admin API, signed in at once | no | no |
+| `none` | 로그인 없음 | no | yes | no |
+| `id` | 아이디만 입력 (비밀번호 없음) | no | no | yes |
+
+The relay creates accounts for `simple`, `none` and `id` itself, through
+GoTrue's `POST /auth/v1/admin/users` with `email_confirm: true`, so no mail is
+sent. The call carries a `service_role` HS256 token that the relay signs in
+memory for that one call. It lives 30 seconds and is never returned or logged.
+These accounts have a synthetic address under
+`accounts.app-builder.invalid`, which is reserved and can never receive mail:
+
+- `simple`: an HMAC of the app and the typed id. The same id in two apps is
+  two accounts, and a simple app cannot take or probe a real address in B.
+- `id`: the address and the password are both HMACs of the app and the id.
+- `none`: random, with a random password that the relay forgets.
+
+These accounts also carry `app_metadata.app_builder_home = <app>`, which only
+an admin can set. They are refused for every other app, even before they are
+bound. The relay's sign-up mark (`app_builder_relay`, which an account needs
+before it can be bound to an app) and a simple sign-up's typed id are kept in
+`app_metadata` too - for e-mail sign-ups the relay writes the mark through the
+admin API right after `/signup`. `user_metadata`, which the account holder can
+rewrite with their own token, is read for them only for accounts created before
+2026-12-12 (`LEGACY_MARK_BEFORE` in `core.js`), so older test accounts keep
+working. A client can never send a synthetic address. New accounts are limited
+to 20 per hour per client address and app (in memory), and to 200 per hour per
+app (counted in `app_builder.accounts`, the same for every instance).
 
 No endpoint accepts a raw B access token from a client. A session whose access
 token is relay-issued, or has no `session_id`, is refused.
@@ -136,3 +178,26 @@ The runtime service account needs `roles/secretmanager.secretAccessor` on both
 secrets. On Cloud Run, use B's pooler URL (port 6543, transaction mode) for
 `APPS_DATABASE_URL`. The relay uses only `set_config(..., true)` inside its own
 transactions, which is safe in transaction mode.
+
+## Development switch (`APP_BUILDER_DEV_MODE=on`)
+
+For making and testing multi-user apps only. Read by `relay/core.js` (`devMode()`), `relay/server.js` and the platform route
+(`platform/lib/relay.ts`, which passes it and `NODE_ENV` on to `generator/scripts/relay-admin.js`). It **fails closed**: it is on
+only when `APP_BUILDER_DEV_MODE=on` **and** `NODE_ENV=development` **and** `K_SERVICE` (Cloud Run) is unset; a missing
+`NODE_ENV` keeps it off. `next dev` sets `NODE_ENV=development` for the platform; a standalone relay needs it set explicitly
+(`NODE_ENV=development APP_BUILDER_DEV_MODE=on node server.js`). `relay-admin.js` takes the variable only from the environment
+its parent passed, never from `generator/.env`. When on:
+
+- no relay rate limits: per client address, failed sign-ins, per account, new accounts per address + app and per app
+  (the apps database's own enrolment throttles still apply);
+- the platform route's queue grows from 4 running / 24 waiting to 16 / 64;
+- the real reason instead of the single `bad_login`: `email_not_confirmed`, `account_in_other_app`, `account_not_from_relay`
+  (a wrong id and a wrong password stay one answer: the auth server does not tell them apart);
+- the owner code does not expire (one code per app; the day-bound codes still work);
+- a test account made through the relay (sign-up mark) may be used in several test apps; it stays bound to its first app.
+  Accounts without the mark (the older private apps) and accounts the relay made for another app are still refused.
+
+Unchanged by it: the app credential check, the `app` claim in tokens, token lifetimes, the routes.
+
+Without the switch, an account bound to another app is answered `email_unavailable` (only after its correct password),
+never "wrong password".

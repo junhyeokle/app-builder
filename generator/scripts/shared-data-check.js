@@ -212,4 +212,7 @@ async function main() {
   ok(`signed out: sees no ${target.name} rows`, !!anonList.error || anonList.data.length === 0, anonList.error ? anonList.error.code : `${anonList.data.length} row(s)`);
 }
 
-main().then(() => setTimeout(() => process.exit(process.exitCode || 0), 100)).catch((e) => { console.error(e); process.exit(1); });
+// login-methods-check.js reuses the loader and the row values
+module.exports = { loadApp, insertValues, readEnv };
+
+if (require.main === module) main().then(() => setTimeout(() => process.exit(process.exitCode || 0), 100)).catch((e) => { console.error(e); process.exit(1); });

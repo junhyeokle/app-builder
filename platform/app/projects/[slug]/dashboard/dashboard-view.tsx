@@ -414,8 +414,15 @@ export function DashboardView({
           </section>
         </div>
 
-        {shared && shared.hasOwnerRole && built && (
-          <OwnerCard ref={ownerRef} slug={slug} info={shared} onToast={setToast} onClaimed={() => setShared({ ...shared, ownerClaimed: true })} />
+        {shared && built && (
+          <OwnerCard
+            ref={ownerRef}
+            slug={slug}
+            info={shared}
+            onToast={setToast}
+            onClaimed={() => setShared({ ...shared, ownerClaimed: true })}
+            onInfo={(patch) => setShared({ ...shared, ...patch })}
+          />
         )}
 
         <AppSections slug={slug} onToast={setToast} onLog={setLog} onLabels={setLabels} />

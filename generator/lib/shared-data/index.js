@@ -18,7 +18,7 @@
 // + /api/relay).
 const fs = require('fs');
 const path = require('path');
-const { generateText } = require('../llm');
+const { generateText, resolveModel, LlmConfigError } = require('../llm');
 const { getModel } = require('../llm/catalog');
 const { generateTypeScript } = require('../data-spec/ts');
 const { writeSpec, ruleLines, OWNER_ROLE } = require('./spec-writer');
@@ -34,14 +34,48 @@ function relayBaseUrl() {
   return `${(process.env.PLATFORM_ORIGIN || 'http://localhost:3000').replace(/\/$/, '')}/api/relay`;
 }
 
-/** Does the app need data shared between accounts? flag: 'on' | 'off' | undefined (ask a small model). */
-async function decide({ description, userRequest, flag }) {
+// Login methods only the platform's data service (the relay) can give: no
+// password ('id') or no confirmation mail ('simple'). A private app with one
+// of them is built there too, with every row private to its account.
+const RELAY_ONLY_LOGINS = ['simple', 'id'];
+
+/**
+ * Does the app go through the platform's data service? flag: 'on' | 'off' | undefined.
+ * The design sheet decides: its `sharing.shared`, and its login method for a
+ * private app ({ privateData: true }). A sheet without `sharing` (made before
+ * it existed) is classified by a small model. Throws when the answer cannot be
+ * given - never a silent private app.
+ */
+async function decide({ description, userRequest, flag, sheet = null }) {
   if (flag === 'on') return { needsSharedData: true, reason: 'forced by --shared-data=on' };
   if (flag === 'off') return { needsSharedData: false, reason: 'forced by --shared-data=off' };
+  const enabled = process.env.APP_BUILDER_SHARED_DATA === 'on';
+  const login = sheet?.login?.method;
+  const relayLogin = RELAY_ONLY_LOGINS.includes(login);
+  const notEnabled = (what) => new Error(`${what}, but the platform's data service is not enabled (APP_BUILDER_SHARED_DATA is not on)`);
+  if (typeof sheet?.sharing?.shared === 'boolean') {
+    if (sheet.sharing.shared) {
+      if (!enabled) throw notEnabled('The design sheet says several people use the same data');
+      return { needsSharedData: true, reason: 'the design sheet: several people use the same data' };
+    }
+    if (relayLogin) {
+      if (!enabled) throw notEnabled(`The design sheet's login method "${login}" needs the platform's data service`);
+      return { needsSharedData: true, privateData: true, reason: `the design sheet: a private app with login "${login}"` };
+    }
+    return { needsSharedData: false, reason: 'the design sheet: each person uses the app on their own' };
+  }
   // Off unless the platform turned it on (APP_BUILDER_SHARED_DATA=on, once B has the app-data migration): the private path stays as it was.
-  if (process.env.APP_BUILDER_SHARED_DATA !== 'on') return { needsSharedData: false, reason: 'shared data is not enabled (APP_BUILDER_SHARED_DATA)' };
+  if (!enabled) {
+    if (relayLogin) throw notEnabled(`The design sheet's login method "${login}" needs the platform's data service`);
+    return { needsSharedData: false, reason: 'shared data is not enabled (APP_BUILDER_SHARED_DATA)' };
+  }
+  // An older sheet (no sharing item) or no sheet: a small model reads the request.
   const turns = userRequest && Array.isArray(userRequest.turns) ? userRequest.turns.join('\n') : '';
-  const model = getModel(process.env.APP_BUILDER_SHARED_DECIDE_MODEL || 'claude-haiku-5-5');
+  // APP_BUILDER_SHARED_DECIDE_MODEL when set, else the chat-role model (APP_BUILDER_CHAT_MODEL, validated). No silent
+  // default: neither set -> LlmConfigError naming the variables.
+  const decideId = (process.env.APP_BUILDER_SHARED_DECIDE_MODEL || '').trim();
+  const model = decideId ? getModel(decideId) : resolveModel('chat');
+  if (!model) throw new LlmConfigError(`APP_BUILDER_SHARED_DECIDE_MODEL "${decideId}" is not in the model catalogue`);
   let text;
   try {
     ({ text } = await generateText({
@@ -50,20 +84,26 @@ async function decide({ description, userRequest, flag }) {
     prompt: `${turns ? `The user's words:\n${turns}\n\n` : ''}Decisions:\n${description}`,
     }));
   } catch (err) {
-    return { needsSharedData: false, reason: `classifier call failed (${err.message.slice(0, 80)})` };
+    throw new Error(`could not decide whether several people share this app's data: the classifier call failed (${err.message.slice(0, 120)})`);
   }
+  let j;
   try {
-    const j = JSON.parse(text.trim().replace(/^```(?:json)?\s*|\s*```$/g, ''));
-    return { needsSharedData: j.shared === true, reason: String(j.reason || '').slice(0, 200) };
+    j = JSON.parse(text.trim().replace(/^```(?:json)?\s*|\s*```$/g, ''));
   } catch {
-    return { needsSharedData: false, reason: 'classifier answer unreadable' };
+    throw new Error("could not decide whether several people share this app's data: the classifier answer was unreadable");
   }
+  if (typeof j.shared !== 'boolean') throw new Error("could not decide whether several people share this app's data: the classifier gave no true/false answer");
+  if (!j.shared && relayLogin) return { needsSharedData: true, privateData: true, reason: `classifier: private; login "${login}" needs the platform's data service` };
+  return { needsSharedData: j.shared, reason: String(j.reason || '').slice(0, 200) };
 }
 
-async function prepare({ slug, prefix, description, userRequest, specFile = null, log = () => {} }) {
+// login: the design sheet's login method ('none' | 'simple' | 'email' | 'id'); it is the platform's, never the spec model's.
+// Without one the app signs up without a confirmation mail ('simple'); a --data-spec-file may carry its own "login".
+async function prepare({ slug, prefix, description, userRequest, specFile = null, login = undefined, log = () => {} }) {
   const projectId = slug;
   let spec;
   let compiled;
+  let modelLogin = false;
   if (specFile) {
     const { checkSpec } = require('./spec-writer');
     await require('../data-spec/action-validator').init();
@@ -74,7 +114,16 @@ async function prepare({ slug, prefix, description, userRequest, specFile = null
     compiled = r.compiled;
   } else {
     ({ spec, compiled } = await writeSpec({ prefix, projectId, description, userRequest, log }));
+    modelLogin = spec.login !== undefined;
+    delete spec.login;
   }
+  if (login !== undefined) spec.login = login;
+  else if (spec.login === undefined) spec.login = 'simple';
+  const { checkSpec } = require('./spec-writer');
+  const r = checkSpec(spec, { prefix, projectId });
+  if (!r.ok) throw new Error(`login method "${spec.login}" is not usable with this data spec: ${r.errors.slice(0, 3).map((e) => `${e.path} ${e.code}`).join('; ')}`);
+  compiled = r.compiled;
+  log(`  login method: ${spec.login}${modelLogin ? ' (the spec model\'s own login was dropped)' : ''}`);
   const ts = generateTypeScript(spec);
   const files = {};
   for (const [name, text] of Object.entries(ts)) files[`${DATA_DIR}/${name}`] = `${MARKER}\n${text}`;
@@ -84,17 +133,36 @@ async function prepare({ slug, prefix, description, userRequest, specFile = null
   return { slug, prefix, projectId, spec, compiled, files, credential: null };
 }
 
+// How the app's people get in (spec.login, from the design sheet; absent only in specs stored before the login item = email, as built): the screens the build writes must match
+// what the relay allows for this app (relay/core.js reads the same method from the app's registry row).
+const NO_SUPABASE = "This app has NO Supabase client: never import '@supabase/supabase-js' or '@/lib/supabase' (src/lib/supabase.ts is an empty platform stub), never call supabase.auth.";
+function accountRules(login) {
+  if (login === 'none') {
+    return `- Accounts: this app has NO login. Build no sign-up, login, logout, password or "my account" screen and never ask for an e-mail or password. The platform gives each phone its own account by itself: on app start call \`await auth.getUser()\` from '@/lib/data/db' (the first call makes this phone's account, later calls return it; null only when the network or the platform is down - then show "연결이 안 돼요. 잠시 후 다시 열어 주세요" with a retry button). ${NO_SUPABASE}
+- Right after auth.getUser() returns a user, call \`await membership.join()\` (from '@/lib/data/db') once: it makes this phone a user of this app. Until it returns { ok: true } the data calls return nothing. "Me" in the access rules is this phone.`;
+  }
+  if (login === 'id') {
+    return `- Accounts: ONLY through \`auth\` from '@/lib/data/db'. This app signs in with an ID ONLY - there is no password anywhere (no password field, no sign-up form, no confirmation mail). The login screen has exactly one text field labelled "아이디" (2 to 20 letters - Korean allowed - digits, . _ -) and one button "들어가기": await auth.signInWithId(id) -> { ok: true, signedIn: true } | { ok: false, error }. The first use of an id makes that person, later uses of the same id enter as the same person. Show under the field: "같은 아이디를 넣으면 같은 사람으로 들어가요". await auth.signOut() returns to the id screen (put a visible "나가기" button on the main screen or profile, so a tester can switch between people); await auth.getUser() -> { id, email } | null (email is the id they typed - show it as the person's name); auth.onChange((user) => ...) returns an unsubscribe function. Errors: 'bad_id' -> "아이디는 2~20자의 글자, 숫자로 정해 주세요", 'rate_limited' -> "잠시 후 다시 해 주세요", 'unavailable' -> "연결이 안 돼요. 잠시 후 다시 해 주세요". ${NO_SUPABASE}
+- Right after a successful signInWithId (and on app start when auth.getUser() returns a user), call \`await membership.join()\` (from '@/lib/data/db') once: it makes the account a user of this app. Until it returns { ok: true } the data calls return nothing.`;
+  }
+  if (login === 'simple') {
+    return `- Accounts: ONLY through \`auth\` from '@/lib/data/db': await auth.signUp(id, password) -> { ok: true, signedIn: true } | { ok: false, error }: the person is signed in at once. There is NO confirmation mail in this app: never mention one, no "메일을 확인해 주세요" step. id is a plain id of 2 to 20 letters (Korean allowed), digits, . _ - or an e-mail address: label the field "아이디" (placeholder "아이디 또는 이메일"). await auth.signIn(id, password) -> { ok, error? }; await auth.signOut(); await auth.getUser() -> { id, email } | null (the saved session on this phone; email is what they typed as their id); auth.onChange((user) => ...) returns an unsubscribe function. Errors: 'bad_login' -> "아이디 또는 비밀번호가 맞지 않아요", 'email_unavailable' -> "이미 쓰고 있는 아이디예요. 다른 아이디로 가입해 주세요", 'weak_password' / 'bad_password' -> "비밀번호를 6자 이상으로 정해 주세요", 'bad_id' -> "아이디는 2~20자의 글자, 숫자로 정해 주세요", 'bad_email' -> "이메일 주소를 확인해 주세요", 'rate_limited', 'unavailable'. ${NO_SUPABASE}
+- Right after a successful sign-up or sign-in (and on app start when auth.getUser() returns a user), call \`await membership.join()\` (from '@/lib/data/db') once: it makes the account a user of this app. Until it returns { ok: true } the data calls return nothing.`;
+  }
+  return `- Accounts: ONLY through \`auth\` from '@/lib/data/db': await auth.signUp(email, password) -> { ok: true, signedIn } | { ok: false, error }; signedIn false means a confirmation e-mail was sent - say so and that they must open it before logging in. await auth.signIn(email, password) -> { ok, error? }; await auth.signOut(); await auth.getUser() -> { id, email } | null (the saved session on this phone); auth.onChange((user) => ...) returns an unsubscribe function. Errors: 'bad_login' -> "이메일 또는 비밀번호가 맞지 않거나, 메일 확인을 아직 하지 않았어요", 'email_unavailable' -> "이 이메일로는 가입할 수 없어요. 다른 이메일을 써 주세요", 'weak_password' / 'bad_password' -> "비밀번호를 6자 이상으로 정해 주세요", 'bad_email', 'rate_limited', 'unavailable'. After signUp with signedIn false, say: "확인 메일을 보냈어요. 메일의 링크를 누른 뒤 로그인해 주세요. 메일이 오지 않으면 다른 이메일로 가입해 주세요". ${NO_SUPABASE}
+- Right after a successful sign-in (and on app start when auth.getUser() returns a user), call \`await membership.join()\` (from '@/lib/data/db') once: it makes the account a user of this app. Until it returns { ok: true } the data calls return nothing.`;
+}
+
 function promptRules(state) {
   const { spec } = state;
   const owner = (spec.roles || []).find((r) => r.name === OWNER_ROLE);
   const tables = spec.tables.map((t) => `${t.name} (${t.label})`).join(', ');
-  return `Shared data (this app's accounts see and act on the same data). The database tables, their access rules and the typed client are ALREADY MADE by the platform from the app's data spec - you do not write SQL: leave the SCHEMA block EMPTY.
+  return `Data on the platform's data service (who may see and change which rows is exactly the access rules below - shared between accounts or private to each). The database tables, their access rules and the typed client are ALREADY MADE by the platform from the app's data spec - you do not write SQL: leave the SCHEMA block EMPTY.
 - Platform files (already in the project, never write or list them in the manifest): ${DATA_DIR}/schema.ts (row types), ${DATA_DIR}/db.ts (data access), ${DATA_DIR}/client.ts (connection). Their full text is shown below - use exactly these names and types; a mismatch fails the build.
 - All data goes through \`db\` from '@/lib/data/db': db.<table>.list({ where, order, limit }), .get(id), .insert(values), .update(id, patch), .remove(id). Each returns { data, error }; show error.code to the user in plain Korean (e.g. 'transition_not_allowed' -> "지금 상태에서는 바꿀 수 없어요", 'not_allowed' / 'field_not_allowed' -> "권한이 없어요"). Never call supabase.from(...) directly; never send server-set columns (the platform fills the row's owner and copied prices).
 - Tables: ${tables}. The access rules below are enforced by the database; build the screens so each person sees the actions they are allowed:
 ${ruleLines(spec).join('\n')}
-- Accounts: ONLY through \`auth\` from '@/lib/data/db': await auth.signUp(email, password) -> { ok: true, signedIn } | { ok: false, error }; signedIn false means a confirmation e-mail was sent - say so and that they must open it before logging in. await auth.signIn(email, password) -> { ok, error? }; await auth.signOut(); await auth.getUser() -> { id, email } | null (the saved session on this phone); auth.onChange((user) => ...) returns an unsubscribe function. Errors: 'bad_login' -> "이메일 또는 비밀번호가 맞지 않거나, 메일 확인을 아직 하지 않았어요", 'email_unavailable' -> "이 이메일로는 가입할 수 없어요. 다른 이메일을 써 주세요", 'weak_password' / 'bad_password' -> "비밀번호를 6자 이상으로 정해 주세요", 'bad_email', 'rate_limited', 'unavailable'. After signUp with signedIn false, say: "확인 메일을 보냈어요. 메일의 링크를 누른 뒤 로그인해 주세요. 메일이 오지 않으면 다른 이메일로 가입해 주세요". This app has NO Supabase client: never import '@supabase/supabase-js' or '@/lib/supabase' (src/lib/supabase.ts is an empty platform stub), never call supabase.auth.
-- Right after a successful sign-in (and on app start when auth.getUser() returns a user), call \`await membership.join()\` (from '@/lib/data/db') once: it makes the account a user of this app. Until it returns { ok: true } the data calls return nothing.
+${accountRules(spec.login || 'email')}
 - Roles: \`await membership.myRoles()\` returns the signed-in user's roles${owner ? ` (["${owner.name}"] for the ${owner.label})` : ''}. Show the ${owner ? owner.label : 'owner'}'s screens only when it contains "${OWNER_ROLE}"; everyone else is a regular user.${owner ? `
 - The creator becomes the ${owner.label} by entering their owner code once: a small "${owner.label} 인증" entry (e.g. on the profile/settings screen, visible to signed-in users without the role) with one text field that calls \`await membership.claimOwner(code)\` and then re-reads myRoles(). Errors: 'bad_code' -> "코드가 맞지 않아요", 'owner_taken' -> "이미 ${owner.label}이 있어요". The creator gets the code on the platform.` : ''}
 - Updates from other people do not arrive by themselves: on screens that show shared rows (e.g. the ${owner ? owner.label : 'owner'}'s list, a customer's status screen), re-load every 4 seconds while the screen is focused (useFocusEffect + setInterval, cleared on blur) and on pull-to-refresh.`;
@@ -126,15 +194,112 @@ const envLines = (state) => `EXPO_PUBLIC_RELAY_URL=${relayBaseUrl()}\nEXPO_PUBLI
 
 const teardown = (state) => provision.teardown({ databaseUrl: process.env.APPS_DATABASE_URL, prefix: state.prefix });
 
-// freeform-modify.js on a shared-data app: the data spec is frozen tonight (spec-diff migrations are not built), code changes only.
-const FROZEN_DECLINE_KO = '이 변경은 함께 쓰는 데이터의 구조(표, 칸, 누가 무엇을 할 수 있는지)를 바꿔야 해요. 여러 사람이 쓰는 앱의 데이터 구조 변경은 아직 지원하지 않아서 이번 수정은 적용하지 않았어요. 화면이나 문구, 동작 방식처럼 데이터 구조를 바꾸지 않는 수정은 바로 할 수 있어요.';
+// freeform-modify.js on a shared-data app: the live data is never changed in place (spec-diff migrations are not built). A change
+// that needs new data is noted (supabase/pending-data-change.json) and the creator remakes the data from the dashboard
+// ("데이터 다시 만들기", remakeData below): the spec is rewritten with the noted change, the app's tables are made again, and the
+// next request changes the screens.
+const DATA_REMAKE_KO = '이 변경은 함께 쓰는 데이터의 구조(표, 칸, 누가 무엇을 할 수 있는지)를 바꿔야 해요. 데이터를 다시 만들어야 해요 — 대시보드에서 \'데이터 다시 만들기\'를 눌러 주세요. 그다음 같은 요청을 한 번 더 보내 주시면 화면을 맞춰 드릴게요. (지금까지 저장된 테스트 데이터는 지워져요)';
+// kept for callers that still import the old name: it now says how to go on, never "not supported"
+const FROZEN_DECLINE_KO = DATA_REMAKE_KO;
+const PENDING_FILE = 'pending-data-change.json';
 function modifyRules(projectDir) {
   const spec = JSON.parse(fs.readFileSync(path.join(projectDir, 'supabase', 'data-spec.json'), 'utf8'));
   return `${promptRules({ spec, files: {} }).replace(' Their full text is shown below - use exactly these names and types; a mismatch fails the build.', ' Their full text is among the files below - use exactly these names and types; a mismatch fails the build.')}
-DATA IS FROZEN in this app: no new table, no new column, no change to who may do what. Never return "newTablesSql", and never return any file under ${DATA_DIR}/ or src/lib/supabase.ts. If the request can only be done by changing the data (a new kind of record, a new field, a new permission or state), set "supported": false and use this declineReason (adapt only the first words to the request): "${FROZEN_DECLINE_KO}"`;
+${extraRules(spec)}
+THE DATA STAYS AS IT IS in this request: no new table, no new column, no change to who may do what. Never return "newTablesSql", and never return any file under ${DATA_DIR}/ or src/lib/supabase.ts. If the request can only be done by changing the data (a new kind of record, a new field, a new permission or state), set "supported": false and use exactly this declineReason: "${DATA_REMAKE_KO}" (the platform remembers the request; the creator remakes the data from the dashboard). Everything else - screens, wording, layout, behaviour on the existing data - is a normal change: do it.`;
+}
+
+/** freeform-modify: remember a data change the creator asked for, for "데이터 다시 만들기". */
+function notePendingDataChange(projectDir, request) {
+  const file = path.join(projectDir, 'supabase', PENDING_FILE);
+  let list = [];
+  try { list = JSON.parse(fs.readFileSync(file, 'utf8')).requests || []; } catch { list = []; }
+  list = [...list, String(request).slice(0, 2000)].slice(-5);
+  fs.writeFileSync(file, `${JSON.stringify({ requests: list }, null, 2)}\n`);
+}
+
+/** True when the SQL holds a statement (not only comments and blanks). */
+const hasSqlStatements = (sql) => String(sql || '').replace(/--[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/[\s;]+/g, '') !== '';
+
+// What the screen prompt needs for the constructs beyond the owner seat (more roles, invite codes, derived values, limits).
+function extraRules(spec) {
+  const out = [];
+  const others = (spec.roles || []).filter((r) => r.name !== OWNER_ROLE);
+  if (others.length) {
+    const label = (n) => (spec.roles || []).find((r) => r.name === n)?.label || n;
+    out.push(`- More roles: ${others.map((r) => `"${r.name}" (${r.label}), handed out by ${label(r.grantedBy.role)}${r.max ? `, at most ${r.max}` : ''}${r.canSuspend ? ', may suspend members' : ''}`).join('; ')}. Show each role's screens only when membership.myRoles() contains it. Whoever may hand a role out gets a small "사람 관리" screen: it lists the people the app already shows (e.g. authors of rows - their user column is the account id; the app's creator can also call \`await membership.members()\` -> { ok, members: [{ user_id, status, seat }] }) with a button that calls \`await membership.grantRole(userId, '<role>')\` / \`membership.revokeRole(userId, '<role>')\` (-> { ok } | { ok: false, error: 'role_full' -> "자리가 다 찼어요", 'rejected' -> "권한이 없어요" }). A person sees their new role after the next sign-in or app start (myRoles() is re-read then).`);
+  }
+  if (spec.join && spec.join.method === 'invite_code') {
+    out.push(`- Joining needs an invite code: after sign-in, when \`await membership.join()\` answers { ok: false, error: 'rejected' }, show one field "초대 코드" and call \`await membership.join({ code })\` ('rejected' -> "초대 코드가 맞지 않아요", 'app_rate_limited' -> "잠시 후 다시 해 주세요"). The app's creator (the owner) gets codes on an owner-only screen: a button "초대 코드 만들기" -> \`await membership.newInviteCode()\` -> { ok: true, code } (show it large with a copy button; every earlier code stops working).`);
+  }
+  if ((spec.derived || []).length) out.push(`- Derived values (read-only numbers the database counts): \`await derived.<name>.list()\` from '@/lib/data/db' -> { data: [{ grp, val }] } (grp is the group value, e.g. a post id or a day). Show them instead of counting rows on the phone; re-load them with the rows.`);
+  if ((spec.limits || []).length || (spec.invariants || []).length) out.push(`- 'limit_reached' -> "오늘은 더 할 수 없어요 (정해진 횟수를 다 썼어요)"; 'invariant_violated' -> "자리가 다 찼거나 정해진 한도를 넘었어요".`);
+  return out.join('\n');
+}
+
+/**
+ * "데이터 다시 만들기" for the creator (dashboard -> app-data-admin.js remake-data). From the project's current spec - with the
+ * data changes the creator asked for since (pending-data-change.json) written into it by the spec model - this app's tables,
+ * roles and registry config are made again on the shared apps database (provision.reprovision: one transaction, this prefix
+ * only, the credential kept). The project's platform files (src/lib/data/*, supabase/data-spec.json) are rewritten; the screens
+ * are not (the creator's next request adapts them). -> { tables, changed, requests }
+ */
+async function remakeData({ projectDir, slug, log = () => {} }) {
+  const prefix = slug.replace(/-/g, '_');
+  const specPath = path.join(projectDir, 'supabase', 'data-spec.json');
+  const current = JSON.parse(fs.readFileSync(specPath, 'utf8'));
+  const pendingPath = path.join(projectDir, 'supabase', PENDING_FILE);
+  let requests = [];
+  try { requests = JSON.parse(fs.readFileSync(pendingPath, 'utf8')).requests || []; } catch { requests = []; }
+  const { checkSpec } = require('./spec-writer');
+  await require('../data-spec/action-validator').init();
+  let spec = { ...current, app: prefix };
+  if (requests.length) {
+    const login = current.login;
+    const description = `This app already has the data spec below. Rewrite it so it ALSO supports what the creator asked for since; keep every table, column, rule and name that these requests do not touch exactly as it is.\nCurrent spec:\n${JSON.stringify({ ...current, login: undefined })}\n\nThe creator's requests:\n${requests.map((r) => `- ${r}`).join('\n')}`;
+    try {
+      ({ spec } = await writeSpec({ prefix, projectId: slug, description, userRequest: null, log }));
+    } catch (err) {
+      if (err.specErrors) throw Object.assign(new Error(err.message), { code: 'spec_invalid' });
+      throw err;
+    }
+    delete spec.login;
+    if (login !== undefined) spec.login = login;
+  }
+  const r = checkSpec(spec, { prefix, projectId: slug });
+  if (!r.ok) throw Object.assign(new Error(`the data spec is not usable: ${r.errors.slice(0, 5).map((e) => `${e.path}: ${e.message || e.code}`).join(' | ')}`), { code: 'spec_invalid' });
+  const out = await provision.reprovision({ databaseUrl: process.env.APPS_DATABASE_URL, prefix, slug, projectId: slug, compiled: r.compiled, log });
+  const ts = generateTypeScript(spec);
+  const files = {};
+  for (const [name, text] of Object.entries(ts)) files[`${DATA_DIR}/${name}`] = `${MARKER}\n${text}`;
+  writeFiles(projectDir, { spec, compiled: r.compiled, files });
+  if (requests.length) fs.rmSync(pendingPath, { force: true });
+  return { tables: out.tables, changed: requests.length > 0, requests: requests.length };
+}
+
+/** The login method alone: the registry (what the relay reads) and the project's spec + platform files. Rows untouched, but
+ *  accounts made with the old method cannot sign in with it any more, and the built screens keep calling the old sign-in
+ *  calls until the login screen is remade (the dashboard says so and offers the chat request; owner-card.tsx). */
+async function changeLogin({ projectDir, slug, login }) {
+  const prefix = slug.replace(/-/g, '_');
+  const specPath = path.join(projectDir, 'supabase', 'data-spec.json');
+  const spec = { ...JSON.parse(fs.readFileSync(specPath, 'utf8')), app: prefix, login };
+  const { checkSpec } = require('./spec-writer');
+  await require('../data-spec/action-validator').init();
+  const r = checkSpec(spec, { prefix, projectId: slug });
+  if (!r.ok) throw Object.assign(new Error(`login "${login}" does not fit this app: ${r.errors.slice(0, 3).map((e) => e.message || e.code).join(' | ')}`), { code: 'bad_login_method' });
+  await provision.setLogin({ databaseUrl: process.env.APPS_DATABASE_URL, prefix, slug, projectId: slug, login });
+  const ts = generateTypeScript(spec);
+  const files = {};
+  for (const [name, text] of Object.entries(ts)) files[`${DATA_DIR}/${name}`] = `${MARKER}\n${text}`;
+  writeFiles(projectDir, { spec, compiled: r.compiled, files });
+  return { login };
 }
 
 /** A project that was generated with shared data (its spec is frozen: modifications change code only). */
 const isSharedDataProject = (destDir) => fs.existsSync(path.join(destDir, 'supabase', 'data-spec.json'));
 
-module.exports = { modifyRules, FROZEN_DECLINE_KO, decide, prepare, promptRules, promptFilesSection, writeFiles, apply, envLines, teardown, relayBaseUrl, isSharedDataProject, DATA_DIR, MARKER };
+// the screen prompt: the base rules plus the constructs beyond the owner seat (extraRules)
+const promptRulesAll = (state) => `${promptRules(state)}${extraRules(state.spec) ? `\n${extraRules(state.spec)}` : ''}`;
+
+module.exports = { modifyRules, FROZEN_DECLINE_KO, DATA_REMAKE_KO, notePendingDataChange, hasSqlStatements, remakeData, changeLogin, extraRules, decide, prepare, promptRules: promptRulesAll, promptFilesSection, writeFiles, apply, envLines, teardown, relayBaseUrl, isSharedDataProject, DATA_DIR, MARKER };

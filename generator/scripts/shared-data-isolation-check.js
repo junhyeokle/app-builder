@@ -22,7 +22,7 @@ async function main() {
     const shared = require('../lib/shared-data');
     const apps = {};
     for (const slug of ['iso-x', 'iso-y']) {
-      const st = await shared.prepare({ slug, prefix: slug.replace('-', '_'), description: '', specFile });
+      const st = await shared.prepare({ slug, prefix: slug.replace('-', '_'), description: '', specFile, login: 'email' });
       await shared.apply(st);
       apps[slug] = st;
     }
@@ -66,8 +66,10 @@ async function main() {
     const time = async (fn) => { const t = Date.now(); const r = await fn(); return { r, ms: Date.now() - t }; };
     const onY = await time(() => relay('/v1/auth/signin', { app: Y.prefix, credential: Y.credential, email, password: pw }));
     const wrong = await time(() => relay('/v1/auth/signin', { app: X.prefix, credential: X.credential, email, password: 'wrong-password-1' }));
-    ok('X-created account: sign-in on Y refused', !onY.r.json.ok && onY.r.json.error === 'bad_login', JSON.stringify(onY.r.json));
-    ok('...with exactly the answer of a wrong password (status and body)', onY.r.status === wrong.r.status && JSON.stringify(onY.r.json) === JSON.stringify(wrong.r.json), `${onY.r.status}/${wrong.r.status} ${onY.ms}ms vs ${wrong.ms}ms`);
+    // owner decision 2026-12-11: refused truthfully ("used by another app", email_unavailable) - only after the correct password,
+    // so a wrong password still answers bad_login and the answer tells nothing to someone who does not know the password
+    ok('X-created account: sign-in on Y refused as used by another app (email_unavailable)', !onY.r.json.ok && onY.r.json.error === 'email_unavailable', JSON.stringify(onY.r.json));
+    ok('...while a wrong password still gets bad_login', wrong.r.json.ok === false && wrong.r.json.error === 'bad_login', JSON.stringify(wrong.r.json));
     const upY = await relay('/v1/auth/signup', { app: Y.prefix, credential: Y.credential, email, password: pw });
     ok('the same e-mail cannot sign up for Y (non-enumerating code)', !upY.json.ok && upY.json.error === 'email_unavailable', JSON.stringify(upY.json));
     const joinY = await relay('/v1/session/refresh', { app: Y.prefix, credential: Y.credential, handle: j.json.handle, join: true });

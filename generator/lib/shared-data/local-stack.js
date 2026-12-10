@@ -7,7 +7,8 @@
 //     on a private docker network next to the database
 //   - Auth: a minimal GoTrue stand-in in this process (sign-up with
 //     confirmation OFF, password sign-in, refresh, user, logout, and the admin
-//     create-user call the generator uses for the owner seat). Users go into
+//     create-user call: service_role token only; confirmed only with
+//     email_confirm: true; user_metadata and app_metadata kept, as GoTrue does). Users go into
 //     auth.users; passwords are kept in memory only (scrypt), for this run.
 //   - one HTTP endpoint on 127.0.0.1 that serves /auth/v1/* and proxies
 //     /rest/v1/* to PostgREST, so supabase-js talks to it like to a project
@@ -108,12 +109,14 @@ async function startLocalStack({ log = () => {}, beforeMigration = null, require
     const anonKey = signJwt({ role: 'anon', iss: 'local-stack', iat: Math.floor(Date.now() / 1000) }, jwtSecret);
     const serviceRoleKey = signJwt({ role: 'service_role', iss: 'local-stack', iat: Math.floor(Date.now() / 1000) }, jwtSecret);
     const passwords = new Map();                 // user id -> { salt, hash }
+    const stats = { signups: 0, adminCreates: 0 }; // calls seen, for the probes
     const metadata = new Map();                  // user id -> user_metadata given at sign-up
+    const appMetadata = new Map();               // user id -> app_metadata set through the admin API
     const refresh = new Map();                   // refresh token -> user id
 
     const hashPw = (pw, salt = crypto.randomBytes(16)) => ({ salt, hash: crypto.scryptSync(String(pw), salt, 32) });
     const userJson = (row) => ({ id: row.id, aud: 'authenticated', role: 'authenticated', email: row.email, email_confirmed_at: row.email_confirmed_at,
-      confirmed_at: row.email_confirmed_at, created_at: row.created_at, updated_at: row.created_at, app_metadata: { provider: 'email', providers: ['email'] },
+      confirmed_at: row.email_confirmed_at, created_at: row.created_at, updated_at: row.created_at, app_metadata: { provider: 'email', providers: ['email'], ...(appMetadata.get(row.id) || {}) },
       user_metadata: metadata.get(row.id) || {}, identities: [{ id: row.id, provider: 'email' }], is_anonymous: false });
     const session = (row) => {
       const now = Math.floor(Date.now() / 1000);
@@ -123,7 +126,7 @@ async function startLocalStack({ log = () => {}, beforeMigration = null, require
       refresh.set(rt, row.id);
       return { access_token: access, token_type: 'bearer', expires_in: 3600, expires_at: now + 3600, refresh_token: rt, user: userJson(row) };
     };
-    const createUser = async (email, password, data = {}, confirmed = true) => {
+    const createUser = async (email, password, data = {}, confirmed = true, appData = null) => {
       const e = String(email || '').trim().toLowerCase();
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) || typeof password !== 'string' || password.length < 6) return { error: [422, 'validation_failed', 'email or password is not valid'] };
       const exists = await su.query('select 1 from auth.users where lower(email) = $1', [e]);
@@ -132,6 +135,7 @@ async function startLocalStack({ log = () => {}, beforeMigration = null, require
       const row = (await su.query('insert into auth.users (id, email, email_confirmed_at) values ($1, $2, $3) returning *', [id, e, confirmed ? new Date() : null])).rows[0];
       passwords.set(id, hashPw(password));
       if (data && typeof data === 'object') metadata.set(id, { ...data });
+      if (appData && typeof appData === 'object') appMetadata.set(id, { ...appData });
       return { row };
     };
 
@@ -162,6 +166,7 @@ async function startLocalStack({ log = () => {}, beforeMigration = null, require
         const body = raw.length ? JSON.parse(raw.toString('utf8')) : {};
         const bearer = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
         if (route === '/signup' && req.method === 'POST') {
+          stats.signups += 1;
           const r = await createUser(body.email, body.password, body.data, !requireConfirmation);
           if (requireConfirmation) {
             if (r.error && r.error[1] === 'email_exists') return send(res, 200, { id: crypto.randomUUID(), aud: 'authenticated', role: '', email: String(body.email).trim().toLowerCase(), identities: [], user_metadata: {}, app_metadata: {} });
@@ -194,8 +199,29 @@ async function startLocalStack({ log = () => {}, beforeMigration = null, require
         if (route === '/admin/users' && req.method === 'POST') {
           const claims = verifyJwt(bearer, jwtSecret);
           if (!claims || claims.role !== 'service_role') return fail(res, [403, 'not_admin', 'User not allowed']);
-          const r = await createUser(body.email, body.password);
+          stats.adminCreates += 1;
+          const r = await createUser(body.email, body.password, body.user_metadata, body.email_confirm === true, body.app_metadata);
           return r.error ? fail(res, r.error) : send(res, 200, userJson(r.row));
+        }
+        // GoTrue's admin update: app_metadata / user_metadata merged in (the relay writes its sign-up mark here after /signup);
+        // an unknown id is 404, as GoTrue answers it.
+        const adminUser = route.match(/^\/admin\/users\/([0-9a-f-]{36})$/);
+        if (adminUser && req.method === 'PUT') {
+          const claims = verifyJwt(bearer, jwtSecret);
+          if (!claims || claims.role !== 'service_role') return fail(res, [403, 'not_admin', 'User not allowed']);
+          const row = (await su.query('select * from auth.users where id = $1', [adminUser[1]])).rows[0];
+          if (!row) return fail(res, [404, 'user_not_found', 'User not found']);
+          if (body.app_metadata && typeof body.app_metadata === 'object') appMetadata.set(row.id, { ...(appMetadata.get(row.id) || {}), ...body.app_metadata });
+          if (body.user_metadata && typeof body.user_metadata === 'object') metadata.set(row.id, { ...(metadata.get(row.id) || {}), ...body.user_metadata });
+          return send(res, 200, userJson(row));
+        }
+        // The account holder's own update (GoTrue PUT /user { data }): user_metadata only, never app_metadata.
+        if (route === '/user' && req.method === 'PUT') {
+          const claims = verifyJwt(bearer, jwtSecret);
+          const row = claims && claims.sub && (await su.query('select * from auth.users where id = $1', [claims.sub])).rows[0];
+          if (!row) return fail(res, [401, 'bad_jwt', 'invalid JWT']);
+          if (body.data && typeof body.data === 'object') metadata.set(row.id, { ...(metadata.get(row.id) || {}), ...body.data });
+          return send(res, 200, userJson(row));
         }
         return fail(res, [404, 'not_found', `no route ${req.method} ${route}`]);
       } catch (err) {
@@ -215,7 +241,7 @@ async function startLocalStack({ log = () => {}, beforeMigration = null, require
     const relayUrl = `http://127.0.0.1:${relay.address().port}`;
     log(`relay on ${relayUrl}`);
     return {
-      url, anonKey, serviceRoleKey, jwtSecret, relayUrl, databaseUrl: h.adminUrl, superUrl: h.superUrl, harness: h, stop,
+      url, anonKey, serviceRoleKey, jwtSecret, relayUrl, databaseUrl: h.adminUrl, superUrl: h.superUrl, harness: h, stop, stats,
       confirmEmail: async (email) => { await su.query('update auth.users set email_confirmed_at = now() where lower(email) = $1', [String(email).toLowerCase()]); },
       // the names the generator reads for B (the real values live in generator/.env and app-template/.env)
       env: { APPS_DATABASE_URL: h.adminUrl, APPS_SUPABASE_URL: url, APPS_SUPABASE_ANON_KEY: anonKey, APPS_JWT_SECRET: jwtSecret, RELAY_BASE_URL: relayUrl },

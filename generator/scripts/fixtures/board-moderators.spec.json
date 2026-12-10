@@ -1,0 +1,35 @@
+{"specVersion":1,"app":"board","roles":[
+  {"name":"owner","label":"운영자","grantedBy":{"firstMember":true},"max":1},
+  {"name":"moderator","label":"관리자","grantedBy":{"role":"owner"},"canSuspend":true}],
+ "join":{"method":"anyone"},
+ "tables":[
+  {"name":"posts","label":"글","owner":"author","checks":[{"kind":"range","column":"rating","min":1,"max":5}],"columns":[
+    {"name":"author","label":"작성자","type":"user","required":true,"serverSet":{"kind":"uid"}},
+    {"name":"title","label":"제목","type":"text","required":true,"max":100},
+    {"name":"end","label":"마감일","type":"date"},
+    {"name":"rating","label":"별점","type":"int"},
+    {"name":"edited_at","label":"고친 시각","type":"timestamp","serverSet":{"kind":"now_on_update"}},
+    {"name":"hidden","label":"숨김","type":"bool","required":true,"default":false}]},
+  {"name":"comments","label":"댓글","owner":"author","columns":[
+    {"name":"author","label":"작성자","type":"user","required":true,"serverSet":{"kind":"uid"}},
+    {"name":"post_id","label":"글","type":"ref","required":true,"ref":{"table":"posts","onDelete":"cascade"}},
+    {"name":"parent","label":"답글 대상","type":"ref","ref":{"table":"comments","onDelete":"cascade"}},
+    {"name":"body","label":"내용","type":"text","required":true,"max":500}]},
+  {"name":"likes","label":"좋아요","owner":"user","unique":[["user","post_id"]],"columns":[
+    {"name":"user","label":"누른 사람","type":"user","required":true,"serverSet":{"kind":"uid"}},
+    {"name":"post_id","label":"글","type":"ref","required":true,"ref":{"table":"posts","onDelete":"cascade"}}]}],
+ "access":[
+  {"who":"member","can":["read"],"what":"posts","which":{"all":true},"text":"글은 모두 본다","source":"ai"},
+  {"who":"member","can":["create"],"what":"posts","which":{"own":true},"text":"누구나 글을 쓴다","source":"ai"},
+  {"who":"member","can":["update"],"what":"posts","which":{"own":true},"fields":["title","end","rating"],"text":"자기 글을 고친다","source":"ai"},
+  {"who":{"role":"moderator"},"can":["update"],"what":"posts","which":{"all":true},"fields":["hidden"],"text":"관리자는 글을 숨긴다","source":"ai"},
+  {"who":{"role":"owner"},"can":["update","delete"],"what":"posts","which":{"all":true},"fields":["hidden"],"text":"운영자는 글을 숨기거나 지운다","source":"ai"},
+  {"who":"member","can":["read"],"what":"comments","which":{"all":true},"text":"댓글은 모두 본다","source":"ai"},
+  {"who":"member","can":["create"],"what":"comments","which":{"and":[{"own":true},{"parent":"posts","via":"post_id","which":{"field":"hidden","equals":false}}]},"text":"숨기지 않은 글에 댓글을 단다","source":"ai"},
+  {"who":"member","can":["read"],"what":"likes","which":{"all":true},"text":"좋아요는 모두 본다","source":"ai"},
+  {"who":"member","can":["create"],"what":"likes","which":{"and":[{"own":true},{"parent":"posts","via":"post_id","which":{"field":"hidden","equals":false}}]},"text":"좋아요를 누른다","source":"ai"},
+  {"who":"member","can":["delete"],"what":"likes","which":{"own":true},"text":"자기 좋아요를 취소한다","source":"ai"}],
+ "limits":[
+  {"table":"posts","op":"create","who":"member","max":3,"per":"day"},
+  {"table":"posts","op":"create","who":"member","max":5,"per":"week"}],
+ "derived":[{"name":"like_counts","kind":"count","of":"likes.id","groupBy":"post_id","visibleTo":["member"]}]}

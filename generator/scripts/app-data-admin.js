@@ -11,6 +11,9 @@
 //                                     -> columns, total, page, size, rows [{id, values, locked}]
 //   impact   <slug> <table> <id>      -> exists, cascades/setsNull/blocks [{key, count}], unknown
 //   delete-row <slug> <table> <id>    -> deleted (one row, in a transaction)
+//   reset-owner <slug>                -> cleared: the owner seat is empty again (the owner code works again)
+//   set-login <slug> <none|simple|email|id> -> login: the login method only (registry + project files), no data touched
+//   remake-data <slug>                -> tables, changed, requests: this app's data made again from its spec (+ noted changes)
 //   update-row <slug> <table> <id> '<json [{column, value, expect}]>'
 //                                     -> updated (one row; refused if a value changed in between)
 //
@@ -500,7 +503,7 @@ async function members(c, slug) {
   );
   const has = present[0];
   if (!has.apps) return { shared: false };
-  const { rows: app } = await c.query('select app_prefix, closed_at is not null as closed from public.app_builder_apps where app_slug = $1', [slug]);
+  const { rows: app } = await c.query("select app_prefix, closed_at is not null as closed, join_config->>'login' as login, join_method from public.app_builder_apps where app_slug = $1", [slug]);
   if (app.length !== 1 || app[0].app_prefix !== prefix) return { shared: false };
   const roles = has.defs
     ? (await c.query('select role, max_count from app_builder.role_defs where app_prefix = $1 order by role', [prefix])).rows.map((r) => ({
@@ -529,14 +532,45 @@ async function members(c, slug) {
     }
   }
   const owner = roles.find((r) => r.role === 'owner');
-  return { shared: true, closed: app[0].closed, roles, members: membersOut, hasOwnerRole: !!owner, ownerClaimed: !!owner && owner.count > 0 };
+  return { shared: true, closed: app[0].closed, roles, members: membersOut, hasOwnerRole: !!owner, ownerClaimed: !!owner && owner.count > 0,
+    login: ['none', 'simple', 'email', 'id'].includes(app[0].login) ? app[0].login : 'email', joinMethod: app[0].join_method || 'anyone' };
+}
+
+// ---------------------------------------------------------------- the creator's tools for shared-data apps (write)
+// reset-owner / set-login / remake-data change ONLY this slug's app: lib/shared-data/provision.js locks the registry row of the
+// prefix derived from the slug and refuses it when it belongs to another project; remake-data drops objects through
+// app_builder.teardown_app (exact-name ownership), all in one transaction.
+
+const GENERATED_PROJECTS_DIR = process.env.GENERATED_PROJECTS_DIR || require('path').join(__dirname, '..', '..', '..', 'app-builder-generated-projects');
+
+function sharedProjectDir(slug) {
+  const fs = require('fs');
+  const path = require('path');
+  const dir = path.join(path.resolve(GENERATED_PROJECTS_DIR), slug);
+  if (!fs.existsSync(path.join(dir, 'supabase', 'data-spec.json'))) throw new A.AppDataError('not_shared', 'this project has no shared data spec');
+  return dir;
+}
+
+function sharedOpError(err) {
+  const codes = { not_provisioned: 'not_shared', not_this_project: 'not_shared', no_migration: 'config', bad_login_method: 'bad_value', spec_invalid: 'spec_invalid' };
+  if (err && codes[err.code]) return new A.AppDataError(codes[err.code], String(err.message || '').slice(0, 600));
+  return err;
+}
+
+async function sharedOp(slug, fn) {
+  if (!process.env.APPS_DATABASE_URL) throw new A.AppDataError('config', 'APPS_DATABASE_URL is not set');
+  try {
+    return await fn({ databaseUrl: process.env.APPS_DATABASE_URL, prefix: slug.replace(/-/g, '_'), slug, projectId: slug });
+  } catch (err) {
+    throw sharedOpError(err);
+  }
 }
 
 async function main() {
   const [command, ...rest] = process.argv.slice(2);
   const { flags, positional } = parseArgs(rest);
   const slug = positional[0];
-  if (!command || !slug) throw new UsageError('usage: app-data-admin.js <overview|rows|impact|delete-row|update-row|schema|widgets|members> <slug> ...');
+  if (!command || !slug) throw new UsageError('usage: app-data-admin.js <overview|rows|impact|delete-row|update-row|schema|widgets|members|reset-owner|set-login|remake-data> <slug> ...');
   try {
     assertValidSlug(slug);
   } catch (err) {
@@ -570,6 +604,15 @@ async function main() {
     case 'widgets':
       need(2);
       return withClient(true, (c) => widgets(c, slug, positional[1]));
+    case 'reset-owner':
+      need(1);
+      return sharedOp(slug, (o) => require('../lib/shared-data/provision').resetOwner(o));
+    case 'set-login':
+      need(2);
+      return sharedOp(slug, () => require('../lib/shared-data').changeLogin({ projectDir: sharedProjectDir(slug), slug, login: positional[1] }));
+    case 'remake-data':
+      need(1);
+      return sharedOp(slug, () => require('../lib/shared-data').remakeData({ projectDir: sharedProjectDir(slug), slug }));
     default:
       throw new UsageError(`unknown command "${String(command).slice(0, 20)}"`);
   }

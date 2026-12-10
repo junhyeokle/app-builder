@@ -8,7 +8,8 @@ import { getPreviewConfig } from '@/lib/preview-origin';
 
 // The relay on the laptop: the platform's own route for generated shared-data
 // apps (no platform session - end users of generated apps call it): sign-up,
-// sign-in, sign-out, session refresh, owner claim (relay/README.md). The logic
+// sign-in, sign-out, session refresh, owner claim, a device account for apps
+// without login, an id-only login (relay/README.md). The logic
 // is relay/core.js; this route spawns generator/scripts/relay-admin.js through
 // a small queue, which owns the apps database connection and B's JWT secret
 // (like device-admin.js).
@@ -18,17 +19,27 @@ import { getPreviewConfig } from '@/lib/preview-origin';
 const GENERATOR_DIR = path.join(process.cwd(), '..', 'generator');
 const SCRIPT = 'scripts/relay-admin.js';
 const MAX_BODY = 16 * 1024;
-const MAX_CONCURRENT = 4;
-const CHILD_ENV_NAMES = ['PATH', 'HOME', 'TMPDIR', 'TMP', 'TEMP', 'LANG', 'LC_ALL', 'TZ', 'NODE_ENV', 'NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE', 'SSL_CERT_DIR'];
+// Development switch (APP_BUILDER_DEV_MODE=on in platform/.env.local; relay/core.js devMode): no rate limits here, a bigger
+// queue, and (in the relay process, which gets the variable passed on) the real reasons, an owner code without expiry and one
+// test account usable in several test apps. Fail closed: on only with NODE_ENV=development (next dev sets it, and childEnv
+// passes it and APP_BUILDER_DEV_MODE on to the child) and K_SERVICE (Cloud Run) unset.
+const DEV_MODE = process.env.APP_BUILDER_DEV_MODE === 'on' && process.env.NODE_ENV === 'development' && !process.env.K_SERVICE;
+const MAX_CONCURRENT = DEV_MODE ? 16 : 4;
+const CHILD_ENV_NAMES = ['PATH', 'HOME', 'TMPDIR', 'TMP', 'TEMP', 'LANG', 'LC_ALL', 'TZ', 'NODE_ENV', 'NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE', 'SSL_CERT_DIR', 'APP_BUILDER_DEV_MODE', 'K_SERVICE'];
 const CHILD_ENV_PREFIXES = ['APPS_', 'PG'];
 
 const COMMANDS: Record<string, string> = {
   '/v1/auth/signup': 'signup', '/v1/auth/signin': 'signin', '/v1/auth/signout': 'signout', '/v1/session/refresh': 'refresh', '/v1/owner/claim': 'claim',
+  '/v1/auth/device': 'device', '/v1/auth/id': 'id',
 };
+// Accounts the relay itself makes (login method simple: a sign-up that answers with a session; none: a device account;
+// id: an id login that made a new account, answer `created`): at most MAX_NEW_ACCOUNTS per hour per client address and app. The relay also caps them per app in the database.
+const MAX_NEW_ACCOUNTS = 20;
+const newAccounts = new Map<string, { n: number; reset: number }>();
 
 // A small queue (security review F5): at most MAX_CONCURRENT relay processes, at most MAX_WAITING requests waiting
 // (each for at most WAIT_MS); everything beyond is refused with 'busy' instead of spawning more.
-const MAX_WAITING = 24;
+const MAX_WAITING = DEV_MODE ? 64 : 24;
 const WAIT_MS = 10_000;
 let running = 0;
 const waiting: Array<() => void> = [];
@@ -152,7 +163,7 @@ export async function relayPost(request: NextRequest, route: string): Promise<Ne
   const headers = corsHeaders(origin);
   const command = COMMANDS[route];
   if (!command) return NextResponse.json({ ok: false, error: 'not_found' }, { status: 404, headers });
-  if (!allow(`ip|${clientAddress(request)}`, 30)) return NextResponse.json({ ok: false, error: 'rate_limited' }, { status: 429, headers });
+  if (!DEV_MODE && !allow(`ip|${clientAddress(request)}`, 30)) return NextResponse.json({ ok: false, error: 'rate_limited' }, { status: 429, headers });
   const text = await request.text();
   if (text.length > MAX_BODY) return NextResponse.json({ ok: false, error: 'bad_request' }, { status: 413, headers });
   let input: Record<string, unknown>;
@@ -166,10 +177,15 @@ export async function relayPost(request: NextRequest, route: string): Promise<Ne
   const failKey = typeof input.email === 'string' ? `${input.email.trim().toLowerCase()}|${clientAddress(request)}` : null;
   if (failKey) {
     const f = loginFailures.get(failKey);
-    if (f && f.reset > Date.now() && f.n >= 10) return NextResponse.json({ ok: false, error: 'rate_limited' }, { status: 429, headers });
+    if (!DEV_MODE && f && f.reset > Date.now() && f.n >= 10) return NextResponse.json({ ok: false, error: 'rate_limited' }, { status: 429, headers });
+  }
+  const createKey = command === 'signup' || command === 'device' || command === 'id' ? `${clientAddress(request)}|${input.app}` : null;
+  if (createKey) {
+    const c = newAccounts.get(createKey);
+    if (!DEV_MODE && c && c.reset > Date.now() && c.n >= MAX_NEW_ACCOUNTS) return NextResponse.json({ ok: false, error: 'rate_limited' }, { status: 429, headers });
   }
   const sub = typeof input.handle === 'string' ? subOfHandle.get(handleKey(input.handle)) : undefined;
-  if (sub && !allow(`sub|${sub}`, 20)) return NextResponse.json({ ok: false, error: 'rate_limited' }, { status: 429, headers });
+  if (sub && !DEV_MODE && !allow(`sub|${sub}`, 20)) return NextResponse.json({ ok: false, error: 'rate_limited' }, { status: 429, headers });
   if (!fs.existsSync(path.join(GENERATOR_DIR, SCRIPT))) return NextResponse.json({ ok: false, error: 'unavailable' }, { status: 503, headers });
   if (!(await acquire())) return NextResponse.json({ ok: false, error: 'busy' }, { status: 503, headers });
   try {
@@ -181,6 +197,15 @@ export async function relayPost(request: NextRequest, route: string): Promise<Ne
         if (loginFailures.size > 50_000) loginFailures.clear();
         loginFailures.set(failKey, { n: 1, reset: now + 15 * 60_000 });
       } else f.n += 1;
+    }
+    // counted only when an account was made and signed in (an e-mail sign-up waiting for its mail answers without a handle)
+    if (createKey && body.ok === true && typeof body.handle === 'string' && (command !== 'id' || body.created === true)) {
+      const now = Date.now();
+      const c = newAccounts.get(createKey);
+      if (!c || c.reset < now) {
+        if (newAccounts.size > 50_000) newAccounts.clear();
+        newAccounts.set(createKey, { n: 1, reset: now + 60 * 60_000 });
+      } else c.n += 1;
     }
     const user = body.user as { id?: unknown } | undefined;
     if (typeof body.handle === 'string' && user && typeof user.id === 'string') {
@@ -202,14 +227,14 @@ export async function relayPost(request: NextRequest, route: string): Promise<Ne
  * app ("사장님 인증" -> membership.claimOwner): the app account that presents
  * it becomes the owner (role max 1). Valid for the day issued and the next.
  */
-export function getOwnerCode(slug: string): Promise<{ ok: true; code: string; validUntil: string } | { ok: false; error: string }> {
+export function getOwnerCode(slug: string): Promise<{ ok: true; code: string; validUntil: string; noExpiry: boolean } | { ok: false; error: string }> {
   return new Promise((resolve) => {
     if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) return resolve({ ok: false, error: 'bad_slug' });
     execFile('node', [SCRIPT, 'owner-code', slug], { cwd: GENERATOR_DIR, env: childEnv(), timeout: 15_000 }, (_err, stdout) => {
       const line = String(stdout ?? '').split('\n').reverse().find((l) => l.startsWith('RESULT_JSON:'));
       try {
         const r = line ? (JSON.parse(line.slice('RESULT_JSON:'.length)) as Record<string, unknown>) : null;
-        if (r && r.ok === true && typeof r.code === 'string' && typeof r.validUntil === 'string') return resolve({ ok: true, code: r.code, validUntil: r.validUntil });
+        if (r && r.ok === true && typeof r.code === 'string' && typeof r.validUntil === 'string') return resolve({ ok: true, code: r.code, validUntil: r.validUntil, noExpiry: r.noExpiry === true });
         resolve({ ok: false, error: typeof r?.error === 'string' ? r.error : 'unavailable' });
       } catch {
         resolve({ ok: false, error: 'unavailable' });

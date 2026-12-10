@@ -63,7 +63,9 @@ const rejects = (label, mutate, code) => {
     rejects('app name too long', (s) => { s.app = 'a'.repeat(31); }, 'bad_identifier');
     rejects('app name starting app_builder', (s) => { s.app = 'app_builder_x'; }, 'reserved_name');
     rejects('app name starting pg_', (s) => { s.app = 'pg_x'; }, 'reserved_name');
-    rejects('table name is an SQL reserved word', (s) => { s.tables[0].name = 'user'; s.access.forEach((a) => { if (a.what === 'posts') a.what = 'user'; }); s.tables[1].columns[0].ref.table = 'user'; }, 'reserved_name');
+    // SQL keywords are fine (every identifier is quoted); only the data API's own query words are refused
+    rejects('table name is a word the data API uses (select)', (s) => { s.tables[0].name = 'select'; }, 'reserved_name');
+    { const s = clone(clubBoard()); s.tables[0].columns[1].name = 'end'; JSON.parse(JSON.stringify(s)); const r = validateSpec(s); check(!r.errors.some((e) => e.code === 'reserved_name'), 'spec: a column named after an SQL keyword ("end") is not refused as reserved', JSON.stringify(r.errors.filter((e) => e.code === 'reserved_name'))); }
     rejects('table name carrying SQL', (s) => { s.tables[0].name = 'posts"; drop table x; --'; }, 'bad_identifier');
     rejects('table name with a double underscore', (s) => { s.tables[0].name = 'po__sts'; }, 'bad_identifier');
     rejects('duplicate table', (s) => { s.tables[1].name = 'posts'; }, 'duplicate');
@@ -80,7 +82,10 @@ const rejects = (label, mutate, code) => {
     rejects('default of the wrong type', (s) => { s.tables[0].columns[1].default = 5; }, 'bad_default');
     rejects('default on a ref column', (s) => { s.tables[1].columns[0].default = 'x'; }, 'bad_default');
     rejects('ref to a table outside the spec (another app)', (s) => { s.tables[1].columns[0].ref.table = 'other__posts'; }, 'bad_ref');
-    rejects('ref cycle through itself', (s) => { s.tables[0].columns.push({ name: 'parent', label: '부모', type: 'ref', ref: { table: 'posts', onDelete: 'cascade' } }); }, 'ref_cycle');
+    // a table pointing at itself is a tree (replies, sub-categories): fine when optional; a required one could never hold its first row
+    { const s = clone(clubBoard()); s.tables[0].columns.push({ name: 'parent', label: '부모', type: 'ref', ref: { table: 'posts', onDelete: 'cascade' } }); const r = validateSpec(s); check(r.ok, 'spec accepted: an optional reference to its own table (a tree)', JSON.stringify(r.errors.slice(0, 2))); }
+    rejects('a REQUIRED reference to its own table', (s) => { s.tables[0].columns.push({ name: 'parent', label: '부모', type: 'ref', required: true, ref: { table: 'posts', onDelete: 'cascade' } }); }, 'bad_ref');
+    rejects('two tables pointing at each other', (s) => { s.tables[0].columns.push({ name: 'top_comment', label: '대표 댓글', type: 'ref', ref: { table: s.tables[1].name, onDelete: 'set_null' } }); }, 'ref_cycle');
     rejects('set_null on a required column', (s) => { s.tables[1].columns[0].ref.onDelete = 'set_null'; }, 'bad_ref');
     rejects('owner is not a user column', (s) => { s.tables[0].owner = 'title'; }, 'bad_owner');
     rejects('owner without serverSet uid', (s) => { delete s.tables[0].columns[0].serverSet; }, 'bad_owner');

@@ -1,0 +1,9 @@
+{"specVersion":1,"app":"klass","roles":[{"name":"owner","label":"선생님","grantedBy":{"firstMember":true},"max":1}],
+ "join":{"method":"invite_code"},
+ "tables":[{"name":"notices","label":"공지","owner":"writer","columns":[
+   {"name":"writer","label":"쓴 사람","type":"user","required":true,"serverSet":{"kind":"uid"}},
+   {"name":"body","label":"내용","type":"text","required":true,"max":500},
+   {"name":"posted_at","label":"올린 시각","type":"timestamp","serverSet":{"kind":"now"}}]}],
+ "access":[
+  {"who":"member","can":["read"],"what":"notices","which":{"all":true},"text":"반 학생은 공지를 본다","source":"ai"},
+  {"who":{"role":"owner"},"can":["create","update","delete"],"what":"notices","which":{"all":true},"text":"선생님이 공지를 올린다","source":"ai"}]}

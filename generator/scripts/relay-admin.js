@@ -2,7 +2,7 @@
 // the route spawns this per request; the logic is relay/core.js, the same code
 // the standalone relay service (relay/server.js) runs.
 //
-//   signup | signin | refresh | signout | claim
+//   signup | signin | refresh | signout | claim | device | id
 //                 stdin: the request body of the relay endpoint (relay/core.js, relay/server.js)
 //                 -> RESULT_JSON: core's answer ({ok, user, handle, member, token?, ...} | {ok:false, error, status})
 //   owner-code <slug>
@@ -14,7 +14,11 @@
 // process on the host). Environment: APPS_DATABASE_URL, APPS_JWT_SECRET,
 // APPS_SUPABASE_URL / APPS_SUPABASE_ANON_KEY (else app-template/.env, as
 // device-admin.js). Nothing but RESULT_JSON is printed; no secret is logged.
+// The development switch (core.devMode) is taken only from the environment the parent (platform/lib/relay.ts) passed,
+// never from generator/.env: a line there must not turn it on for the platform's relay calls.
+const devSwitchFromParent = Object.prototype.hasOwnProperty.call(process.env, 'APP_BUILDER_DEV_MODE');
 require('dotenv').config({ path: require('path').join(__dirname, '..', '.env'), quiet: true });
+if (!devSwitchFromParent) delete process.env.APP_BUILDER_DEV_MODE;
 const fs = require('fs');
 const path = require('path');
 const { Client } = require('pg');
@@ -49,6 +53,8 @@ async function main() {
     if (jwtSecret.length < 32) return emit({ ok: false, error: 'config' }, 1);
     const prefix = arg.replace(/-/g, '_');
     const end = (Math.floor(Date.now() / 86400000) + 2) * 86400000;
+    // development switch (core.devMode): the code does not expire
+    if (core.devMode()) return emit({ ok: true, code: core.ownerCodeFor(jwtSecret, prefix), validUntil: new Date(Date.UTC(2099, 11, 31)).toISOString(), noExpiry: true });
     return emit({ ok: true, code: core.ownerCodeFor(jwtSecret, prefix), validUntil: new Date(end).toISOString() });
   }
   if (!core.COMMANDS[cmd]) return emit({ ok: false, error: 'usage' }, 2);

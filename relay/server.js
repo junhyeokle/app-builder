@@ -6,6 +6,8 @@
 //   POST /v1/session/refresh { app, credential, handle, join?, proof? }
 //   POST /v1/auth/signout    { app, credential, handle }
 //   POST /v1/owner/claim     { app, credential, handle, code }
+//   POST /v1/auth/device     { app, credential }       (apps whose login method is 'none' only)
+//   POST /v1/auth/id         { app, credential, id }   (apps whose login method is 'id' only; no password)
 //        -> 200 { ok: true, user, handle, member, token?, expiresIn?, roles } | 4xx/5xx { ok: false, error }
 //   GET  /healthz            -> 200 ok
 // (see core.js; no endpoint accepts a B access token from a client)
@@ -21,7 +23,8 @@
 //   RELAY_TRUSTED_PROXY_HOPS how many proxies in front append to X-Forwarded-For (Cloud Run: 1, the default);
 //                            the client address is the entry that many places from the end (0 = the socket)
 // Limits (per instance, in memory): 30 requests / minute per client address; 10 FAILED sign-ins or sign-ups per 15 minutes
-// per e-mail + client address; 20 / minute per verified account (sub). B's own auth and enrolment throttles apply on top.
+// per e-mail + client address; 20 / minute per verified account (sub); 20 NEW accounts (simple sign-ups, device and id accounts)
+// per hour per client address and app, and 200 per hour per app in B (core.js). B's own auth and enrolment throttles apply on top.
 const http = require('http');
 const core = require('./core');
 
@@ -45,7 +48,11 @@ function clientAddress(req, hops) {
 }
 
 function createRelayServer({ pool, auth, jwtSecret, allowedOrigins = [], trustedHops = 1, log = () => {} }) {
-  const perIp = limiter(30, 60_000);
+  // APP_BUILDER_DEV_MODE=on (core.devMode: never in production or on Cloud Run): no per-address limit here; core skips the others
+  const dev = core.devMode();
+  if (process.env.APP_BUILDER_DEV_MODE === 'on' && !dev) log('APP_BUILDER_DEV_MODE=on refused: production or Cloud Run');
+  if (dev) log('development switch on: relay rate limits off');
+  const perIp = dev ? () => true : limiter(30, 60_000);
   const perSub = limiter(20, 60_000);
   const limit = (key) => perSub(key);
   // N5: failed sign-ins / sign-ups per e-mail + client address: 10 per 15 minutes, then refused until the window ends
@@ -53,6 +60,12 @@ function createRelayServer({ pool, auth, jwtSecret, allowedOrigins = [], trusted
   const failures = {
     blocked: (key) => { const e = fails.get(key); return !!e && e.reset > Date.now() && e.n >= 10; },
     record: (key) => { const now = Date.now(); const e = fails.get(key); if (!e || e.reset < now) { if (fails.size > 50000) fails.clear(); fails.set(key, { n: 1, reset: now + 15 * 60_000 }); } else e.n += 1; },
+  };
+  // accounts the relay itself makes (login methods simple / none): 20 per hour per client address + app
+  const made = new Map();
+  const creations = {
+    blocked: (key) => { const e = made.get(key); return !!e && e.reset > Date.now() && e.n >= 20; },
+    record: (key) => { const now = Date.now(); const e = made.get(key); if (!e || e.reset < now) { if (made.size > 50000) made.clear(); made.set(key, { n: 1, reset: now + 60 * 60_000 }); } else e.n += 1; },
   };
   const allowed = new Set(allowedOrigins.filter(Boolean));
   return http.createServer(async (req, res) => {
@@ -78,7 +91,7 @@ function createRelayServer({ pool, auth, jwtSecret, allowedOrigins = [], trusted
       const db = await pool.connect();
       let out;
       try {
-        out = await core.COMMANDS[command]({ db, auth, jwtSecret, limit, failures, address }, input);
+        out = await core.COMMANDS[command]({ db, auth, jwtSecret, limit, failures, creations, address }, input);
       } finally {
         db.release();
       }

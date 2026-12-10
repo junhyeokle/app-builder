@@ -1,0 +1,27 @@
+{"specVersion":1,"app":"market","roles":[
+  {"name":"owner","label":"운영자","grantedBy":{"firstMember":true},"max":1},
+  {"name":"seller","label":"판매자","grantedBy":{"role":"owner"}}],
+ "join":{"method":"anyone"},
+ "tables":[
+  {"name":"listings","label":"상품","owner":"seller","checks":[{"kind":"not_negative","column":"stock"}],"columns":[
+    {"name":"seller","label":"판매자","type":"user","required":true,"serverSet":{"kind":"uid"}},
+    {"name":"title","label":"상품명","type":"text","required":true,"max":80},
+    {"name":"price","label":"가격","type":"money","required":true},
+    {"name":"stock","label":"재고","type":"int","required":true}]},
+  {"name":"deals","label":"거래","owner":"buyer","columns":[
+    {"name":"buyer","label":"구매자","type":"user","required":true,"serverSet":{"kind":"uid"}},
+    {"name":"listing_id","label":"상품","type":"ref","required":true,"ref":{"table":"listings","onDelete":"cascade"}},
+    {"name":"seller","label":"판매자","type":"user","serverSet":{"kind":"copy","from":{"table":"listings","via":"listing_id","column":"seller"}}},
+    {"name":"price","label":"가격","type":"money","serverSet":{"kind":"copy","from":{"table":"listings","via":"listing_id","column":"price"}}},
+    {"name":"status","label":"상태","type":"enum","values":["요청","수락","취소"],"default":"요청","required":true}]}],
+ "access":[
+  {"who":"member","can":["read"],"what":"listings","which":{"all":true},"text":"상품은 모두 본다","source":"ai"},
+  {"who":{"role":"seller"},"can":["create"],"what":"listings","which":{"own":true},"text":"판매자는 상품을 올린다","source":"ai"},
+  {"who":{"role":"seller"},"can":["update"],"what":"listings","which":{"own":true},"fields":["title","price","stock"],"text":"판매자는 자기 상품을 고친다","source":"ai"},
+  {"who":"member","can":["create"],"what":"deals","which":{"and":[{"own":true},{"parent":"listings","via":"listing_id","which":{"all":true}}]},"text":"구매자는 거래를 요청한다","source":"ai"},
+  {"who":"member","can":["read"],"what":"deals","which":{"participant":["buyer","seller"]},"text":"거래는 구매자와 판매자 둘 다 본다","source":"ai"},
+  {"who":"member","can":["update"],"what":"deals","which":{"participant":["buyer","seller"]},"fields":["status"],"text":"거래 당사자는 상태를 바꾼다","source":"ai"}],
+ "transitions":[
+  {"table":"deals","column":"status","from":"요청","to":"수락","who":[{"role":"seller"}]},
+  {"table":"deals","column":"status","from":"요청","to":"취소","who":["member"]}],
+ "invariants":[{"name":"stock_cap","table":"listings","column":"stock","op":"<=","of":{"table":"deals","via":"listing_id","count":true}}]}
