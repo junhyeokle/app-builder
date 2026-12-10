@@ -17,6 +17,8 @@ const path = require('path');
 const { getDefaultConfig } = require('expo/metro-config');
 
 const config = getDefaultConfig(__dirname);
+// The UI kit's web build loads its font as .woff2 (src/ui/fonts.web.ts).
+if (!config.resolver.assetExts.includes('woff2')) config.resolver.assetExts.push('woff2');
 config.transformer.assetPlugins = [
   ...(config.transformer.assetPlugins ?? []),
   require.resolve('./scripts/metro-asset-paths.js'),

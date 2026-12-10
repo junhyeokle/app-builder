@@ -1,0 +1,2177 @@
+{
+ "importPath": "@/ui",
+ "rules": [
+  "Import every UI part from '@/ui' (one import line). Compose screens from kit parts; do not use raw View/Text/Pressable/TextInput/FlatList/ScrollView for visible UI, and never write your own button, card, list row, input, tab bar or theme file.",
+  "No colour, font size, radius or spacing literals. Spacing comes from gap/padding props (xs sm md lg xl xxl). If a custom drawing (Svg chart, game board) needs colours or sizes, read them from useTokens(): t.c.primary, t.c.text, t.c.media[0].bg, t.s.md, t.r.md.",
+  "Do not import react-native-paper, @gorhom/bottom-sheet or react-native-calendars directly: the kit wraps them (Dialog, Menu, Select, SearchBar, Chip, Fab, ProgressBar, Table, Sheet, Calendar).",
+  "Every tappable thing is a kit part (44pt targets built in). Icon-only buttons are IconButton with accessibilityLabel. Icons come from lucide-react-native (import { Heart } from \"lucide-react-native\") and are passed as components: icon={Heart}.",
+  "Every route screen renders <Screen> as its outermost element: it owns the safe areas (status bar / notch on top, home indicator below, and the phone frame of the web preview). Never add SafeAreaView, a top padding or a status-bar spacer yourself, and never put a ScreenHeader or TopBar outside a Screen.",
+  "One primary action per screen: a BottomBar OR a Fab OR one primary Button. When a screen has a Fab or BottomBar, its List empty state gets no actionLabel (the empty text points to that button instead, e.g. \"아래 + 버튼으로 첫 습관을 추가해 보세요\").",
+  "One <Screen> per screen. Main (tab) screens start with <ScreenHeader>; detail and form screens start with <TopBar onBack>. The one main action of a screen goes in <Screen footer={<BottomBar ... />}>, or a <Fab> on list screens.",
+  "Collections are <List> (it draws loading, empty and error states, and draws rows the way the mood wants: rows, cards or an inset group). Inside a scrolling Screen pass inline; for long lists use <Screen scroll={false}> and a non-inline List.",
+  "Destructive actions are confirmed with ConfirmDialog (consequences listed); undoable ones show useToast().show({ message, undo }). Never Alert.alert.",
+  "Prices and counts: formatted strings (\"5,800원\"), shown with numeric text. The accent colour is for the main button, selected states and links only."
+ ],
+ "moods": [
+  {
+   "key": "clean",
+   "name": "깔끔한 기본",
+   "en": "Clean",
+   "character": "차가운 회색 바탕에 파란 포인트 하나. 무난하고 단정한 일상 앱",
+   "layout": {
+    "header": "large",
+    "collection": "list",
+    "emphasis": "inverse"
+   }
+  },
+  {
+   "key": "cozy",
+   "name": "포근한 카페풍",
+   "en": "Cozy cafe",
+   "character": "따뜻한 베이지와 테라코타. 동네 카페, 베이커리, 레시피",
+   "layout": {
+    "header": "large",
+    "collection": "list",
+    "emphasis": "inverse"
+   }
+  },
+  {
+   "key": "sharp",
+   "name": "또렷한 흑백",
+   "en": "Ink and paper",
+   "character": "모서리 없는 굵은 선과 검정 글자, 초록 포인트. 기록, 체크리스트, 도구",
+   "layout": {
+    "header": "large",
+    "collection": "list",
+    "emphasis": "inverse"
+   }
+  },
+  {
+   "key": "travel",
+   "name": "따뜻한 여행풍",
+   "en": "Warm travel",
+   "character": "흰 바탕에 큰 사진 카드, 산호색 포인트, 부드러운 그림자. 숙소, 여행, 체험 예약",
+   "layout": {
+    "header": "compact",
+    "collection": "carousel",
+    "emphasis": "photo"
+   }
+  },
+  {
+   "key": "finance",
+   "name": "단정한 금융풍",
+   "en": "Precise finance",
+   "character": "남색 글자, 얇은 제목, 가는 선, 숫자 정렬. 가계부, 자산, 정산",
+   "layout": {
+    "header": "large",
+    "collection": "list",
+    "emphasis": "tinted"
+   }
+  },
+  {
+   "key": "tool",
+   "name": "차분한 작업 도구풍",
+   "en": "Quiet tool",
+   "character": "어두운 패널과 보라 포인트, 촘촘한 행. 할 일, 프로젝트, 개발 도구 (어두운 화면 추천)",
+   "layout": {
+    "header": "compact",
+    "collection": "list",
+    "emphasis": "tinted"
+   },
+   "preferredScheme": "dark"
+  },
+  {
+   "key": "editorial",
+   "name": "잡지풍",
+   "en": "Editorial",
+   "character": "종이색 바탕, 아주 큰 검정 제목, 가는 구분선, 붉은 잉크 포인트. 글, 뉴스, 리뷰, 블로그",
+   "layout": {
+    "header": "large",
+    "collection": "list",
+    "emphasis": "photo"
+   }
+  },
+  {
+   "key": "playful",
+   "name": "발랄한 놀이풍",
+   "en": "Playful",
+   "character": "쨍한 보라와 파스텔 타일, 아주 굵은 제목, 통통한 알약 버튼. 퀴즈, 습관, 게임, 학습",
+   "layout": {
+    "header": "hero",
+    "collection": "grid",
+    "emphasis": "tinted"
+   }
+  },
+  {
+   "key": "fresh",
+   "name": "싱그러운 건강풍",
+   "en": "Fresh",
+   "character": "연두빛 바탕에 잎사귀 초록, 묵직한 제목, 둥근 흰 카드. 운동, 식단, 건강 기록",
+   "layout": {
+    "header": "hero",
+    "collection": "grid",
+    "emphasis": "inverse"
+   }
+  },
+  {
+   "key": "luxe",
+   "name": "고급 부티크풍",
+   "en": "Boutique",
+   "character": "색 없는 흑백, 각진 검정 버튼, 넉넉한 여백, 가벼운 제목. 패션, 소품, 갤러리",
+   "layout": {
+    "header": "compact",
+    "collection": "grid",
+    "emphasis": "photo"
+   }
+  },
+  {
+   "key": "pastel",
+   "name": "몽글몽글 파스텔",
+   "en": "Soft pastel",
+   "character": "라벤더와 복숭아빛 타일, 아주 둥근 모양, 부드러운 그림자. 일기, 육아, 취미",
+   "layout": {
+    "header": "hero",
+    "collection": "grid",
+    "emphasis": "tinted"
+   }
+  },
+  {
+   "key": "night",
+   "name": "네온 밤",
+   "en": "Neon night",
+   "character": "검은 무대에 청록 네온, 떠 있는 카드, 가로로 넘기는 목록. 음악, 게임, 이벤트 (어두운 화면 추천)",
+   "layout": {
+    "header": "compact",
+    "collection": "carousel",
+    "emphasis": "inverse"
+   },
+   "preferredScheme": "dark"
+  },
+  {
+   "key": "market",
+   "name": "활기찬 시장풍",
+   "en": "Lively market",
+   "character": "흰 바탕, 토마토색 포인트, 촘촘한 사진 격자. 쇼핑, 중고 거래, 주문",
+   "layout": {
+    "header": "compact",
+    "collection": "grid",
+    "emphasis": "tinted"
+   }
+  },
+  {
+   "key": "calm",
+   "name": "고요한 명상풍",
+   "en": "Calm",
+   "character": "크림색 종이, 숲 초록, 가볍고 큰 제목, 아주 넓은 여백. 명상, 수면, 일기, 웰니스",
+   "layout": {
+    "header": "hero",
+    "collection": "list",
+    "emphasis": "photo"
+   }
+  }
+ ],
+ "parts": [
+  {
+   "name": "TokenProvider",
+   "purpose": "Root of the app (src/app/_layout.tsx), once: picks the mood, loads the kit font, hosts toasts, dialogs, menus and sheets.",
+   "props": [
+    {
+     "name": "mood",
+     "type": "string",
+     "required": true,
+     "description": "Mood key from MOODS, e.g. \"cozy\"."
+    },
+    {
+     "name": "scheme",
+     "type": "Scheme | 'auto'",
+     "required": false,
+     "default": "\"auto\"",
+     "description": "\"auto\" follows the phone's setting; the mood's preferredScheme wins in auto when it has one."
+    },
+    {
+     "name": "density",
+     "type": "Density",
+     "required": false,
+     "description": "Leave empty for the mood's own density."
+    },
+    {
+     "name": "toastOffset",
+     "type": "number",
+     "required": false,
+     "default": "0",
+     "description": "Height of a pinned bottom bar, so toasts appear above it."
+    },
+    {
+     "name": "accent",
+     "type": "string",
+     "required": false,
+     "description": "#rrggbb that replaces the mood's accent colour; only when the user chose one. Darkened automatically until it is readable."
+    },
+    {
+     "name": "layout",
+     "type": "Partial<MoodLayout>",
+     "required": false,
+     "description": "Overrides of the mood's layout hint, only when the user chose them: { header?, collection?, emphasis? }."
+    },
+    {
+     "name": "children",
+     "type": "React.ReactNode",
+     "required": true
+    }
+   ],
+   "example": "<TokenProvider mood=\"cozy\" scheme=\"auto\"><Stack screenOptions={{ headerShown: false }} /></TokenProvider>"
+  },
+  {
+   "name": "useTokens",
+   "purpose": "Hook: the current tokens, for custom drawings only (t.c colours, t.s spacing, t.r radius, t.layout hint, t.scheme).",
+   "signature": "useTokens(): Tokens"
+  },
+  {
+   "name": "useToast",
+   "purpose": "Hook: show a short message at the bottom, optionally with one undo.",
+   "signature": "useToast().show({ message: string, undo?: { onUndo: () => void, label?: string }, duration?: number })"
+  },
+  {
+   "name": "Text",
+   "purpose": "All text. variant picks the type step (display = the one screen title).",
+   "props": [
+    {
+     "name": "children",
+     "type": "React.ReactNode",
+     "required": true
+    },
+    {
+     "name": "variant",
+     "type": "TypeRole",
+     "required": false,
+     "default": "\"body\"",
+     "description": "Type scale step."
+    },
+    {
+     "name": "color",
+     "type": "TextColor",
+     "required": false,
+     "default": "\"text\"",
+     "description": "Only colours that keep 4.5:1 on their usual background. inverse = page colour (on a dark chip); onInverse = text on an inverse surface."
+    },
+    {
+     "name": "weight",
+     "type": "'regular' | 'semibold' | 'bold' | 'heavy'",
+     "required": false,
+     "description": "Overrides the weight of the variant."
+    },
+    {
+     "name": "lines",
+     "type": "number",
+     "required": false,
+     "description": "Number of lines before cutting with an ellipsis. Leave empty to wrap fully (the default for Korean text)."
+    },
+    {
+     "name": "align",
+     "type": "'left' | 'center' | 'right'",
+     "required": false
+    },
+    {
+     "name": "heading",
+     "type": "boolean",
+     "required": false,
+     "description": "Marks a heading for screen readers."
+    },
+    {
+     "name": "numeric",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "Digits of equal width, for prices and counts that line up."
+    },
+    {
+     "name": "strike",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "Draw a line through (a done task, an old price)."
+    }
+   ],
+   "example": "<Text variant=\"sub\" color=\"textMuted\">오전 8시 - 저녁 9시</Text>"
+  },
+  {
+   "name": "Stack",
+   "purpose": "Vertical group with even gaps.",
+   "props": [
+    {
+     "name": "children",
+     "type": "React.ReactNode",
+     "required": false
+    },
+    {
+     "name": "gap",
+     "type": "SpaceStep",
+     "required": false,
+     "default": "\"md\"",
+     "description": "Space between children."
+    },
+    {
+     "name": "padding",
+     "type": "SpaceStep",
+     "required": false,
+     "default": "\"none\"",
+     "description": "Inner padding on all sides."
+    },
+    {
+     "name": "align",
+     "type": "'start' | 'center' | 'end' | 'stretch'",
+     "required": false
+    },
+    {
+     "name": "justify",
+     "type": "'start' | 'center' | 'end' | 'between'",
+     "required": false
+    },
+    {
+     "name": "wrap",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "Let children continue on the next line."
+    },
+    {
+     "name": "grow",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "Take the remaining space of the parent."
+    }
+   ]
+  },
+  {
+   "name": "Row",
+   "purpose": "Horizontal group, children centred vertically; text wraps instead of overflowing.",
+   "props": [
+    {
+     "name": "children",
+     "type": "React.ReactNode",
+     "required": false
+    },
+    {
+     "name": "gap",
+     "type": "SpaceStep",
+     "required": false,
+     "default": "\"md\"",
+     "description": "Space between children."
+    },
+    {
+     "name": "padding",
+     "type": "SpaceStep",
+     "required": false,
+     "default": "\"none\"",
+     "description": "Inner padding on all sides."
+    },
+    {
+     "name": "align",
+     "type": "'start' | 'center' | 'end' | 'stretch'",
+     "required": false
+    },
+    {
+     "name": "justify",
+     "type": "'start' | 'center' | 'end' | 'between'",
+     "required": false
+    },
+    {
+     "name": "wrap",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "Let children continue on the next line."
+    },
+    {
+     "name": "grow",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "Take the remaining space of the parent."
+    }
+   ]
+  },
+  {
+   "name": "Grid",
+   "purpose": "Equal-width columns that wrap (picture cards, stat tiles).",
+   "props": [
+    {
+     "name": "children",
+     "type": "React.ReactNode",
+     "required": true
+    },
+    {
+     "name": "columns",
+     "type": "2 | 3",
+     "required": false,
+     "default": "2",
+     "description": "Items per row."
+    },
+    {
+     "name": "gap",
+     "type": "SpaceStep",
+     "required": false,
+     "default": "\"md\"",
+     "description": "Space between items."
+    }
+   ]
+  },
+  {
+   "name": "Spacer",
+   "purpose": "Fixed space, or fills the remaining space when no size.",
+   "props": [
+    {
+     "name": "size",
+     "type": "SpaceStep",
+     "required": false,
+     "description": "Fixed size from the spacing scale. Leave empty to fill the remaining space."
+    }
+   ]
+  },
+  {
+   "name": "Divider",
+   "purpose": "Hairline separator.",
+   "props": [
+    {
+     "name": "inset",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "Start the line after the side padding."
+    }
+   ]
+  },
+  {
+   "name": "Screen",
+   "purpose": "Outermost element of every route screen: safe areas top and bottom (never add your own), scrolling, keyboard avoidance, readable width, pinned footer.",
+   "props": [
+    {
+     "name": "children",
+     "type": "React.ReactNode",
+     "required": true
+    },
+    {
+     "name": "scroll",
+     "type": "boolean",
+     "required": false,
+     "default": "true",
+     "description": "Scroll the content. Turn off when the screen's main content is a <List> that scrolls itself."
+    },
+    {
+     "name": "footer",
+     "type": "React.ReactNode",
+     "required": false,
+     "description": "Pinned below the content, above the keyboard and home indicator: a <BottomBar>."
+    },
+    {
+     "name": "gap",
+     "type": "SpaceStep",
+     "required": false,
+     "default": "\"xl\"",
+     "description": "Space between direct children."
+    },
+    {
+     "name": "padded",
+     "type": "boolean",
+     "required": false,
+     "default": "true",
+     "description": "Side padding of the content."
+    },
+    {
+     "name": "noTopInset",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "Leave out the top safe-area space (the screen sits under a navigator header)."
+    }
+   ]
+  },
+  {
+   "name": "ScreenHeader",
+   "purpose": "Top of a main/tab screen: overline, big title, one round action. Its look (large, compact, hero block) follows the mood.",
+   "props": [
+    {
+     "name": "overline",
+     "type": "string",
+     "required": false,
+     "description": "Small line above the title: the place or section."
+    },
+    {
+     "name": "title",
+     "type": "string",
+     "required": true,
+     "description": "The one big title of the screen."
+    },
+    {
+     "name": "subtitle",
+     "type": "string",
+     "required": false,
+     "description": "Line under the title, muted."
+    },
+    {
+     "name": "action",
+     "type": "{ icon: LucideIcon; label: string; onPress: () => void }",
+     "required": false,
+     "description": "One round icon button on the right: search, cart, settings."
+    },
+    {
+     "name": "look",
+     "type": "'large' | 'compact' | 'hero'",
+     "required": false,
+     "description": "Leave empty to follow the mood (t.layout.header): large = big title; compact = small title bar; hero = tinted block with a big title."
+    }
+   ]
+  },
+  {
+   "name": "SectionHeader",
+   "purpose": "Title of a group within a screen, with an optional \"전체 보기\" action.",
+   "props": [
+    {
+     "name": "title",
+     "type": "string",
+     "required": true,
+     "description": "Section name: \"오늘의 추천\"."
+    },
+    {
+     "name": "subtitle",
+     "type": "string",
+     "required": false,
+     "description": "One line under it, muted."
+    },
+    {
+     "name": "action",
+     "type": "{ label: string; onPress: () => void }",
+     "required": false,
+     "description": "A text action on the right: \"전체 보기\"."
+    }
+   ]
+  },
+  {
+   "name": "TopBar",
+   "purpose": "Top bar of a detail or form screen: back arrow, centred title, one text action.",
+   "props": [
+    {
+     "name": "title",
+     "type": "string",
+     "required": true
+    },
+    {
+     "name": "onBack",
+     "type": "() => void",
+     "required": false,
+     "description": "Back arrow on the left."
+    },
+    {
+     "name": "action",
+     "type": "{ label: string; onPress: () => void }",
+     "required": false,
+     "description": "One text action on the right: \"임시 저장\"."
+    }
+   ]
+  },
+  {
+   "name": "Button",
+   "purpose": "Button; shape follows the mood. One primary per screen.",
+   "props": [
+    {
+     "name": "label",
+     "type": "string",
+     "required": true,
+     "description": "What the button does, as a verb: \"주문하기\", \"저장\"."
+    },
+    {
+     "name": "onPress",
+     "type": "() => void",
+     "required": false
+    },
+    {
+     "name": "variant",
+     "type": "'primary' | 'secondary' | 'ghost' | 'danger'",
+     "required": false,
+     "default": "\"primary\"",
+     "description": "primary = the one main action; secondary = other actions; ghost = low emphasis; danger = destructive."
+    },
+    {
+     "name": "size",
+     "type": "'sm' | 'md' | 'lg'",
+     "required": false,
+     "default": "\"md\"",
+     "description": "Heights 44, 48, 52."
+    },
+    {
+     "name": "loading",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "Shows a spinner and ignores taps. Keep the label."
+    },
+    {
+     "name": "disabled",
+     "type": "boolean",
+     "required": false
+    },
+    {
+     "name": "disabledReason",
+     "type": "string",
+     "required": false,
+     "description": "Shown under a disabled button so it is never silently dead: \"이름을 입력하면 저장할 수 있어요\"."
+    },
+    {
+     "name": "icon",
+     "type": "LucideIcon",
+     "required": false,
+     "description": "A lucide icon component, e.g. Plus from 'lucide-react-native'."
+    },
+    {
+     "name": "iconPosition",
+     "type": "'left' | 'right'",
+     "required": false,
+     "default": "\"left\""
+    },
+    {
+     "name": "fullWidth",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "Stretch to the full width of the parent."
+    }
+   ]
+  },
+  {
+   "name": "IconButton",
+   "purpose": "Icon-only button (favourite, close, more). accessibilityLabel required.",
+   "props": [
+    {
+     "name": "icon",
+     "type": "LucideIcon",
+     "required": true
+    },
+    {
+     "name": "accessibilityLabel",
+     "type": "string",
+     "required": true,
+     "description": "Required: an icon alone says nothing to a screen reader. \"닫기\", \"수량 늘리기\"."
+    },
+    {
+     "name": "onPress",
+     "type": "() => void",
+     "required": false
+    },
+    {
+     "name": "variant",
+     "type": "'ghost' | 'tonal' | 'filled'",
+     "required": false,
+     "default": "\"ghost\"",
+     "description": "ghost = bare icon; tonal = soft background; filled = main colour."
+    },
+    {
+     "name": "size",
+     "type": "'md' | 'lg'",
+     "required": false,
+     "default": "\"md\"",
+     "description": "Square size 44 or 52."
+    },
+    {
+     "name": "selected",
+     "type": "boolean",
+     "required": false,
+     "description": "Shows the on state for toggles (favourite, filter)."
+    },
+    {
+     "name": "round",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "Round instead of the mood's button shape."
+    },
+    {
+     "name": "disabled",
+     "type": "boolean",
+     "required": false
+    }
+   ]
+  },
+  {
+   "name": "TextAction",
+   "purpose": "Plain accent-coloured text button (\"임시 저장\", \"전체 보기\").",
+   "props": [
+    {
+     "name": "label",
+     "type": "string",
+     "required": true
+    },
+    {
+     "name": "onPress",
+     "type": "() => void",
+     "required": true
+    }
+   ]
+  },
+  {
+   "name": "BottomBar",
+   "purpose": "Pinned main action with an optional summary (\"3개 · 12,500원\"); pass to Screen footer.",
+   "props": [
+    {
+     "name": "label",
+     "type": "string",
+     "required": true,
+     "description": "The one main action of the screen, as a verb: \"주문하기\"."
+    },
+    {
+     "name": "onPress",
+     "type": "() => void",
+     "required": false
+    },
+    {
+     "name": "summary",
+     "type": "string",
+     "required": false,
+     "description": "What the action will do, so the number is visible before the tap: \"3개 · 12,500원\". Split at \" · \" into a small count over the big total."
+    },
+    {
+     "name": "loading",
+     "type": "boolean",
+     "required": false
+    },
+    {
+     "name": "disabled",
+     "type": "boolean",
+     "required": false
+    },
+    {
+     "name": "disabledReason",
+     "type": "string",
+     "required": false
+    }
+   ]
+  },
+  {
+   "name": "Fab",
+   "purpose": "Floating main action, bottom right, on list screens (\"새 기록\"). Render after the Screen, as its sibling (wrap both in <>...</>). It is the screen's only primary action: no actionLabel on that screen's List empty state, no BottomBar.",
+   "props": [
+    {
+     "name": "icon",
+     "type": "LucideIcon",
+     "required": true
+    },
+    {
+     "name": "label",
+     "type": "string",
+     "required": true,
+     "description": "Read by screen readers; also shown next to the icon when `extended`."
+    },
+    {
+     "name": "onPress",
+     "type": "() => void",
+     "required": true
+    },
+    {
+     "name": "extended",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "Show the label next to the icon."
+    },
+    {
+     "name": "bottomOffset",
+     "type": "number",
+     "required": false,
+     "default": "0",
+     "description": "Extra space above the bottom edge, e.g. the height of a tab bar that does not already reserve it."
+    }
+   ]
+  },
+  {
+   "name": "TextField",
+   "purpose": "Labelled text input with helper, error, password and multiline modes.",
+   "props": [
+    {
+     "name": "label",
+     "type": "string",
+     "required": true,
+     "description": "Always visible above the field. A placeholder is not a label."
+    },
+    {
+     "name": "value",
+     "type": "string",
+     "required": true
+    },
+    {
+     "name": "onChangeText",
+     "type": "(v: string) => void",
+     "required": true
+    },
+    {
+     "name": "placeholder",
+     "type": "string",
+     "required": false
+    },
+    {
+     "name": "helper",
+     "type": "string",
+     "required": false,
+     "description": "Grey hint under the field."
+    },
+    {
+     "name": "error",
+     "type": "string",
+     "required": false,
+     "description": "Plain-Korean fix instruction. Replaces the helper and turns the field red, with an icon (never colour alone)."
+    },
+    {
+     "name": "required",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "Adds a red * to the label."
+    },
+    {
+     "name": "multiline",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "Several lines."
+    },
+    {
+     "name": "secure",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "Password field with a show/hide button."
+    },
+    {
+     "name": "disabled",
+     "type": "boolean",
+     "required": false
+    },
+    {
+     "name": "keyboardType",
+     "type": "'default' | 'number-pad' | 'phone-pad' | 'email-address' | 'decimal-pad'",
+     "required": false
+    },
+    {
+     "name": "maxLength",
+     "type": "number",
+     "required": false
+    },
+    {
+     "name": "onSubmitEditing",
+     "type": "() => void",
+     "required": false
+    }
+   ],
+   "example": "<TextField label=\"이름\" required value={name} onChangeText={setName} error={err} />"
+  },
+  {
+   "name": "SwitchRow",
+   "purpose": "A setting row with an on/off switch.",
+   "props": [
+    {
+     "name": "title",
+     "type": "string",
+     "required": true
+    },
+    {
+     "name": "description",
+     "type": "string",
+     "required": false,
+     "description": "One line saying what changes when it is on."
+    },
+    {
+     "name": "value",
+     "type": "boolean",
+     "required": true
+    },
+    {
+     "name": "onValueChange",
+     "type": "(v: boolean) => void",
+     "required": true
+    },
+    {
+     "name": "disabled",
+     "type": "boolean",
+     "required": false
+    }
+   ]
+  },
+  {
+   "name": "Stepper",
+   "purpose": "Quantity − n +; collapseAtMin shows only \"+\" at zero (add to cart).",
+   "props": [
+    {
+     "name": "value",
+     "type": "number",
+     "required": true
+    },
+    {
+     "name": "onChange",
+     "type": "(n: number) => void",
+     "required": true
+    },
+    {
+     "name": "label",
+     "type": "string",
+     "required": true,
+     "description": "What is being counted; read out by screen readers: \"아이스 라떼 수량\"."
+    },
+    {
+     "name": "min",
+     "type": "number",
+     "required": false,
+     "default": "0"
+    },
+    {
+     "name": "max",
+     "type": "number",
+     "required": false,
+     "default": "99"
+    },
+    {
+     "name": "step",
+     "type": "number",
+     "required": false,
+     "default": "1"
+    },
+    {
+     "name": "collapseAtMin",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "At the minimum, show only a round \"+\" (add to cart) instead of \"− 0 +\"."
+    }
+   ]
+  },
+  {
+   "name": "SegmentedTabs",
+   "purpose": "Switch between views (segmented) or content categories (underline tabs).",
+   "props": [
+    {
+     "name": "options",
+     "type": "{ value: string; label: string }[]",
+     "required": true
+    },
+    {
+     "name": "value",
+     "type": "string",
+     "required": true
+    },
+    {
+     "name": "onChange",
+     "type": "(v: string) => void",
+     "required": true
+    },
+    {
+     "name": "scrollable",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "Few options share the width; many options scroll sideways."
+    },
+    {
+     "name": "variant",
+     "type": "'segmented' | 'underline'",
+     "required": false,
+     "default": "\"segmented\"",
+     "description": "segmented = a grey track with a white raised piece (switch a view); underline = text tabs with an accent line (categories of content)."
+    }
+   ]
+  },
+  {
+   "name": "CheckboxRow",
+   "purpose": "A row with a check box (agree, pick several).",
+   "props": [
+    {
+     "name": "title",
+     "type": "string",
+     "required": true
+    },
+    {
+     "name": "description",
+     "type": "string",
+     "required": false,
+     "description": "One muted line under the title."
+    },
+    {
+     "name": "checked",
+     "type": "boolean",
+     "required": true
+    },
+    {
+     "name": "onChange",
+     "type": "(checked: boolean) => void",
+     "required": true
+    },
+    {
+     "name": "disabled",
+     "type": "boolean",
+     "required": false
+    }
+   ]
+  },
+  {
+   "name": "RadioGroup",
+   "purpose": "Pick exactly one of 2-6 visible options.",
+   "props": [
+    {
+     "name": "label",
+     "type": "string",
+     "required": true,
+     "description": "Name of the question, read by screen readers and shown above the options."
+    },
+    {
+     "name": "options",
+     "type": "{ value: string; label: string; description?: string }[]",
+     "required": true
+    },
+    {
+     "name": "value",
+     "type": "string | null",
+     "required": true
+    },
+    {
+     "name": "onChange",
+     "type": "(value: string) => void",
+     "required": true
+    }
+   ]
+  },
+  {
+   "name": "SearchBar",
+   "purpose": "Search field with clear button.",
+   "props": [
+    {
+     "name": "value",
+     "type": "string",
+     "required": true
+    },
+    {
+     "name": "onChangeText",
+     "type": "(v: string) => void",
+     "required": true
+    },
+    {
+     "name": "placeholder",
+     "type": "string",
+     "required": true,
+     "description": "What can be searched: \"메뉴 이름으로 찾기\"."
+    },
+    {
+     "name": "onSubmit",
+     "type": "() => void",
+     "required": false
+    }
+   ]
+  },
+  {
+   "name": "Select",
+   "purpose": "A field that opens a menu of options (category, size, time).",
+   "props": [
+    {
+     "name": "label",
+     "type": "string",
+     "required": true,
+     "description": "Always visible above the field."
+    },
+    {
+     "name": "options",
+     "type": "{ value: string; label: string }[]",
+     "required": true
+    },
+    {
+     "name": "value",
+     "type": "string | null",
+     "required": true,
+     "description": "Chosen value, or null before a choice."
+    },
+    {
+     "name": "onChange",
+     "type": "(value: string) => void",
+     "required": true
+    },
+    {
+     "name": "placeholder",
+     "type": "string",
+     "required": false,
+     "default": "\"선택해 주세요\"",
+     "description": "Shown while nothing is chosen."
+    },
+    {
+     "name": "helper",
+     "type": "string",
+     "required": false,
+     "description": "Grey hint under the field."
+    },
+    {
+     "name": "error",
+     "type": "string",
+     "required": false,
+     "description": "Red fix instruction under the field."
+    }
+   ]
+  },
+  {
+   "name": "Card",
+   "purpose": "Surface for grouped content; its look (shadow, hairline, outline) follows the mood.",
+   "props": [
+    {
+     "name": "children",
+     "type": "React.ReactNode",
+     "required": true
+    },
+    {
+     "name": "variant",
+     "type": "'raised' | 'outlined' | 'filled' | 'inverse'",
+     "required": false,
+     "default": "\"raised\"",
+     "description": "raised = the mood's card look (shadow, hairline edge or bold outline); outlined = thin edge only; filled = tinted background; inverse = the one emphasis surface of a screen."
+    },
+    {
+     "name": "padding",
+     "type": "SpaceStep",
+     "required": false,
+     "default": "\"lg\""
+    },
+    {
+     "name": "onPress",
+     "type": "() => void",
+     "required": false
+    },
+    {
+     "name": "accessibilityLabel",
+     "type": "string",
+     "required": false
+    }
+   ]
+  },
+  {
+   "name": "ListRow",
+   "purpose": "Row of a list: leading avatar/picture, title, subtitle, meta, trailing (price, badge, switch), chevron.",
+   "props": [
+    {
+     "name": "title",
+     "type": "string",
+     "required": true
+    },
+    {
+     "name": "subtitle",
+     "type": "string",
+     "required": false,
+     "description": "Second line, muted."
+    },
+    {
+     "name": "overline",
+     "type": "string",
+     "required": false,
+     "description": "Tiny line above the title: a category or status. Use `overlineTone=\"primary\"` for the one that matters."
+    },
+    {
+     "name": "overlineTone",
+     "type": "'muted' | 'primary'",
+     "required": false
+    },
+    {
+     "name": "meta",
+     "type": "string",
+     "required": false,
+     "description": "Small facts line under the title: \"김민준 · 12월 8일\"."
+    },
+    {
+     "name": "metaEnd",
+     "type": "{ icon: LucideIcon; text: string; label: string }",
+     "required": false,
+     "description": "Right end of the meta line: a count with its icon, e.g. replies."
+    },
+    {
+     "name": "leading",
+     "type": "React.ReactNode",
+     "required": false,
+     "description": "Left side: an <Avatar>, <ImageSlot> or icon."
+    },
+    {
+     "name": "trailing",
+     "type": "React.ReactNode",
+     "required": false,
+     "description": "Right side: a price, <Badge>, <Stepper> or switch. Stays visible however long the title is."
+    },
+    {
+     "name": "chevron",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "Arrow showing that the row opens something."
+    },
+    {
+     "name": "onPress",
+     "type": "() => void",
+     "required": false,
+     "description": "Makes the whole row a button."
+    },
+    {
+     "name": "titleLines",
+     "type": "number",
+     "required": false,
+     "description": "Cut the title after this many lines. Leave empty to wrap fully."
+    },
+    {
+     "name": "subtitleLines",
+     "type": "number",
+     "required": false
+    },
+    {
+     "name": "divider",
+     "type": "boolean",
+     "required": false,
+     "default": "true",
+     "description": "Line under the row."
+    },
+    {
+     "name": "padded",
+     "type": "boolean",
+     "required": false,
+     "description": "Side padding inside the row. Leave empty: rows a List draws as cards or an inset group get it, rows directly on a screen (which has its own side padding) do not. Set true for rows inside a <Card padding=\"none\">."
+    }
+   ],
+   "example": "<ListRow title={p.title} subtitle={p.place} leading={<Avatar name={p.author} />} trailing={<Badge label=\"새 글\" tone=\"primary\" />} chevron onPress={() => router.push(`/post/${p.id}`)} />"
+  },
+  {
+   "name": "List",
+   "purpose": "Every collection. Loading skeleton, empty and error states built in; mood decides rows / cards / inset group.",
+   "props": [
+    {
+     "name": "data",
+     "type": "T[]",
+     "required": true,
+     "description": "Items to show. Keep passing the old array while loading again, so old data stays on screen."
+    },
+    {
+     "name": "loading",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "First load in progress."
+    },
+    {
+     "name": "error",
+     "type": "string | null",
+     "required": false,
+     "description": "Plain-Korean sentence of what failed. Shows the error state."
+    },
+    {
+     "name": "onRetry",
+     "type": "() => void",
+     "required": true,
+     "description": "Required: what \"다시 불러오기\" does."
+    },
+    {
+     "name": "empty",
+     "type": "{ title: string; description?: string; actionLabel?: string; onAction?: () => void }",
+     "required": true,
+     "description": "Required: what to show when there is nothing yet."
+    },
+    {
+     "name": "renderItem",
+     "type": "(item: T, index: number) => React.ReactElement",
+     "required": true
+    },
+    {
+     "name": "keyExtractor",
+     "type": "(item: T) => string",
+     "required": true,
+     "description": "Required: a stable id, never the index."
+    },
+    {
+     "name": "onRefresh",
+     "type": "() => void",
+     "required": false,
+     "description": "Pull to refresh."
+    },
+    {
+     "name": "refreshing",
+     "type": "boolean",
+     "required": false
+    },
+    {
+     "name": "inline",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "Render rows in place instead of in a virtual list. Only for short lists (under about 20 rows) inside a scrolling <Screen>."
+    },
+    {
+     "name": "skeletonRows",
+     "type": "number",
+     "required": false,
+     "default": "4",
+     "description": "Placeholder rows while loading."
+    },
+    {
+     "name": "style",
+     "type": "'rows' | 'cards' | 'inset'",
+     "required": false,
+     "description": "Leave empty to follow the mood (t.list): rows, cards or inset."
+    }
+   ]
+  },
+  {
+   "name": "ProductRow",
+   "purpose": "Row with a 72pt picture, name, description, price and an action (Stepper or Button) on the bottom line: menus, products.",
+   "props": [
+    {
+     "name": "title",
+     "type": "string",
+     "required": true,
+     "description": "Name of the thing. Takes the full width next to the picture, two lines at most."
+    },
+    {
+     "name": "description",
+     "type": "string",
+     "required": false,
+     "description": "One or two lines about it."
+    },
+    {
+     "name": "price",
+     "type": "string",
+     "required": false,
+     "description": "Price or other key figure, already formatted: \"5,800원\". Shown bold, bottom left."
+    },
+    {
+     "name": "badge",
+     "type": "string",
+     "required": false,
+     "description": "Small word above the name: \"인기\", \"하루 12개 한정\". Coloured with the accent."
+    },
+    {
+     "name": "media",
+     "type": "React.ReactNode",
+     "required": false,
+     "description": "Left picture: an <ImageSlot width={72}>."
+    },
+    {
+     "name": "action",
+     "type": "React.ReactNode",
+     "required": false,
+     "description": "Bottom right: a <Stepper> or a <Button>. It sits under the text, so a long title never loses width to it."
+    },
+    {
+     "name": "onPress",
+     "type": "() => void",
+     "required": false,
+     "description": "Makes the picture and text one button (open details)."
+    },
+    {
+     "name": "divider",
+     "type": "boolean",
+     "required": false,
+     "default": "true",
+     "description": "Line under the row."
+    }
+   ]
+  },
+  {
+   "name": "FeatureCard",
+   "purpose": "The one emphasis card of a screen: dark surface, name, price, one action, round picture.",
+   "props": [
+    {
+     "name": "eyebrow",
+     "type": "string",
+     "required": false,
+     "description": "Small word on top: \"오늘의 추천\"."
+    },
+    {
+     "name": "title",
+     "type": "string",
+     "required": true
+    },
+    {
+     "name": "description",
+     "type": "string",
+     "required": false
+    },
+    {
+     "name": "price",
+     "type": "string",
+     "required": false,
+     "description": "Formatted price, shown next to the button."
+    },
+    {
+     "name": "kind",
+     "type": "MediaKind",
+     "required": false,
+     "default": "\"coffee\"",
+     "description": "Which drawing to show beside the text when there is no photo."
+    },
+    {
+     "name": "uri",
+     "type": "string",
+     "required": false
+    },
+    {
+     "name": "source",
+     "type": "number",
+     "required": false,
+     "description": "A bundled picture, e.g. samplePhotos.coffee."
+    },
+    {
+     "name": "action",
+     "type": "{ label: string; onPress: () => void }",
+     "required": false
+    }
+   ]
+  },
+  {
+   "name": "EmptyState",
+   "purpose": "Friendly empty or error block with one next step (List draws it for you).",
+   "props": [
+    {
+     "name": "title",
+     "type": "string",
+     "required": true,
+     "description": "What this place is for, in a friendly sentence: \"아직 기록이 없어요\"."
+    },
+    {
+     "name": "description",
+     "type": "string",
+     "required": false
+    },
+    {
+     "name": "actionLabel",
+     "type": "string",
+     "required": false,
+     "description": "One natural next step: \"첫 기록 남기기\"."
+    },
+    {
+     "name": "onAction",
+     "type": "() => void",
+     "required": false
+    },
+    {
+     "name": "tone",
+     "type": "'empty' | 'error'",
+     "required": false,
+     "default": "\"empty\"",
+     "description": "error shows a warning icon; empty shows an inbox."
+    },
+    {
+     "name": "icon",
+     "type": "LucideIcon",
+     "required": false
+    }
+   ]
+  },
+  {
+   "name": "Badge",
+   "purpose": "Small status label (word + colour, never colour alone).",
+   "props": [
+    {
+     "name": "label",
+     "type": "string",
+     "required": true
+    },
+    {
+     "name": "tone",
+     "type": "'neutral' | 'primary' | 'danger' | 'success' | 'warning'",
+     "required": false,
+     "default": "\"neutral\"",
+     "description": "Status is always the word plus a colour, never colour alone. primary = outlined in the accent, danger = filled."
+    }
+   ]
+  },
+  {
+   "name": "Tag",
+   "purpose": "Tappable filter / category chip; selected is the ink colour.",
+   "props": [
+    {
+     "name": "label",
+     "type": "string",
+     "required": true
+    },
+    {
+     "name": "selected",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "Chosen filter or category."
+    },
+    {
+     "name": "onPress",
+     "type": "() => void",
+     "required": false
+    }
+   ]
+  },
+  {
+   "name": "Avatar",
+   "purpose": "Person picture with initial fallback.",
+   "props": [
+    {
+     "name": "name",
+     "type": "string",
+     "required": true,
+     "description": "Used for the initial and the screen reader."
+    },
+    {
+     "name": "uri",
+     "type": "string",
+     "required": false,
+     "description": "Picture; if it fails or is missing the initial shows."
+    },
+    {
+     "name": "size",
+     "type": "'sm' | 'md' | 'lg'",
+     "required": false,
+     "default": "\"md\"",
+     "description": "40, 48 or 64."
+    }
+   ]
+  },
+  {
+   "name": "ImageSlot",
+   "purpose": "Picture with fixed ratio; without a photo it draws a tinted placeholder with a line drawing of `kind`.",
+   "props": [
+    {
+     "name": "alt",
+     "type": "string",
+     "required": true,
+     "description": "Describe the picture for screen readers: \"아이스 라떼 사진\"."
+    },
+    {
+     "name": "uri",
+     "type": "string",
+     "required": false
+    },
+    {
+     "name": "kind",
+     "type": "MediaKind",
+     "required": false,
+     "default": "\"photo\"",
+     "description": "Which line drawing shows while there is no photo."
+    },
+    {
+     "name": "tint",
+     "type": "0 | 1 | 2 | 3",
+     "required": false,
+     "description": "Which of the four soft tints (0-3). Leave empty: the same alt always gets the same tint."
+    },
+    {
+     "name": "ratio",
+     "type": "'1:1' | '4:3' | '16:9' | '3:4'",
+     "required": false,
+     "default": "\"4:3\"",
+     "description": "Width:height, fixed so the layout never jumps while loading."
+    },
+    {
+     "name": "width",
+     "type": "number",
+     "required": false,
+     "description": "Fixed width in points. Leave empty to fill the parent."
+    },
+    {
+     "name": "source",
+     "type": "number",
+     "required": false,
+     "description": "A bundled picture instead of a uri, e.g. samplePhotos.coffee."
+    },
+    {
+     "name": "rounded",
+     "type": "'none' | 'md' | 'lg'",
+     "required": false,
+     "default": "\"md\"",
+     "description": "Corner rounding. none for a picture that sits flush at the top of a card."
+    }
+   ]
+  },
+  {
+   "name": "Banner",
+   "purpose": "Inline notice (info, warn, error) with optional action and close.",
+   "props": [
+    {
+     "name": "tone",
+     "type": "'info' | 'warn' | 'error'",
+     "required": false,
+     "default": "\"info\"",
+     "description": "info is quiet (grey); warn and error colour only the icon."
+    },
+    {
+     "name": "message",
+     "type": "string",
+     "required": true
+    },
+    {
+     "name": "title",
+     "type": "string",
+     "required": false
+    },
+    {
+     "name": "action",
+     "type": "{ label: string; onPress: () => void }",
+     "required": false
+    },
+    {
+     "name": "onDismiss",
+     "type": "() => void",
+     "required": false,
+     "description": "Adds a close button."
+    }
+   ]
+  },
+  {
+   "name": "MediaCard",
+   "purpose": "Picture on top, title, subtitle, rating, price under it: for Grid and Carousel collections.",
+   "props": [
+    {
+     "name": "title",
+     "type": "string",
+     "required": true,
+     "description": "Name of the thing. Two lines at most."
+    },
+    {
+     "name": "subtitle",
+     "type": "string",
+     "required": false,
+     "description": "One muted line: place, size, author."
+    },
+    {
+     "name": "price",
+     "type": "string",
+     "required": false,
+     "description": "Key figure under the text, already formatted: \"1박 128,000원\"."
+    },
+    {
+     "name": "badge",
+     "type": "string",
+     "required": false,
+     "description": "Small accent word above the title: \"인기\", \"새로 나옴\"."
+    },
+    {
+     "name": "rating",
+     "type": "number",
+     "required": false,
+     "description": "Rating 0-5 shown as a star and the number."
+    },
+    {
+     "name": "alt",
+     "type": "string",
+     "required": true,
+     "description": "Describe the picture for screen readers."
+    },
+    {
+     "name": "uri",
+     "type": "string",
+     "required": false
+    },
+    {
+     "name": "source",
+     "type": "number",
+     "required": false,
+     "description": "A bundled picture, e.g. samplePhotos.room."
+    },
+    {
+     "name": "kind",
+     "type": "MediaKind",
+     "required": false,
+     "default": "\"photo\"",
+     "description": "Drawing while there is no photo."
+    },
+    {
+     "name": "ratio",
+     "type": "'1:1' | '4:3' | '16:9' | '3:4'",
+     "required": false,
+     "default": "\"4:3\""
+    },
+    {
+     "name": "onPress",
+     "type": "() => void",
+     "required": false
+    },
+    {
+     "name": "corner",
+     "type": "React.ReactNode",
+     "required": false,
+     "description": "Top-right corner over the picture: an <IconButton> (favourite)."
+    }
+   ],
+   "example": "<MediaCard title={s.name} subtitle={s.area} price={`1박 ${won(s.price)}`} rating={s.rating} alt={`${s.name} 사진`} kind=\"room\" onPress={open} />"
+  },
+  {
+   "name": "Carousel",
+   "purpose": "Sideways-scrolling row of cards reaching the screen edges, with optional position dots.",
+   "props": [
+    {
+     "name": "data",
+     "type": "T[]",
+     "required": true
+    },
+    {
+     "name": "keyExtractor",
+     "type": "(item: T) => string",
+     "required": true,
+     "description": "Required: a stable id."
+    },
+    {
+     "name": "renderItem",
+     "type": "(item: T, index: number) => React.ReactElement",
+     "required": true
+    },
+    {
+     "name": "itemWidth",
+     "type": "number",
+     "required": false,
+     "default": "240",
+     "description": "Width of one item in points."
+    },
+    {
+     "name": "dots",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "Dots under the row that show the position."
+    }
+   ]
+  },
+  {
+   "name": "StatTile",
+   "purpose": "One figure with its label and change (totals, streaks). 2-3 in a Grid.",
+   "props": [
+    {
+     "name": "label",
+     "type": "string",
+     "required": true,
+     "description": "What is measured: \"이번 달 지출\"."
+    },
+    {
+     "name": "value",
+     "type": "string",
+     "required": true,
+     "description": "The number, already formatted: \"482,000원\", \"7일\"."
+    },
+    {
+     "name": "delta",
+     "type": "string",
+     "required": false,
+     "description": "Change against before, already formatted: \"+12%\"."
+    },
+    {
+     "name": "trend",
+     "type": "'up' | 'down' | 'neutral'",
+     "required": false,
+     "default": "\"neutral\"",
+     "description": "Whether the change is good, bad or neither; never colour alone (an arrow is drawn)."
+    },
+    {
+     "name": "icon",
+     "type": "LucideIcon",
+     "required": false,
+     "description": "Small icon above the label."
+    },
+    {
+     "name": "tone",
+     "type": "'plain' | 'tinted'",
+     "required": false,
+     "default": "\"plain\"",
+     "description": "tinted = a pale coloured tile (playful, summary rows); plain = the mood's card."
+    },
+    {
+     "name": "tint",
+     "type": "0 | 1 | 2 | 3",
+     "required": false,
+     "default": "0",
+     "description": "Which of the four tints (tinted tone)."
+    }
+   ]
+  },
+  {
+   "name": "PriceRow",
+   "purpose": "Receipt line: label left, amount right; the last one total.",
+   "props": [
+    {
+     "name": "label",
+     "type": "string",
+     "required": true,
+     "description": "What the amount is: \"상품 금액\", \"배송비\", \"합계\"."
+    },
+    {
+     "name": "value",
+     "type": "string",
+     "required": true,
+     "description": "Already formatted: \"12,500원\"."
+    },
+    {
+     "name": "total",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "The total line: bigger and bold."
+    },
+    {
+     "name": "note",
+     "type": "string",
+     "required": false,
+     "description": "Muted line under the label: \"3개\"."
+    },
+    {
+     "name": "discount",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "Show the value as a discount (muted, with a minus already in the text)."
+    }
+   ]
+  },
+  {
+   "name": "RatingStars",
+   "purpose": "Star rating, read-only (with count) or tappable (onChange); compact = one star and the number.",
+   "props": [
+    {
+     "name": "value",
+     "type": "number",
+     "required": true,
+     "description": "0 to 5; halves are rounded to the nearest half star."
+    },
+    {
+     "name": "onChange",
+     "type": "(value: number) => void",
+     "required": false,
+     "description": "Lets the user choose a rating by tapping a star."
+    },
+    {
+     "name": "count",
+     "type": "number",
+     "required": false,
+     "description": "Number of reviews shown after the stars: 128 -> \"(128)\"."
+    },
+    {
+     "name": "compact",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "One star and the number (\"4.8\"), for tight places."
+    }
+   ]
+  },
+  {
+   "name": "ChatBubble",
+   "purpose": "One message of a conversation (AI chat, support thread).",
+   "props": [
+    {
+     "name": "text",
+     "type": "string",
+     "required": true
+    },
+    {
+     "name": "from",
+     "type": "'mine' | 'theirs'",
+     "required": true,
+     "description": "mine = right, accent colour; theirs = left, neutral."
+    },
+    {
+     "name": "meta",
+     "type": "string",
+     "required": false,
+     "description": "Small line under the bubble: \"오후 3:12\", \"읽음\"."
+    },
+    {
+     "name": "author",
+     "type": "string",
+     "required": false,
+     "description": "Sender name above a \"theirs\" bubble (group chats, AI assistant name)."
+    }
+   ]
+  },
+  {
+   "name": "Chip",
+   "purpose": "Compact chip with icon and remove (x) button (entered keywords, chosen people).",
+   "props": [
+    {
+     "name": "label",
+     "type": "string",
+     "required": true
+    },
+    {
+     "name": "selected",
+     "type": "boolean",
+     "required": false,
+     "description": "Chosen state for filters."
+    },
+    {
+     "name": "onPress",
+     "type": "() => void",
+     "required": false
+    },
+    {
+     "name": "onClose",
+     "type": "() => void",
+     "required": false,
+     "description": "Adds a remove (x) button: entered keywords, chosen people."
+    },
+    {
+     "name": "icon",
+     "type": "LucideIcon",
+     "required": false
+    }
+   ]
+  },
+  {
+   "name": "ProgressBar",
+   "purpose": "Progress toward a goal, with label and percentage; no value = indeterminate.",
+   "props": [
+    {
+     "name": "value",
+     "type": "number",
+     "required": false,
+     "description": "0 to 1. Leave empty for an unknown amount (moving bar)."
+    },
+    {
+     "name": "label",
+     "type": "string",
+     "required": false,
+     "description": "What is progressing, shown above with the percentage: \"목표까지\"."
+    }
+   ]
+  },
+  {
+   "name": "Table",
+   "purpose": "Small table of figures; numeric columns align right.",
+   "props": [
+    {
+     "name": "columns",
+     "type": "{ title: string; numeric?: boolean }[]",
+     "required": true,
+     "description": "Column titles. Set numeric on columns of numbers: they align right."
+    },
+    {
+     "name": "rows",
+     "type": "{ key: string; cells: string[]; onPress?: () => void }[]",
+     "required": true,
+     "description": "Cells as text, in column order. Each row needs a stable key."
+    },
+    {
+     "name": "emptyText",
+     "type": "string",
+     "required": false,
+     "default": "\"아직 항목이 없어요\"",
+     "description": "Shown when rows is empty."
+    }
+   ]
+  },
+  {
+   "name": "ConfirmDialog",
+   "purpose": "Confirm a destructive action, listing what will happen.",
+   "props": [
+    {
+     "name": "visible",
+     "type": "boolean",
+     "required": true
+    },
+    {
+     "name": "title",
+     "type": "string",
+     "required": true,
+     "description": "Name the thing: \"'아이스 라떼' 메뉴를 삭제할까요?\"."
+    },
+    {
+     "name": "consequences",
+     "type": "[string, ...string[]]",
+     "required": true,
+     "description": "What will really happen, one line each. At least one is required, so a delete cannot be confirmed blind."
+    },
+    {
+     "name": "confirmLabel",
+     "type": "string",
+     "required": true,
+     "description": "The outcome as a verb: \"삭제\", \"주문 취소\". Never \"확인\"."
+    },
+    {
+     "name": "cancelLabel",
+     "type": "string",
+     "required": false,
+     "default": "\"취소\""
+    },
+    {
+     "name": "onConfirm",
+     "type": "() => void",
+     "required": true
+    },
+    {
+     "name": "onCancel",
+     "type": "() => void",
+     "required": true
+    },
+    {
+     "name": "destructive",
+     "type": "boolean",
+     "required": false,
+     "default": "true",
+     "description": "Red confirm button."
+    }
+   ]
+  },
+  {
+   "name": "Dialog",
+   "purpose": "General dialog (rename, short form, notice) with action buttons.",
+   "props": [
+    {
+     "name": "visible",
+     "type": "boolean",
+     "required": true
+    },
+    {
+     "name": "onDismiss",
+     "type": "() => void",
+     "required": true,
+     "description": "Called on the back button or a tap outside: set `visible` to false here."
+    },
+    {
+     "name": "title",
+     "type": "string",
+     "required": true
+    },
+    {
+     "name": "children",
+     "type": "React.ReactNode",
+     "required": true,
+     "description": "Body: a sentence (<Text>) or a short form."
+    },
+    {
+     "name": "actions",
+     "type": "{ label: string; onPress: () => void; variant?: 'primary' | 'secondary' | 'ghost' | 'danger' }[]",
+     "required": true,
+     "description": "Buttons at the bottom, main action first: [{ label: '저장', onPress: save }, { label: '취소', onPress: close, variant: 'secondary' }]."
+    }
+   ]
+  },
+  {
+   "name": "Menu",
+   "purpose": "Icon button opening a short list of actions (edit, share, delete).",
+   "props": [
+    {
+     "name": "icon",
+     "type": "LucideIcon",
+     "required": true,
+     "description": "The icon of the button that opens the menu, e.g. MoreVertical."
+    },
+    {
+     "name": "label",
+     "type": "string",
+     "required": true,
+     "description": "Read by screen readers: \"더 보기\"."
+    },
+    {
+     "name": "items",
+     "type": "{ label: string; onPress: () => void; icon?: LucideIcon; destructive?: boolean }[]",
+     "required": true
+    }
+   ]
+  },
+  {
+   "name": "Sheet",
+   "purpose": "Bottom sheet for a short task or details; render at the root of a screen (sibling of Screen).",
+   "props": [
+    {
+     "name": "visible",
+     "type": "boolean",
+     "required": true
+    },
+    {
+     "name": "onClose",
+     "type": "() => void",
+     "required": true,
+     "description": "Called when the user drags it down or taps outside. Set `visible` to false here."
+    },
+    {
+     "name": "title",
+     "type": "string",
+     "required": false
+    },
+    {
+     "name": "children",
+     "type": "React.ReactNode",
+     "required": true
+    },
+    {
+     "name": "size",
+     "type": "'content' | 'half' | 'full'",
+     "required": false,
+     "default": "\"content\"",
+     "description": "content = as tall as its content; half = 50% of the screen; full = 92%."
+    },
+    {
+     "name": "scroll",
+     "type": "boolean",
+     "required": false,
+     "default": "false",
+     "description": "Make the content scroll (use with half or full)."
+    }
+   ]
+  },
+  {
+   "name": "BottomNav",
+   "purpose": "Bottom tab bar driven by state (an app switching views itself).",
+   "props": [
+    {
+     "name": "items",
+     "type": "{ key: string; label: string; icon: LucideIcon; badge?: number }[]",
+     "required": true,
+     "description": "2 to 5 destinations."
+    },
+    {
+     "name": "value",
+     "type": "string",
+     "required": true,
+     "description": "Key of the current destination."
+    },
+    {
+     "name": "onChange",
+     "type": "(key: string) => void",
+     "required": true
+    }
+   ]
+  },
+  {
+   "name": "TabBar",
+   "purpose": "The tab bar for expo-router tabs: pass it the props <Tabs tabBar> gives.",
+   "signature": "tabBar={(props) => <TabBar {...props} />}",
+   "example": "<Tabs screenOptions={{ headerShown: false }} tabBar={(props) => <TabBar {...props} />}><Tabs.Screen name=\"index\" options={{ title: \"홈\", tabBarIcon: ({ color, size }) => <House color={color} size={size} /> }} /></Tabs>"
+  },
+  {
+   "name": "Calendar",
+   "purpose": "Month calendar to pick a day, with dots on marked days (dates as \"2026-12-14\").",
+   "props": [
+    {
+     "name": "selected",
+     "type": "string",
+     "required": false,
+     "description": "Chosen day as \"2026-12-14\"."
+    },
+    {
+     "name": "onSelect",
+     "type": "(date: string) => void",
+     "required": true
+    },
+    {
+     "name": "marked",
+     "type": "string[]",
+     "required": false,
+     "description": "Days that have something on them (shown with a dot)."
+    },
+    {
+     "name": "minDate",
+     "type": "string",
+     "required": false,
+     "description": "Earliest pickable day, \"2026-12-10\"."
+    },
+    {
+     "name": "maxDate",
+     "type": "string",
+     "required": false
+    },
+    {
+     "name": "month",
+     "type": "string",
+     "required": false,
+     "description": "Month to show first, any day of it. Defaults to the selected day."
+    }
+   ]
+  }
+ ]
+}
