@@ -16,17 +16,17 @@ export async function GET(_request: Request, { params }: { params: Promise<{ slu
 
   const supabase = await createClient();
   const { data: userData } = await supabase.auth.getUser();
-  if (!userData.user) return NextResponse.json({ error: 'Not signed in' }, { status: 401 });
+  if (!userData.user) return NextResponse.json({ error: '로그인이 필요해요.' }, { status: 401 });
 
   const { data: project } = await supabase
     .from('platform_projects')
     .select('slug, app_name')
     .eq('slug', slug)
     .single();
-  if (!project) return NextResponse.json({ error: 'Project not found' }, { status: 404 });
+  if (!project) return NextResponse.json({ error: '프로젝트를 찾지 못했어요.' }, { status: 404 });
 
   const projectDir = resolveProjectDir(slug);
-  if (!projectDir) return NextResponse.json({ error: 'Invalid project slug' }, { status: 400 });
+  if (!projectDir) return NextResponse.json({ error: '잘못된 프로젝트 주소예요.' }, { status: 400 });
   if (!fs.existsSync(projectDir)) {
     return NextResponse.json({ error: '아직 다운로드할 코드가 없습니다.' }, { status: 404 });
   }

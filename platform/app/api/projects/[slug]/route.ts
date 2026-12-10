@@ -4,7 +4,7 @@ import { createClient } from '@/lib/supabase/server';
 import { projectWriter, SERVICE_UNAVAILABLE_MESSAGE } from '@/lib/supabase/admin';
 import { resolveProjectDir } from '@/lib/generated-projects';
 import { removeProjectFiles } from '@/lib/project-store';
-import { APK_BUILD_STALE_MS, CHAT_LOCK_STALE_MS, chatLockFreeFilter, expireStaleApkBuild } from '@/lib/generator-runs';
+import { APK_BUILD_STALE_MS, CHAT_LOCK_STALE_MS, chatLockFreeFilter, expireStaleApkBuild, runInFlight } from '@/lib/generator-runs';
 
 // Rename (V0.3). The project name used to be fixed at creation - a
 // window.prompt before the user had said anything about the app, which is the
@@ -80,7 +80,7 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
   if (!current) return NextResponse.json({ error: '프로젝트를 찾을 수 없어요. 이미 삭제됐을 수 있어요.' }, { status: 404 });
   const age = Date.now() - Date.parse(current.updated_at);
   const busy =
-    (current.progress_stage !== null && age < CHAT_LOCK_STALE_MS) ||
+    (current.progress_stage !== null && (age < CHAT_LOCK_STALE_MS || runInFlight(slug))) ||
     (current.status === 'building_apk' && age < APK_BUILD_STALE_MS);
   if (busy) {
     return NextResponse.json({ error: '작업이 진행 중인 프로젝트는 삭제할 수 없어요. 끝난 뒤에 다시 시도해주세요.' }, { status: 409 });
@@ -121,7 +121,7 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
       .eq('slug', slug)
       .eq('user_id', userId)
       .neq('status', 'building_apk')
-      .or(chatLockFreeFilter())
+      .or(chatLockFreeFilter(slug))
       .select('slug');
     if (error) {
       console.error(`delete of ${slug} failed:`, error.message);

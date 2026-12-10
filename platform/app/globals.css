@@ -93,6 +93,10 @@
   display: flex;
   height: 100vh;
   overflow: hidden;
+  /* clip, where supported: a "hidden" box can still be scrolled by script
+     (scrollIntoView, focus), which slid the whole workspace up and left a grey
+     band; a clipped one cannot. Only the chat list and the sheet scroll. */
+  overflow: clip;
   background: var(--surface);
 }
 
@@ -1338,6 +1342,21 @@ button.rail-avatar:hover {
   white-space: pre-wrap;
 }
 
+/* A long reply's paragraphs and lists (chat-text.tsx) read as separate blocks. */
+.message-content > p + p,
+.message-content > p + .chat-list,
+.message-content > .chat-list + p {
+  margin-top: 10px;
+}
+
+/* What the platform did, not something the creator typed (e.g. a build from the sheet). */
+.chat-system-line {
+  margin: 0 0 22px;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  text-align: center;
+}
+
 .working-label {
   display: inline-flex;
   align-items: center;
@@ -1381,6 +1400,85 @@ button.rail-avatar:hover {
 .chat-notice.danger {
   color: var(--accent-red);
   background: var(--accent-red-bg);
+}
+
+/* A failed turn's "자세히": the last lines of the real error (lib/user-errors.ts). */
+.chat-detail {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.chat-detail summary {
+  cursor: pointer;
+  width: fit-content;
+}
+
+.chat-detail pre {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  max-height: 260px;
+  overflow: auto;
+  border-radius: 8px;
+  background: var(--surface-muted);
+  color: var(--foreground);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* "잠금 풀기" under the conversation, with its in-page confirmation. */
+.lock-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 8px 0 0;
+}
+
+.lock-notice-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.lock-button,
+.lock-button-secondary {
+  padding: 5px 12px;
+  border-radius: 7px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.lock-button {
+  border: 0;
+  color: #fff;
+  background: var(--accent-red);
+}
+
+.lock-button-secondary {
+  border: 1px solid var(--border);
+  color: var(--foreground);
+  background: transparent;
+}
+
+.lock-button:disabled,
+.lock-button-secondary:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* Why sending is blocked (no model shown yet). */
+.composer-note {
+  margin: 0;
+  padding: 0 14px 4px;
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+/* The bar's only group now (no attach button): kept at the right end. */
+.composer-bar-end {
+  margin-left: auto;
 }
 
 .chat-composer {
@@ -2596,6 +2694,12 @@ button.rail-avatar:hover {
   resize: vertical;
 }
 
+/* Grows with its text (sheet-panel.tsx sets the height). */
+textarea.sheet-input {
+  overflow: hidden;
+  resize: none;
+}
+
 .sheet-input:hover:not(:disabled),
 .sheet-input:focus {
   border-color: var(--border-strong);
@@ -2681,6 +2785,11 @@ button.rail-avatar:hover {
 .sheet-tag-mine {
   color: #3f39b3;
   background: var(--primary-soft);
+}
+
+.sheet-tag-ai {
+  color: #5d5f68;
+  background: #efeee9;
 }
 
 .sheet-tag-changed {
@@ -2815,6 +2924,21 @@ button.rail-avatar:hover {
 .sheet-options {
   display: grid;
   gap: 6px;
+}
+
+.sheet-login-edit {
+  margin: 10px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+/* Who sees and changes what (설계서 "함께 쓰기"): plain sentences. */
+.sheet-access {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  line-height: 1.5;
 }
 
 .sheet-options-row {

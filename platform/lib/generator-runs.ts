@@ -414,28 +414,205 @@ export function activeTurnCount(userId: string): number {
   return activeTurnsByUser.get(userId) ?? 0;
 }
 
+// Minutes from an env var (positive number), else the default.
+function minutesFromEnv(name: string, fallback: number): number {
+  const raw = process.env[name];
+  const value = raw === undefined || raw.trim() === '' ? NaN : Number(raw);
+  return Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
 /**
  * Per-project chat lock (see app/api/projects/[slug]/chat/route.ts): a
  * non-null progress_stage means a turn is in flight and updated_at is the
  * holder's token. A lock older than this is treated as abandoned (e.g. the
  * server restarted mid-run), so a project can never stay locked for good.
  * Every route that must not overlap a chat turn checks it the same way.
+ *
+ * 15 minutes (APP_BUILDER_CHAT_LOCK_STALE_MINUTES): it used to be 60, which
+ * left a project whose server restarted mid-turn locked for an hour. A turn
+ * can run longer than 15 minutes (a heavy build), so a lock whose generator
+ * is still running in this process is never stale (chatLockFreeFilter).
  */
-export const CHAT_LOCK_STALE_MS = 60 * 60 * 1000;
+export const CHAT_LOCK_STALE_MS = minutesFromEnv('APP_BUILDER_CHAT_LOCK_STALE_MINUTES', 15) * 60 * 1000;
 
 /** ISO timestamp before which a held chat lock is stale. */
 export function chatLockStaleBefore(): string {
   return new Date(Date.now() - CHAT_LOCK_STALE_MS).toISOString();
 }
 
-/** PostgREST `or` filter: the chat lock is free (not held, or stale). */
-export function chatLockFreeFilter(): string {
+/** Whether a generator run for this project is in flight in this process. */
+export function runInFlight(slug: string): boolean {
+  return runs.has(slug);
+}
+
+/**
+ * PostgREST `or` filter: the chat lock is free (not held, or stale). With
+ * `slug`: a lock whose generator is still running here is never stale.
+ */
+export function chatLockFreeFilter(slug?: string): string {
+  if (slug && runInFlight(slug)) return 'progress_stage.is.null';
   return `progress_stage.is.null,updated_at.lt."${chatLockStaleBefore()}"`;
 }
 
 /**
+ * How old a lock (a chat turn, or an APK build) must be before its owner
+ * may release it by hand ("잠금 풀기"): younger, it is most likely just
+ * working, and the button is not offered.
+ */
+export const UNLOCK_AFTER_MS = 3 * 60 * 1000;
+
+/**
+ * A 409 body for a turn refused because the project is locked: the message,
+ * and when the lock was taken with whether the owner may release it now
+ * (the workspace then offers "잠금 풀기", POST .../unlock).
+ */
+export async function lockRefusal(
+  writer: SupabaseClient,
+  userId: string,
+  slug: string,
+  error: string
+): Promise<{ error: string; lock?: { since: string; unlockable: boolean } }> {
+  const { data } = await writer
+    .from('platform_projects')
+    .select('progress_stage, status, updated_at')
+    .eq('slug', slug)
+    .eq('user_id', userId)
+    .maybeSingle();
+  const since = typeof data?.updated_at === 'string' ? data.updated_at : null;
+  const locked = !!data && (data.progress_stage !== null || data.status === 'building_apk');
+  if (!locked || !since) return { error };
+  return { error, lock: { since, unlockable: Date.now() - Date.parse(since) >= UNLOCK_AFTER_MS } };
+}
+
+/**
+ * Take the project lock (the same one a chat turn takes, see the chat route)
+ * for a dashboard action that rewrites the project's files and its hosted
+ * data (data-remake, login-method), so it never overlaps a turn, a build or
+ * an APK build. Returns the lock token (release it with releaseProjectLock in
+ * a `finally`), or null when the lock is held.
+ */
+export async function takeProjectLock(writer: SupabaseClient, userId: string, slug: string, stage: string): Promise<string | null> {
+  const lockedAt = new Date().toISOString();
+  const { data, error } = await writer
+    .from('platform_projects')
+    .update({ progress_stage: stage, updated_at: lockedAt })
+    .eq('slug', slug)
+    .eq('user_id', userId)
+    .neq('status', 'building_apk')
+    .or(chatLockFreeFilter(slug))
+    .select('slug');
+  if (error || !data || data.length !== 1 || runInFlight(slug)) {
+    if (!error && data && data.length === 1) await releaseProjectLock(writer, userId, slug, lockedAt);
+    return null;
+  }
+  return lockedAt;
+}
+
+/** Release a lock taken by takeProjectLock; a lock taken since by someone else is left alone. */
+export async function releaseProjectLock(writer: SupabaseClient, userId: string, slug: string, lockedAt: string): Promise<void> {
+  await writer
+    .from('platform_projects')
+    .update({ progress_stage: null })
+    .eq('slug', slug)
+    .eq('user_id', userId)
+    .eq('updated_at', lockedAt);
+}
+
+/**
+ * APK builds (app/api/projects/[slug]/apk) run detached; their pids are kept
+ * here so that a build that is still running is never counted stale, and so
+ * that "잠금 풀기" can stop it.
+ */
+const apkBuilds = new Map<string, number>();
+
+export function trackApkBuild(slug: string, child: { pid?: number; once: (event: 'exit', fn: () => void) => unknown }) {
+  if (child.pid === undefined) return;
+  const pid = child.pid;
+  apkBuilds.set(slug, pid);
+  child.once('exit', () => {
+    if (apkBuilds.get(slug) === pid) apkBuilds.delete(slug);
+  });
+}
+
+function apkBuildAlive(slug: string): boolean {
+  const pid = apkBuilds.get(slug);
+  if (pid === undefined) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    apkBuilds.delete(slug);
+    return false;
+  }
+}
+
+export type UnlockOutcome = { ok: true; released: boolean } | { ok: false; status: 404 | 409; message: string };
+
+/**
+ * "잠금 풀기": the owner releases a lock older than UNLOCK_AFTER_MS - a chat
+ * turn's (its generator, if still running here, is stopped first, exactly as
+ * a cancel) or an APK build's (stopped and marked failed). Every write is
+ * conditional on the lock token read here, so a newer lock is left alone.
+ * The caller has established that `userId` owns `slug`.
+ */
+export async function unlockProject(writer: SupabaseClient, userId: string, slug: string): Promise<UnlockOutcome> {
+  const { data } = await writer
+    .from('platform_projects')
+    .select('progress_stage, status, updated_at')
+    .eq('slug', slug)
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (!data) return { ok: false, status: 404, message: '프로젝트를 찾지 못했어요.' };
+  const token = data.updated_at as string;
+  const chatLocked = data.progress_stage !== null;
+  const apkLocked = data.status === 'building_apk';
+  if (!chatLocked && !apkLocked) return { ok: true, released: false };
+  if (Date.now() - Date.parse(token) < UNLOCK_AFTER_MS) {
+    return { ok: false, status: 409, message: '방금 시작한 작업이라 아직 풀 수 없어요. 조금 더 기다려 주세요.' };
+  }
+  if (chatLocked) {
+    const run = runs.get(slug);
+    if (run) {
+      run.kill();
+      // The turn's own route releases its lock once the child has exited;
+      // waited for (bounded) so the answer reflects it.
+      await Promise.race([run.done, new Promise((r) => setTimeout(r, KILL_GRACE_MS + 5000))]);
+    }
+    await writer
+      .from('platform_projects')
+      .update({ progress_stage: null })
+      .eq('slug', slug)
+      .eq('user_id', userId)
+      .eq('updated_at', token)
+      .not('progress_stage', 'is', null);
+  }
+  if (apkLocked) {
+    const pid = apkBuilds.get(slug);
+    if (pid !== undefined && apkBuildAlive(slug)) {
+      try {
+        process.kill(-pid, 'SIGTERM');
+      } catch {
+        /* already gone */
+      }
+    }
+    await writer
+      .from('platform_projects')
+      .update({ status: 'apk_failed', last_error: 'FAILED_STAGE: apk\nAPK build stopped by the owner (잠금 풀기).' })
+      .eq('slug', slug)
+      .eq('user_id', userId)
+      .eq('status', 'building_apk')
+      .eq('updated_at', token);
+  }
+  return { ok: true, released: true };
+}
+
+/**
  * How long a project may sit in 'building_apk' before the build counts as
- * dead. build-apk-and-record.js runs detached and is the only writer of the
+ * dead - unless its process is known to be still running here
+ * (trackApkBuild). 60 minutes (APP_BUILDER_APK_LOCK_STALE_MINUTES; a build
+ * can take 45, so 30 could expire a healthy one whose pid is not known
+ * here, e.g. after a dev-server reload); the
+ * text below is why it was 90 before, when the build's pid was not kept. build-apk-and-record.js runs detached and is the only writer of the
  * build's final status, so if it dies (host restart, crash) nothing else ever
  * moves the row on. build-apk.js itself polls EAS for up to 45 minutes after
  * its setup steps (dependency install, prebuild, upload - themselves several
@@ -443,7 +620,7 @@ export function chatLockFreeFilter(): string {
  * build could be marked failed and a second one started. A liveness check
  * would need the build's pid recorded somewhere, which nothing does today.
  */
-export const APK_BUILD_STALE_MS = 90 * 60 * 1000;
+export const APK_BUILD_STALE_MS = minutesFromEnv('APP_BUILDER_APK_LOCK_STALE_MINUTES', 60) * 60 * 1000;
 
 /** ISO timestamp before which a 'building_apk' row is stale. */
 export function apkBuildStaleBefore(): string {
@@ -459,11 +636,12 @@ export function apkBuildStaleBefore(): string {
  * established that `userId` owns the project.
  */
 export async function expireStaleApkBuild(writer: SupabaseClient, userId: string, slug: string): Promise<boolean> {
+  if (apkBuildAlive(slug)) return false;
   const { data } = await writer
     .from('platform_projects')
     .update({
       status: 'apk_failed',
-      last_error: `APK build reported no result within ${APK_BUILD_STALE_MS / 60000} minutes; marked failed.`,
+      last_error: `FAILED_STAGE: time\nAPK build reported no result within ${APK_BUILD_STALE_MS / 60000} minutes; marked failed.`,
     })
     .eq('slug', slug)
     .eq('user_id', userId)

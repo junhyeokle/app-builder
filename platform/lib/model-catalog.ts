@@ -68,11 +68,11 @@ export type ModelCatalog = {
 };
 
 /**
- * The platform's default generation model: used when the creator has not
- * picked one, as long as it is available (its provider key is configured).
- * Otherwise the generator's own effective default applies, unchanged. This
- * is the one place the platform default lives: toPicker() reports it to the
- * picker and resolveDefaultModel() hands it to the chat route.
+ * The platform's default generation model: the one the picker shows first
+ * when the creator has not picked one, as long as it is available (its
+ * provider key is configured); otherwise the generator's own effective
+ * default. toPicker() reports it as defaultModelId. A request always names
+ * its model (the chat and build routes refuse one without).
  */
 export const PLATFORM_DEFAULT_MODEL_ID = 'claude-sonnet-5-5';
 
@@ -184,21 +184,6 @@ export async function checkRequestedModel(id: unknown): Promise<ModelCheck> {
     return { ok: false, status: 400, message: `${model.displayName}은(는) 아직 준비 중이에요. 다른 모델을 골라주세요.` };
   }
   return { ok: true, model };
-}
-
-/**
- * The model to pass to the generator when the request names none: the
- * platform default if it is available, else null (the generator's own
- * default, as before). A catalogue that cannot be loaded also gives null.
- */
-export async function resolveDefaultModel(): Promise<string | null> {
-  try {
-    const catalog = await getModelCatalog();
-    return catalog.defaultModelId === PLATFORM_DEFAULT_MODEL_ID ? PLATFORM_DEFAULT_MODEL_ID : null;
-  } catch (err) {
-    console.error('[platform] model catalogue could not be loaded:', (err as Error).message);
-    return null;
-  }
 }
 
 /** Display name for a model id from the cached catalogue, or the id itself. */

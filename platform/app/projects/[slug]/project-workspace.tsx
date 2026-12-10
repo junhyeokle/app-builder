@@ -1,12 +1,12 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { CodePanel } from './code-panel';
 import { DevicePanel, DeviceUnavailablePanel, type IssuedDevice, type PublicDeviceFeed } from './device-panel';
 import { DEFAULT_DEVICE, outerSize } from './devices';
 import { Icon } from './icons';
-import { AttachMenu } from './attach-menu';
 import { ModelPicker, useModelChoice } from './model-picker';
 import { useElementSize, useSplitPane } from './use-resizable';
 import type { ListCursor } from './project-list';
@@ -29,7 +29,12 @@ type CoreGap = {
 type GapChoice = { id: string; label: string; reply: string };
 
 // `model`: the generation model that produced an ai message, when one did.
-type ChatMessage = { role: 'user' | 'ai'; text: string; model?: string; coreGaps?: CoreGap[]; gapChoices?: GapChoice[]; gapResolved?: string };
+// `detail`: a failed turn's "자세히" (the last lines of the real error, while
+// the platform is in development - lib/user-errors.ts).
+type ChatMessage = { role: 'user' | 'ai'; text: string; model?: string; coreGaps?: CoreGap[]; gapChoices?: GapChoice[]; gapResolved?: string; detail?: string };
+
+// A turn refused because the project is locked (lib/generator-runs.ts lockRefusal).
+type LockInfo = { since: string; unlockable: boolean };
 
 // What POST /api/projects/[slug]/chat can return. Previously this was the
 // implicit `any` from res.json(); naming it means a route change that drops a
@@ -61,6 +66,10 @@ type ChatResponse = {
   generateOk?: boolean;
   previewVersion?: number;
   error?: string;
+  /** A failed turn's "자세히". */
+  detail?: string;
+  /** A refusal because the project is locked: since when, and whether "잠금 풀기" is offered. */
+  lock?: LockInfo;
   /** The generation model that served this turn (null for a plain question). */
   model?: string | null;
   /** A finished device app: its payload contract (public) ... */
@@ -168,6 +177,8 @@ export function ProjectWorkspace({
   sheet: initialSheet,
   moods,
   kitPreview,
+  apkFailure = null,
+  initialDraft = '',
 }: {
   initialProject: Project;
   projects: SidebarProject[];
@@ -188,11 +199,19 @@ export function ProjectWorkspace({
   moods: Mood[];
   /** The static kit preview's path, when it exists. */
   kitPreview: string | null;
+  /** Why the last APK build failed (lib/user-errors.ts), while the status is 'apk_failed'. */
+  apkFailure?: { message: string; detail?: string } | null;
+  /** Text to put in the chat box on open (the page's `?ask=`), not sent. */
+  initialDraft?: string;
 }) {
   const [project, setProject] = useState(initialProject);
+  const router = useRouter();
   const modelChoice = useModelChoice(initialProject.slug, storedModel, userKey);
+  // A refused turn's lock, while "잠금 풀기" is offered; `confirming` is the
+  // in-page confirmation step (never a browser dialog).
+  const [lockNotice, setLockNotice] = useState<{ confirming: boolean; working: boolean; error: string | null } | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>(initialProject.messages ?? []);
-  const [input, setInput] = useState('');
+  const [input, setInput] = useState(initialDraft);
   const [busy, setBusy] = useState(false);
   const [buildingApk, setBuildingApk] = useState(false);
   const [progressStage, setProgressStage] = useState<string | null>(null);
@@ -345,8 +364,16 @@ export function ProjectWorkspace({
     edge: 'right',
   });
 
+  // Only the chat list scrolls. scrollIntoView also scrolls every ancestor -
+  // the workspace shell (overflow: hidden) included - and while a reply was
+  // generated next to the sheet that slid the whole workspace up by hundreds
+  // of pixels, leaving a grey band.
+  const scrollChatToEnd = () => {
+    const list = bottomRef.current?.closest<HTMLElement>('.conversation');
+    list?.scrollTo({ top: list.scrollHeight, behavior: 'smooth' });
+  };
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    scrollChatToEnd();
   }, [messages, busy]);
 
   // While a chat request is in flight (can take anywhere from a few seconds
@@ -382,10 +409,12 @@ export function ProjectWorkspace({
       if (data && data.status !== 'building_apk') {
         setProject(data);
         setBuildingApk(false);
+        // The failure's reason comes from the server page (apkFailure).
+        if (data.status === 'apk_failed') router.refresh();
       }
     }, 5000);
     return () => clearInterval(interval);
-  }, [buildingApk, project.slug]);
+  }, [buildingApk, project.slug, router]);
 
   // Put the workspace back the way it was before the cancelled message.
   //
@@ -405,7 +434,7 @@ export function ProjectWorkspace({
     // Deferred: the textarea is still disabled={busy} at this point, and
     // focusing a disabled element does nothing. By the next tick the finally
     // clause has cleared busy and React has re-enabled it.
-    setTimeout(() => inputRef.current?.focus(), 0);
+    setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 0);
   }
 
   // Undo a message that is still being processed.
@@ -448,16 +477,17 @@ export function ProjectWorkspace({
   // never counts as a choice on the server.
   async function sendMessage(override?: string, gapChoice?: string) {
     const text = (override ?? input).trim();
-    if (!text || busy) return;
+    // A model is always sent: until the picker shows one, nothing is sent
+    // (the composer says why - modelNote).
+    if (!text || busy || !modelChoice.requestModel) return;
     if (override === undefined) setInput('');
     if (inputRef.current) inputRef.current.style.height = 'auto';
     await runTurn(
       `/api/projects/${project.slug}/chat`,
       {
         message: text,
-        // `model` only when the creator chose one; otherwise the server's
-        // default applies, exactly as before the picker existed.
-        ...(modelChoice.requestModel ? { model: modelChoice.requestModel } : {}),
+        // Always the model the picker shows; the server refuses a turn without one.
+        model: modelChoice.requestModel,
         ...(gapChoice ? { gapChoice } : {}),
       },
       text,
@@ -470,9 +500,13 @@ export function ProjectWorkspace({
   async function startBuild() {
     if (busy) return;
     setMobileTab('chat');
+    if (!modelChoice.requestModel) {
+      setMessages((m) => [...m, { role: 'ai', text: modelNote ?? '모델 목록을 불러오는 중이에요. 잠시 후 다시 눌러 주세요.' }]);
+      return;
+    }
     await runTurn(
       `/api/projects/${project.slug}/build`,
-      modelChoice.requestModel ? { model: modelChoice.requestModel } : {},
+      { model: modelChoice.requestModel },
       BUILD_REQUEST_TEXT,
       false
     );
@@ -482,6 +516,7 @@ export function ProjectWorkspace({
   // composer; a refused build request takes its bubble away instead).
   async function runTurn(url: string, body: Record<string, unknown>, text: string, typed: boolean) {
     setMessages((m) => [...m, { role: 'user', text }]);
+    setLockNotice(null);
     setBusy(true);
     setBuildStarted(false);
 
@@ -504,6 +539,7 @@ export function ProjectWorkspace({
         signal: controller.signal,
       });
       result = await res.json();
+      if (res.status === 409 && result.lock?.unlockable) setLockNotice({ confirming: false, working: false, error: null });
       // A build the server refused (limits, a choice still open) never
       // started: its bubble goes, the reason is shown below.
       if (!res.ok && !typed) {
@@ -566,6 +602,7 @@ export function ProjectWorkspace({
         {
           ...withModel(result.note || (result.generateOk ? '앱이 생성됐습니다.' : '생성 중 오류가 발생했습니다.'), result.model),
           ...(result.coreGaps?.length ? { coreGaps: result.coreGaps } : {}),
+          ...(result.detail ? { detail: result.detail } : {}),
         },
       ]);
       setProject((p) => ({
@@ -600,11 +637,32 @@ export function ProjectWorkspace({
       result.type === 'unsupported' ||
       result.type === 'failed'
     ) {
-      setMessages((m) => [...m, { role: 'ai', text: result.message ?? '요청을 처리하지 못했어요.' }]);
+      setMessages((m) => [...m, { role: 'ai', text: result.message ?? '요청을 처리하지 못했어요.', ...(result.detail ? { detail: result.detail } : {}) }]);
     } else if (result.error) {
       // The route no longer sends raw generator output here (see
       // lib/user-errors.ts); anything left is a short message already.
       setMessages((m) => [...m, { role: 'ai', text: result.error ?? '요청을 처리하지 못했어요.' }]);
+    }
+  }
+
+  // "잠금 풀기" (POST /api/projects/[slug]/unlock), after the in-page confirm.
+  async function unlockProject() {
+    setLockNotice((n) => n && { ...n, working: true, error: null });
+    try {
+      const res = await fetch(`/api/projects/${project.slug}/unlock`, { method: 'POST' });
+      const data: { released?: boolean; error?: string } | null = await res.json().catch(() => null);
+      if (!res.ok) {
+        setLockNotice((n) => n && { ...n, working: false, confirming: false, error: data?.error ?? '잠금을 풀지 못했어요. 잠시 후 다시 시도해 주세요.' });
+        return;
+      }
+      setLockNotice(null);
+      if (project.status === 'building_apk') {
+        setBuildingApk(false);
+        setProject((p) => ({ ...p, status: 'apk_failed' }));
+      }
+      setMessages((m) => [...m, { role: 'ai', text: '잠금을 풀었어요. 멈춰 있던 작업은 중단됐고, 이제 다시 보낼 수 있어요.' }]);
+    } catch {
+      setLockNotice((n) => n && { ...n, working: false, confirming: false, error: '서버와 연결이 끊겼어요. 잠시 후 다시 시도해 주세요.' });
     }
   }
 
@@ -613,25 +671,26 @@ export function ProjectWorkspace({
   }
 
   async function requestApk() {
+    const statusBefore = project.status;
     setBuildingApk(true);
     setProject((p) => ({ ...p, status: 'building_apk' }));
-    // Usage-limit refusals (429, and 503 when usage cannot be checked) carry
-    // a user-facing explanation in `error`; show it rather than the generic
-    // failure. Other statuses carry English developer messages, so they keep
-    // the generic text.
+    // Every refusal carries a user-facing explanation in `error`; a refusal
+    // because the project is locked may also offer "잠금 풀기".
     let refusal: string | null = null;
+    setLockNotice(null);
     try {
       const res = await fetch(`/api/projects/${project.slug}/apk`, { method: 'POST' });
       if (!res.ok) {
-        const data: { error?: unknown } | null = await res.json().catch(() => null);
-        if ((res.status === 429 || res.status === 503) && typeof data?.error === 'string' && data.error) refusal = data.error;
+        const data: { error?: unknown; lock?: LockInfo } | null = await res.json().catch(() => null);
+        if (typeof data?.error === 'string' && data.error) refusal = data.error;
+        if (res.status === 409 && data?.lock?.unlockable) setLockNotice({ confirming: false, working: false, error: null });
         throw new Error(String(res.status));
       }
     } catch {
       // Same failure mode as sendMessage had: without this the UI sits on
       // "APK 빌드 중..." forever even though nothing was ever started.
       setBuildingApk(false);
-      setProject((p) => ({ ...p, status: 'ready' }));
+      setProject((p) => ({ ...p, status: statusBefore }));
       setMessages((m) => [
         ...m,
         { role: 'ai', text: refusal ?? 'APK 빌드를 시작하지 못했어요. 잠시 후 다시 시도해주세요.' },
@@ -640,6 +699,15 @@ export function ProjectWorkspace({
   }
 
   const isReady = project.status === 'ready' || project.status === 'ready_with_apk';
+  // Nothing is sent without a model (the server refuses it): until the picker
+  // shows one, the composer says why instead.
+  const modelNote = modelChoice.requestModel
+    ? null
+    : modelChoice.loadFailed
+    ? '모델 목록을 불러오지 못해서 다시 불러오고 있어요. 모델이 보이면 보낼 수 있어요.'
+    : modelChoice.catalog && modelChoice.catalog.models.length > 0
+    ? '사용할 수 있는 모델이 없어서 지금은 보낼 수 없어요.'
+    : '모델 목록을 불러오는 중이에요.';
   // V0.2: a ready project can be modified via chat (generator/modify.js),
   // so it's no longer locked. Only genuinely unmodifiable states are: no
   // working app to modify, or a build in progress (building_apk - avoid racing
@@ -811,8 +879,12 @@ export function ProjectWorkspace({
         }}
         disabled={busy || isBlocked}
       />
+      {modelNote && (
+        <p className="composer-note" role="status">
+          {modelNote}
+        </p>
+      )}
       <div className="composer-bar">
-        <AttachMenu placement={large ? 'down' : 'up'} disabled={busy} />
         <div className="composer-bar-end">
           <ModelPicker choice={modelChoice} placement={large ? 'down' : 'up'} disabled={busy} />
           {/* One button in two states, the way every chat UI does it - the stop
@@ -833,7 +905,7 @@ export function ProjectWorkspace({
             <button
               type="submit"
               className="send-button"
-              disabled={isBlocked || !input.trim()}
+              disabled={isBlocked || !input.trim() || !modelChoice.requestModel}
               aria-label="메시지 보내기"
             >
               <Icon name="send" size={18} />
@@ -851,7 +923,13 @@ export function ProjectWorkspace({
   const conversation = (
     <div className="conversation">
       {messages.map((m, i) =>
-        m.role === 'user' ? (
+        // The sheet's "이대로 만들기" is stored as a user turn (the build
+        // route), but the creator did not type it: a system line.
+        m.role === 'user' && m.text === BUILD_REQUEST_TEXT ? (
+          <p className="chat-system-line" key={i}>
+            설계서대로 만들기를 시작했어요
+          </p>
+        ) : m.role === 'user' ? (
           <div className="user-message" key={i}>
             <p>{m.text}</p>
           </div>
@@ -861,6 +939,12 @@ export function ProjectWorkspace({
             <div className="message-content">
               {m.coreGaps && m.coreGaps.length > 0 && <CoreGapBlock gaps={m.coreGaps} resolved={resolvedChoice(m, i === openGap)} />}
               <ChatText text={m.text} />
+              {m.detail && (
+                <details className="chat-detail">
+                  <summary>자세히</summary>
+                  <pre>{m.detail}</pre>
+                </details>
+              )}
               {m.gapChoices && m.gapChoices.length > 0 && i === openGap && (
                 <div className="gap-choices">
                   {m.gapChoices.map((choice, n) => (
@@ -880,6 +964,32 @@ export function ProjectWorkspace({
             </div>
           </div>
         )
+      )}
+      {lockNotice && !busy && (
+        <div className="chat-notice danger lock-notice" role="status">
+          {lockNotice.confirming ? (
+            <>
+              <span>잠금을 풀면 이 프로젝트에서 아직 돌고 있는 작업이 있어도 멈추고, 그 작업의 결과는 남지 않아요. 풀까요?</span>
+              <span className="lock-notice-actions">
+                <button type="button" className="lock-button" disabled={lockNotice.working} onClick={unlockProject}>
+                  {lockNotice.working ? '푸는 중...' : '잠금 풀기'}
+                </button>
+                <button type="button" className="lock-button-secondary" disabled={lockNotice.working} onClick={() => setLockNotice((n) => n && { ...n, confirming: false })}>
+                  그대로 두기
+                </button>
+              </span>
+            </>
+          ) : (
+            <>
+              <span>{lockNotice.error ?? '이 프로젝트가 한동안 잠겨 있어요. 앞선 작업이 멈춘 채 남아 있는 것 같으면 잠금을 풀 수 있어요.'}</span>
+              <span className="lock-notice-actions">
+                <button type="button" className="lock-button" onClick={() => setLockNotice((n) => n && { ...n, confirming: true, error: null })}>
+                  잠금 풀기
+                </button>
+              </span>
+            </>
+          )}
+        </div>
       )}
       {busy && (
         <div className="ai-message">
@@ -977,7 +1087,8 @@ export function ProjectWorkspace({
   // Split view: a build has started, or an app already exists.
   // ---------------------------------------------------------------------
   const panelsVisible = previewOpen || sideOpen;
-  const canBuildApk = isReady && !buildingApk;
+  // 'apk_failed' too: the app itself built, and the server accepts a retry.
+  const canBuildApk = (isReady || project.status === 'apk_failed') && !buildingApk;
   // The sheet beside the chat, in place of the preview: while planned (or
   // after a failed build from it), until a build from it actually starts.
   const sheetMode = !!sheetState && SHEET_STATUSES.includes(project.status) && !isGeneratingNow;
@@ -990,17 +1101,12 @@ export function ProjectWorkspace({
         moods={moods}
         editable={editable}
         busy={busy || isBlocked}
-        choiceOpen={openGap >= 0}
         kitPreview={kitPreview}
         onSaved={(sheet, version) => {
           setSheetState({ sheet, version });
           setProject((p) => ({ ...p, app_name: sheet.appName !== sheetState.sheet.appName ? sheet.appName : p.app_name }));
         }}
         onBuild={startBuild}
-        onGoToChat={() => {
-          setMobileTab('chat');
-          bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-        }}
         onClose={onClose}
       />
     );
@@ -1180,7 +1286,7 @@ export function ProjectWorkspace({
                   : project.status === 'failed'
                   ? '만들다가 멈췄어요. 바꾸고 싶은 점을 적어서 보내면 이어서 다시 만들어 볼게요.'
                   : project.status === 'apk_failed'
-                  ? 'APK 파일을 만들지 못했지만 앱은 그대로 쓸 수 있어요. 수정은 계속할 수 있어요.'
+                  ? apkFailure?.message.replace(/\*\*/g, '') ?? 'APK 파일을 만들지 못했지만 앱은 그대로 쓸 수 있어요. 수정은 계속할 수 있어요.'
                   : 'APK 빌드가 진행 중이라 지금은 수정할 수 없어요. 끝나면 다시 시도해주세요.'}
               </div>
             )}

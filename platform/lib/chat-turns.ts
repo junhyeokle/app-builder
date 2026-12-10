@@ -2,6 +2,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { modelDisplayName } from '@/lib/model-catalog';
+import { describeFailure, type FailureKind } from '@/lib/user-errors';
 
 // What the chat route (app/api/projects/[slug]/chat) and the build route
 // (app/api/projects/[slug]/build) share: the stored conversation's shape, the
@@ -24,7 +25,11 @@ export type CoreGap = {
 export type GapChoice = { id: string; label: string; reply: string };
 // `gapResolved`: the button id the user pressed on this confirmation (it is
 // then closed); a confirmation without it is still open.
-export type ChatMsg = { role: 'user' | 'ai'; text: string; model?: string; coreGaps?: CoreGap[]; gapChoices?: GapChoice[]; gapResolved?: string };
+//
+// `detail` (ai messages only): a failed turn's "자세히" - the last lines of the
+// real error (lib/user-errors.ts errorDetail), while the platform is in
+// development.
+export type ChatMsg = { role: 'user' | 'ai'; text: string; model?: string; coreGaps?: CoreGap[]; gapChoices?: GapChoice[]; gapResolved?: string; detail?: string };
 
 export const GAP_CHOICE_IDS = ['reduced', 'wait', 'change'];
 
@@ -57,7 +62,7 @@ export function coreGapsOf(raw: unknown): CoreGap[] | null {
       feature: g.feature,
       whyMissing: g.whyMissing,
       whatYouGetInstead: g.whatYouGetInstead,
-      productChange: g.productChange === 'reduced' ? 'reduced' : 'different_product',
+      productChange: g.productChange === 'different_product' ? 'different_product' : 'reduced',
       ...(g.confirmedByUser === true ? { confirmedByUser: true } : {}),
     });
   }
@@ -125,12 +130,38 @@ export function userRequestOf(raw: unknown): { turns: string[]; omittedTurns: nu
  * process on the host), removed afterwards however `fn` ends.
  */
 export async function withSheetFile<T>(sheet: unknown, fn: (file: string) => Promise<T>): Promise<T> {
+  return withJsonFile(sheet, fn);
+}
+
+/** Like withSheetFile, for any JSON value handed to a generator by file. */
+export async function withJsonFile<T>(value: unknown, fn: (file: string) => Promise<T>): Promise<T> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'app-builder-sheet-'));
   try {
-    const file = path.join(dir, 'sheet.json');
-    fs.writeFileSync(file, JSON.stringify(sheet), { mode: 0o600 });
+    const file = path.join(dir, 'data.json');
+    fs.writeFileSync(file, JSON.stringify(value), { mode: 0o600 });
     return await fn(file);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+}
+
+/**
+ * The recent conversation a post-build turn hands the generator
+ * (--history-file, generator/lib/chat-history.js), so that "다시 해줘" or
+ * "아직도 그대론데?" can be read against what came before.
+ */
+export function recentHistory(msgs: ChatMsg[], max = 8): { role: 'user' | 'ai'; text: string }[] {
+  return msgs.slice(-max).map((m) => ({ role: m.role, text: m.text.slice(0, 1200) }));
+}
+
+/**
+ * The ai message for a failed turn (lib/user-errors.ts describeFailure): the
+ * stage, what happened, whether anything changed - and its "자세히" detail.
+ * A modification always rolls back on failure
+ * (generator/lib/modification-guard.js), so kind 'modify' says the app is
+ * unchanged.
+ */
+export function failureMessage(raw: unknown, kind: FailureKind): ChatMsg & { role: 'ai' } {
+  const { message, detail } = describeFailure(raw, kind);
+  return detail ? { role: 'ai', text: message, detail } : { role: 'ai', text: message };
 }

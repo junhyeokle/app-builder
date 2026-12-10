@@ -23,11 +23,11 @@ import { cancelGeneratorRun, chatLockStaleBefore } from '@/lib/generator-runs';
 // until then.
 export async function POST(_request: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  if (!isValidSlug(slug)) return NextResponse.json({ error: 'Invalid project slug' }, { status: 400 });
+  if (!isValidSlug(slug)) return NextResponse.json({ error: '잘못된 프로젝트 주소예요.' }, { status: 400 });
 
   const supabase = await createClient();
   const { data: userData } = await supabase.auth.getUser();
-  if (!userData.user) return NextResponse.json({ error: 'Not signed in' }, { status: 401 });
+  if (!userData.user) return NextResponse.json({ error: '로그인이 필요해요.' }, { status: 401 });
 
   // Ownership via RLS, same as every other route here: someone else's slug
   // returns no row, so it can never reach cancelGeneratorRun.
@@ -36,7 +36,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ sl
     .select('slug')
     .eq('slug', slug)
     .single();
-  if (!project) return NextResponse.json({ error: 'Project not found' }, { status: 404 });
+  if (!project) return NextResponse.json({ error: '프로젝트를 찾지 못했어요.' }, { status: 404 });
 
   const cancelled = cancelGeneratorRun(slug);
 

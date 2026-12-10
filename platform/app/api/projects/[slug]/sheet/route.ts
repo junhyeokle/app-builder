@@ -73,7 +73,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
     .eq('user_id', userId)
     .in('status', EDITABLE_STATUSES)
     .eq('spec->>sheetVersion', String(baseVersion))
-    .or(chatLockFreeFilter())
+    .or(chatLockFreeFilter(slug))
     .select('slug');
   if (error) {
     console.error(`sheet save for ${slug} failed:`, error.message);

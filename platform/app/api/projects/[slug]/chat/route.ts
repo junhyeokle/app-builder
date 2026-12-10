@@ -4,20 +4,23 @@ import { createClient } from '@/lib/supabase/server';
 import { projectWriter, SERVICE_UNAVAILABLE_MESSAGE } from '@/lib/supabase/admin';
 import { ACCOUNT_DELETING_MESSAGE, isAccountDeleting } from '@/lib/account-marker';
 import { isValidSlug } from '@/lib/generated-projects';
-import { checkRequestedModel, resolveDefaultModel } from '@/lib/model-catalog';
+import { checkRequestedModel } from '@/lib/model-catalog';
 import { saveProjectModel } from '@/lib/project-model';
 import { deviceFeedOf, mayHaveDevice, readProjectSpec } from '@/lib/device-link';
 import {
   coreGapsOf,
+  failureMessage,
   GAP_CHOICE_IDS,
   isShortText,
   LOCK_STAGE,
   markGapResolved,
   openGapIndex,
   PRE_BUILD_STAGES,
+  recentHistory,
   servedModelLabel,
   usageFrom,
   userRequestOf,
+  withJsonFile,
   withSheetFile,
   type ChatMsg,
   type GapChoice,
@@ -25,12 +28,13 @@ import {
 import { validateSheet } from '@/lib/design-sheet';
 import { loadMoods } from '@/lib/sheet-moods';
 import { ensureDashboardSpec } from '@/lib/dashboard-spec';
-import { diagnosticText, toUserMessage } from '@/lib/user-errors';
+import { diagnosticText, scrubSecrets } from '@/lib/user-errors';
 import {
   CancelledError,
   chatLockFreeFilter,
   expireStaleApkBuild,
   GeneratorStartError,
+  lockRefusal,
   reserveTurnSlot,
   runGeneratorScript,
 } from '@/lib/generator-runs';
@@ -148,7 +152,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
     if (!checked.ok) return NextResponse.json({ error: checked.message }, { status: checked.status });
     generationModel = checked.model.id;
   } else {
-    generationModel = await resolveDefaultModel();
+    // The picker always shows a model and sends it. A request without one is
+    // refused: nothing is ever generated with a model nobody saw selected.
+    return NextResponse.json({ error: '모델 목록을 불러오지 못했어요. 새로고침한 뒤 모델을 확인하고 다시 보내 주세요.' }, { status: 400 });
   }
 
   if (isAccountDeleting(userId)) return NextResponse.json({ error: ACCOUNT_DELETING_MESSAGE }, { status: 409 });
@@ -203,7 +209,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
       .eq('slug', slug)
       .eq('user_id', userId)
       .neq('status', 'building_apk')
-      .or(chatLockFreeFilter())
+      .or(chatLockFreeFilter(slug))
       .select('status, mode, app_name, messages, preview_version');
     if (lockError) {
       console.error(`chat lock for ${slug} failed:`, lockError.message);
@@ -211,7 +217,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
     }
     if (!locked || locked.length !== 1) {
       return NextResponse.json(
-        { error: '이 프로젝트에서 이미 다른 요청을 처리하고 있어요. 끝난 뒤에 다시 보내주세요.' },
+        await lockRefusal(writer, userId, slug, '이 프로젝트에서 이미 다른 요청을 처리하고 있어요. 끝난 뒤에 다시 보내주세요.'),
         { status: 409 }
       );
     }
@@ -340,6 +346,49 @@ async function handleTurn({ db, user, slug, message, gapChoice, project, lockedA
     return result;
   };
 
+  // A message to a built app is first read by the chat model
+  // (generator/post-build-chat.js): a question or a comment is answered
+  // there - no code change, no build check, no new preview version - and
+  // only a change request goes on to the modification pipeline. Before, every
+  // such message ran a full modification: a plain question paid for a
+  // generation call and a build, bumped preview_version and committed an
+  // empty "Modification", or failed with the generic error.
+  // Returns the reply, or null for a change (also when the classification
+  // itself could not run: the modification pipeline is what ran before).
+  // Throws a CancelledError, and the script's error when it is a model
+  // configuration error (LLM_CONFIG: no chat model / no key): that fails the
+  // turn with a message naming the setting (lib/user-errors.ts) instead of
+  // turning every question into a paid modification.
+  const answerOf = async (historyFile: string): Promise<string | null> => {
+    let result: Record<string, unknown>;
+    try {
+      result = await runGeneratorScript('post-build-chat.js', slug, message, userId, generationModel, [`--history-file=${historyFile}`]);
+    } catch (err) {
+      if (err instanceof CancelledError) throw err;
+      if (/LLM_CONFIG/.test(diagnosticText(err as { stdout?: string; stderr?: string; message?: string }))) throw err;
+      console.error(`[platform] post-build-chat ${slug} failed, treated as a change:`, diagnosticText(err as { stdout?: string; message?: string }).slice(-500));
+      return null;
+    }
+    const usage = usageFrom(result);
+    if (usage.length) console.info(`[platform] llmUsage ${slug} (post-build-chat.js): ${JSON.stringify(usage)}`);
+    return result.type === 'answer' && typeof result.reply === 'string' && result.reply.trim() ? result.reply : null;
+  };
+  // A turn that ended as an answer counts as a question, not a modification
+  // - unless the question limit is reached, then the claim stays as it was.
+  const countAsQuestion = async () => {
+    const question = await claimUsage(user, 'question', slug);
+    if (question.ok) await releaseUsage(usageEventId);
+  };
+  // The answer is stored and returned as a 'question' turn with the
+  // project's current status, which the workspace shows as a plain reply
+  // without touching the preview.
+  const saveAnswer = async (reply: string) => {
+    const messages: ChatMsg[] = [...existingMessages, { role: 'user', text: message }, { role: 'ai', text: reply }];
+    await db.from('platform_projects').update({ messages, progress_stage: null }).eq('slug', slug).eq('user_id', userId).eq('updated_at', lockedAt);
+    await countAsQuestion();
+    return NextResponse.json({ type: 'question', question: reply, status: project.status });
+  };
+
   // Freeform (experimental, generator/freeform-analyze.js -> freeform.js) is
   // a completely separate path from the template pipeline - no modification
   // support yet (modify.js assumes the template's types/services/screen
@@ -361,16 +410,16 @@ async function handleTurn({ db, user, slug, message, gapChoice, project, lockedA
       // "서버와 연결이 끊겼어요". It also has to catch CancelledError now.
       let result: Record<string, unknown>;
       try {
-        result = await runGenerator('freeform-modify.js');
+        result = await withJsonFile(recentHistory(existingMessages), async (historyFile) => {
+          const reply = await answerOf(historyFile);
+          if (reply !== null) return { type: 'answer', reply };
+          return runGenerator('freeform-modify.js', [`--history-file=${historyFile}`]);
+        });
       } catch (err) {
         if (err instanceof CancelledError) return NextResponse.json(CANCELLED_RESPONSE);
         const raw = diagnosticText(err as { stdout?: string; message?: string });
-        const note = toUserMessage(raw);
-        const messages: ChatMsg[] = [
-          ...existingMessages,
-          { role: 'user', text: message },
-          { role: 'ai', text: note },
-        ];
+        const failed = failureMessage(raw, 'modify');
+        const messages: ChatMsg[] = [...existingMessages, { role: 'user', text: message }, failed];
         // Status is deliberately untouched: the app still builds and runs,
         // because freeform-modify.js rolls back on any failure. Marking it
         // 'failed' would block further modification of a working app.
@@ -378,8 +427,11 @@ async function handleTurn({ db, user, slug, message, gapChoice, project, lockedA
           .from('platform_projects')
           .update({ messages, progress_stage: null, last_error: raw })
           .eq('slug', slug).eq('user_id', userId).eq('updated_at', lockedAt);
-        return NextResponse.json({ type: 'failed', message: note });
+        return NextResponse.json({ type: 'failed', message: failed.text, ...(failed.detail ? { detail: failed.detail } : {}) });
       }
+      // A question after all: the classification, or freeform-modify.js
+      // finding nothing to change (it answers in its note then).
+      if (result.type === 'answer') return await saveAnswer(result.reply as string);
       const messages: ChatMsg[] = [...existingMessages, { role: 'user', text: message }];
 
       if (result.type === 'declined') {
@@ -388,9 +440,15 @@ async function handleTurn({ db, user, slug, message, gapChoice, project, lockedA
         return NextResponse.json({ type: 'declined', message: result.reason });
       }
       if (result.type === 'rolled_back') {
-        messages.push({ role: 'ai', text: result.message as string });
-        await db.from('platform_projects').update({ messages, progress_stage: null }).eq('slug', slug).eq('user_id', userId).eq('updated_at', lockedAt);
-        return NextResponse.json({ type: 'rolled_back', message: result.message });
+        // What actually went wrong: freeform-modify.js's detail names the
+        // stage (FAILED_STAGE), so the message is the platform's stage
+        // message (lib/user-errors.ts); without one, the generator's own sentence.
+        const hasDetail = typeof result.detail === 'string' && result.detail !== '';
+        const rolledBack: ChatMsg = hasDetail ? failureMessage(result.detail, 'modify') : { role: 'ai', text: result.message as string };
+        messages.push(rolledBack);
+        const detail = hasDetail ? { last_error: scrubSecrets(result.detail as string) } : {};
+        await db.from('platform_projects').update({ messages, progress_stage: null, ...detail }).eq('slug', slug).eq('user_id', userId).eq('updated_at', lockedAt);
+        return NextResponse.json({ type: 'rolled_back', message: rolledBack.text, ...(rolledBack.detail ? { detail: rolledBack.detail } : {}) });
       }
       // type === 'applied'
       messages.push(aiMessage(result.note as string));
@@ -473,7 +531,9 @@ async function handleTurn({ db, user, slug, message, gapChoice, project, lockedA
         // The dashboard spec with the creator's arrangement (lib/dashboard-spec.ts).
         ...(priorSpec?.dashboard ? { dashboard: priorSpec.dashboard } : {}),
       };
-      const appName = project.app_name || sheet.appName;
+      // The sheet's name wins: a rename asked for in the chat changes the
+      // sheet, and the sidebar, top bar and dashboard read app_name.
+      const appName = sheet.appName || project.app_name;
       await db
         .from('platform_projects')
         .update({ app_name: appName, status: 'planned', messages, progress_stage: null, last_error: null, spec: freeformSpec })
@@ -495,18 +555,20 @@ async function handleTurn({ db, user, slug, message, gapChoice, project, lockedA
       // alone: nothing was built, so nothing broke - the conversation (and a
       // sheet, if there is one) carries on.
       const raw = diagnosticText(err as { stdout?: string; message?: string });
-      const note = toUserMessage(raw);
-      messages.push({ role: 'ai', text: note });
+      const failed = failureMessage(raw, 'plan');
+      messages.push(failed);
       await db
         .from('platform_projects')
         .update({ messages, progress_stage: null, last_error: raw })
         .eq('slug', slug).eq('user_id', userId).eq('updated_at', lockedAt);
-      return NextResponse.json({ type: 'failed', message: note });
+      return NextResponse.json({ type: 'failed', message: failed.text, ...(failed.detail ? { detail: failed.detail } : {}) });
     }
   }
 
   try {
     if (MODIFIABLE_STATUSES.includes(project.status)) {
+      const reply = await withJsonFile(recentHistory(existingMessages), answerOf);
+      if (reply !== null) return await saveAnswer(reply);
       const result = await runGenerator('modify.js');
       const messages: ChatMsg[] = [...existingMessages, { role: 'user', text: message }];
 
@@ -570,12 +632,13 @@ async function handleTurn({ db, user, slug, message, gapChoice, project, lockedA
     // absolute server paths and all - straight into the conversation. The
     // raw text is persisted for diagnosis; the response carries one sentence.
     const raw = diagnosticText(err as { stdout?: string; message?: string });
-    const note = toUserMessage(raw);
-    const messages: ChatMsg[] = [...existingMessages, { role: 'user', text: message }, { role: 'ai', text: note }];
+    // A modification (modify.js) rolls back on failure: say so, not "explain it differently".
+    const failed = failureMessage(raw, MODIFIABLE_STATUSES.includes(project.status) ? 'modify' : 'plan');
+    const messages: ChatMsg[] = [...existingMessages, { role: 'user', text: message }, failed];
     await db
       .from('platform_projects')
       .update({ messages, progress_stage: null, last_error: raw })
       .eq('slug', slug).eq('user_id', userId).eq('updated_at', lockedAt);
-    return NextResponse.json({ type: 'failed', message: note }, { status: 200 });
+    return NextResponse.json({ type: 'failed', message: failed.text, ...(failed.detail ? { detail: failed.detail } : {}) }, { status: 200 });
   }
 }

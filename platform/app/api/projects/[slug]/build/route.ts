@@ -4,15 +4,15 @@ import { createClient } from '@/lib/supabase/server';
 import { projectWriter, SERVICE_UNAVAILABLE_MESSAGE } from '@/lib/supabase/admin';
 import { ACCOUNT_DELETING_MESSAGE, isAccountDeleting } from '@/lib/account-marker';
 import { isValidSlug } from '@/lib/generated-projects';
-import { checkRequestedModel, resolveDefaultModel } from '@/lib/model-catalog';
+import { checkRequestedModel } from '@/lib/model-catalog';
 import { saveProjectModel } from '@/lib/project-model';
 import { deviceFeedOf, issueDevice, mayHaveDevice, publicFeed, readProjectSpec, sanitizeContract, type DeviceFeed } from '@/lib/device-link';
-import { diagnosticText, toUserMessage } from '@/lib/user-errors';
+import { diagnosticText, scrubSecrets } from '@/lib/user-errors';
 import {
   coreGapsOf,
+  failureMessage,
   LOCK_STAGE,
   markGapResolved,
-  openGapIndex,
   PRE_BUILD_STAGES,
   servedModelLabel,
   usageFrom,
@@ -23,7 +23,7 @@ import {
 import { validateSheet, type DesignSheet } from '@/lib/design-sheet';
 import { loadMoods } from '@/lib/sheet-moods';
 import { ensureDashboardSpec } from '@/lib/dashboard-spec';
-import { CancelledError, chatLockFreeFilter, GeneratorStartError, reserveTurnSlot, runGeneratorScript } from '@/lib/generator-runs';
+import { CancelledError, chatLockFreeFilter, GeneratorStartError, lockRefusal, reserveTurnSlot, runGeneratorScript } from '@/lib/generator-runs';
 import {
   claimUsage,
   maxConcurrentGenerations,
@@ -47,7 +47,6 @@ const BUILDABLE_STATUSES = ['planned', 'failed'];
 const BUILD_REQUEST_TEXT = '설계서대로 만들어 주세요.';
 const CANCELLED_RESPONSE = { type: 'cancelled' as const };
 const NO_SHEET_MESSAGE = '만들 설계서를 찾지 못했어요. 대화에서 만들고 싶은 앱을 다시 말해 주세요.';
-const OPEN_CHOICE_MESSAGE = '아직 골라야 할 것이 있어요. 대화에 있는 버튼으로 먼저 골라 주세요.';
 const NO_FEATURE_ON_MESSAGE = '켜 둔 기능이 없어요. 만들 기능을 하나 이상 켜 주세요.';
 
 type ProjectRow = { status: string; mode: string; app_name: string | null; messages: ChatMsg[] | null; preview_version: number | null };
@@ -71,7 +70,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
     if (!checked.ok) return NextResponse.json({ error: checked.message }, { status: checked.status });
     generationModel = checked.model.id;
   } else {
-    generationModel = await resolveDefaultModel();
+    // The picker always shows a model and sends it. A request without one is
+    // refused: nothing is ever generated with a model nobody saw selected.
+    return NextResponse.json({ error: '모델 목록을 불러오지 못했어요. 새로고침한 뒤 모델을 확인하고 다시 보내 주세요.' }, { status: 400 });
   }
 
   if (isAccountDeleting(userId)) return NextResponse.json({ error: ACCOUNT_DELETING_MESSAGE }, { status: 409 });
@@ -95,30 +96,26 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
       .eq('slug', slug)
       .eq('user_id', userId)
       .in('status', BUILDABLE_STATUSES)
-      .or(chatLockFreeFilter())
+      .or(chatLockFreeFilter(slug))
       .select('status, mode, app_name, messages, preview_version');
     if (lockError) {
       console.error(`build lock for ${slug} failed:`, lockError.message);
       return NextResponse.json({ error: '만들기를 시작하지 못했어요. 잠시 후 다시 시도해 주세요.' }, { status: 500 });
     }
     if (!locked || locked.length !== 1) {
-      return NextResponse.json({ error: '이 프로젝트에서 이미 다른 요청을 처리하고 있어요. 끝난 뒤에 다시 눌러 주세요.' }, { status: 409 });
+      return NextResponse.json(await lockRefusal(writer, userId, slug, '이 프로젝트에서 이미 다른 요청을 처리하고 있어요. 끝난 뒤에 다시 눌러 주세요.'), { status: 409 });
     }
     const project = locked[0] as ProjectRow;
 
     try {
       if (project.mode !== 'freeform') return NextResponse.json({ error: NO_SHEET_MESSAGE }, { status: 409 });
       const existingMessages = (project.messages ?? []) as ChatMsg[];
-      // Consent to a core gap is given only by the conversation's buttons;
-      // while one is open the sheet cannot be built (the generator checks
-      // its own gap state again before freeform.js).
-      if (openGapIndex(existingMessages) >= 0) return NextResponse.json({ error: OPEN_CHOICE_MESSAGE }, { status: 409 });
+      // What cannot be made yet was settled in the conversation and is only
+      // listed on the sheet: nothing there blocks a build (owner decision
+      // 2026-12-11) - only a sheet with no feature switched on.
       const priorSpec = (await readProjectSpec(writer, userId, slug)).spec;
       const sheet = validateSheet(priorSpec?.sheet, { moods: loadMoods() }).sheet;
       if (!sheet) return NextResponse.json({ error: NO_SHEET_MESSAGE }, { status: 409 });
-      if (sheet.limits.some((g) => g.productChange === 'different_product' && !g.confirmedByUser)) {
-        return NextResponse.json({ error: OPEN_CHOICE_MESSAGE }, { status: 409 });
-      }
       if (!sheet.features.some((f) => f.on)) return NextResponse.json({ error: NO_FEATURE_ON_MESSAGE }, { status: 409 });
 
       if (explicitModel && generationModel) await saveProjectModel(writer, slug, userId, generationModel);
@@ -172,15 +169,15 @@ async function runBuild({ db, userId, slug, lockedAt, project, existingMessages,
     if (err instanceof GeneratorStartError || !(await buildStarted())) await releaseUsage(generationEventId);
     if (err instanceof CancelledError) return NextResponse.json(CANCELLED_RESPONSE);
     const raw = diagnosticText(err as { stdout?: string; message?: string });
-    const note = toUserMessage(raw);
-    messages.push({ role: 'ai', text: note });
+    const failed = failureMessage(raw, 'build');
+    messages.push(failed);
     // 'failed' keeps the sheet on screen with the button: the creator can
     // press it again, or change something first.
     await db
       .from('platform_projects')
       .update({ status: 'failed', messages, progress_stage: null, last_error: raw })
       .eq('slug', slug).eq('user_id', userId).eq('updated_at', lockedAt);
-    return NextResponse.json({ type: 'spec', generateOk: false, note, appName: project.app_name });
+    return NextResponse.json({ type: 'spec', generateOk: false, note: failed.text, ...(failed.detail ? { detail: failed.detail } : {}), appName: project.app_name });
   }
 
   const usage = usageFrom(result);
@@ -216,13 +213,13 @@ async function runBuild({ db, userId, slug, lockedAt, project, existingMessages,
   };
 
   if (!generateOk) {
-    const note = toUserMessage(result.error);
-    messages.push(aiMessage(note));
+    const failed = failureMessage(result.error, 'build');
+    messages.push(aiMessage(failed.text, failed.detail ? { detail: failed.detail } : {}));
     await db
       .from('platform_projects')
-      .update({ status: 'failed', messages, progress_stage: null, last_error: (result.error as string) || null, spec: freeformSpec })
+      .update({ status: 'failed', messages, progress_stage: null, last_error: result.error ? scrubSecrets(String(result.error)) : null, spec: freeformSpec })
       .eq('slug', slug).eq('user_id', userId).eq('updated_at', lockedAt);
-    return NextResponse.json({ type: 'spec', generateOk: false, note, appName: project.app_name, model: servedModel });
+    return NextResponse.json({ type: 'spec', generateOk: false, note: failed.text, ...(failed.detail ? { detail: failed.detail } : {}), appName: project.app_name, model: servedModel });
   }
 
   // A finished device app gets its device registered now, still under the

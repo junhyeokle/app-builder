@@ -9,6 +9,7 @@ import { deviceFeedOf, publicFeed, readProjectSpec, REASON_SERVER_SETUP } from '
 import { resolveProjectDir } from '@/lib/generated-projects';
 import { validateSheet } from '@/lib/design-sheet';
 import { hasKitPreview, KIT_PREVIEW_PATH, loadMoods } from '@/lib/sheet-moods';
+import { describeFailure } from '@/lib/user-errors';
 import { ProjectWorkspace } from './project-workspace';
 import { PROJECT_LIST_COLUMNS, PROJECT_PAGE_SIZE } from './project-list';
 
@@ -18,8 +19,18 @@ import { PROJECT_LIST_COLUMNS, PROJECT_PAGE_SIZE } from './project-list';
 // project-workspace.tsx.
 const WORKSPACE_COLUMNS = 'slug, app_name, status, mode, apk_url, messages, preview_version';
 
-export default async function ProjectPage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function ProjectPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
   const { slug } = await params;
+  // `?ask=`: a message the dashboard prefills in the chat box (e.g. after a login-method change). Only typed in, never
+  // sent: the creator reads it and sends it themselves, since a modification costs.
+  const ask = (await searchParams).ask;
+  const initialDraft = typeof ask === 'string' ? ask.slice(0, 500) : '';
   const supabase = await createClient();
 
   const { data: userData } = await supabase.auth.getUser();
@@ -95,6 +106,16 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
   const sheet = validateSheet(spec?.sheet, { moods }).sheet;
   const sheetVersion = typeof spec?.sheetVersion === 'number' && Number.isInteger(spec.sheetVersion) ? spec.sheetVersion : 1;
 
+  // A failed APK build: why, as the creator's message (lib/user-errors.ts) -
+  // never the raw last_error, which signed-in users may not read and which
+  // holds server output. Read through the writer, scoped to the user.
+  let apkFailure: { message: string; detail?: string } | null = null;
+  if (project.status === 'apk_failed' && writer) {
+    const { data } = await writer.from('platform_projects').select('last_error').eq('slug', slug).eq('user_id', userData.user.id).maybeSingle();
+    const { message, detail } = describeFailure(data?.last_error ?? '', 'apk');
+    apkFailure = detail ? { message, detail } : { message };
+  }
+
   const email = userData.user?.email ?? '';
   return (
     <ProjectWorkspace
@@ -109,6 +130,8 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
       sheet={sheet ? { sheet, version: sheetVersion } : null}
       moods={moods}
       kitPreview={hasKitPreview() ? KIT_PREVIEW_PATH : null}
+      apkFailure={apkFailure}
+      initialDraft={initialDraft}
     />
   );
 }

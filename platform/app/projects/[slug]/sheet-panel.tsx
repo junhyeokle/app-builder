@@ -1,16 +1,39 @@
 'use client';
 
-import { useId, useState } from 'react';
-import { MAX_TEXT, type DesignSheet, type Mood, type SheetFeature, type SheetLook, type SheetScheme } from '@/lib/design-sheet';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
+import {
+  LOGIN_LABEL,
+  LOGIN_METHODS,
+  MAX_ITEMS,
+  MAX_TEXT,
+  SHARING_LABEL,
+  type DesignSheet,
+  type Mood,
+  type SheetFeature,
+  type SheetLoginMethod,
+  type SheetLook,
+  type SheetScheme,
+} from '@/lib/design-sheet';
 import { Icon } from './icons';
 
 // The design sheet (설계서): what the AI understood, before anything is built.
 // While the project is planned the creator edits it in place (every change is
 // saved through POST /api/projects/[slug]/sheet) and builds from it; once the
-// app exists it is shown read-only. Only creator-set items carry "내가 정함";
-// AI choices keep their reason behind "왜?".
+// app exists it is shown read-only. Creator-set items carry "내가 정함"; what
+// the AI added carries "AI가 추가" (features, screens) or "AI가 정함" (look,
+// login, sharing), is built as it stands unless the creator switches it off or
+// changes it, and keeps its reason behind "왜?". Nothing on the sheet blocks
+// building except having no feature switched on: what cannot be made yet is
+// settled in the conversation and only listed here.
 
 const SCHEME_LABEL: Record<SheetScheme, string> = { light: '밝게', dark: '어둡게', system: '폰 밝기 모드 따라가기' };
+// One plain line under each login method (what the people using the app will see).
+const LOGIN_HINT: Record<SheetLoginMethod, string> = {
+  none: '앱을 처음 열면 그 폰이 바로 사용자가 돼요. 폰을 바꾸거나 앱을 지우면 기록을 이어서 쓸 수 없어요.',
+  simple: '이메일이 진짜인지 확인하지 않아서, 다른 사람의 이메일 주소로도 가입할 수 있어요.',
+  email: '가입한 뒤 받은 확인 메일의 링크를 눌러야 쓸 수 있어요.',
+  id: '아이디만 알면 누구나 그 사람으로 들어올 수 있어요. 테스트용 앱에 맞아요.',
+};
 
 type Props = {
   slug: string;
@@ -21,13 +44,10 @@ type Props = {
   editable: boolean;
   /** A request is in flight (chat turn or build): nothing can change meanwhile. */
   busy: boolean;
-  /** A core-gap confirmation is waiting for the chat's buttons: building is blocked. */
-  choiceOpen: boolean;
   /** /kit-preview/index.html when the static kit preview exists, else null. */
   kitPreview: string | null;
   onSaved: (sheet: DesignSheet, version: number) => void;
   onBuild: () => void;
-  onGoToChat: () => void;
   /** Read-only side panel: its close button. */
   onClose?: () => void;
 };
@@ -66,6 +86,15 @@ function EditableText({
   onCommit: (v: string) => void;
 }) {
   const [text, setText] = useState(value);
+  // A description grows with its text: a fixed two-line box cut long
+  // feature descriptions off.
+  const areaRef = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = areaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
+  }, [text]);
   // A new saved value (this edit, or a chat turn's) replaces what is typed.
   const [shownValue, setShownValue] = useState(value);
   if (shownValue !== value) {
@@ -93,7 +122,8 @@ function EditableText({
   return multiline ? (
     <textarea
       {...common}
-      rows={2}
+      ref={areaRef}
+      rows={1}
       onKeyDown={(e) => {
         if (e.key === 'Enter' && !e.shiftKey) {
           e.preventDefault();
@@ -129,7 +159,7 @@ function WhyAi({ reason, disabled, onKeep }: { reason?: string; disabled: boolea
   );
 }
 
-export function SheetPanel({ slug, sheet, version, moods, editable, busy, choiceOpen, kitPreview, onSaved, onBuild, onGoToChat, onClose }: Props) {
+export function SheetPanel({ slug, sheet, version, moods, editable, busy, kitPreview, onSaved, onBuild, onClose }: Props) {
   // What is on screen: the saved sheet, or an edit being saved right now.
   const [pending, setPending] = useState<DesignSheet | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -170,6 +200,16 @@ export function SheetPanel({ slug, sheet, version, moods, editable, busy, choice
       changed: withoutRef(shown.changed, `feature:${id}`),
     });
   const setLook = (patch: Partial<SheetLook>) => save({ ...shown, look: asCreatorLook(shown.look, patch), changed: withoutRef(shown.changed, 'look') });
+  // A sheet made before the login item existed: a shared app is built with 'simple', otherwise as before (e-mail confirmation).
+  const loginMethod: SheetLoginMethod = shown.login?.method ?? (shown.sharing?.shared ? 'simple' : 'email');
+  const setLogin = (method: SheetLoginMethod) => save({ ...shown, login: { method, source: 'creator' }, changed: withoutRef(shown.changed, 'login') });
+  // Several people's data or each on their own: the build follows it (a sheet without it is decided by the build).
+  const setShared = (shared: boolean) =>
+    save({
+      ...shown,
+      sharing: { shared, source: 'creator', access: shared === shown.sharing?.shared ? shown.sharing.access : [] },
+      changed: withoutRef(shown.changed, 'sharing'),
+    });
 
   const isChanged = (ref: string) => shown.changed.includes(ref);
   const featureTitle = (id: string) => shown.features.find((f) => f.id === id);
@@ -178,21 +218,29 @@ export function SheetPanel({ slug, sheet, version, moods, editable, busy, choice
   const aiCount =
     shown.features.filter((f) => f.source === 'ai').length +
     shown.screens.filter((s) => s.source === 'ai').length +
-    (shown.look.source === 'ai' ? 1 : 0);
-  // "AI가 정한 것 N개": the first of them brought into view, its "왜?" focused.
+    (shown.look.source === 'ai' ? 1 : 0) +
+    (shown.login?.source === 'ai' ? 1 : 0) +
+    (shown.sharing?.source === 'ai' ? 1 : 0);
+  // "AI가 정한 것 N개": the first of them brought into view, its "왜?"
+  // focused. Only the sheet's own list scrolls (scrollIntoView would also
+  // scroll the workspace around it).
   const jumpToAiItem = () => {
     const item = document.querySelector<HTMLElement>('.sheet-panel [data-ai-item]');
-    item?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const list = item?.closest<HTMLElement>('.sheet-scroll');
+    if (item && list) {
+      const top = item.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop;
+      list.scrollTo({ top: Math.max(0, top - list.clientHeight / 3), behavior: 'smooth' });
+    }
     item?.querySelector<HTMLElement>('.sheet-why')?.focus({ preventScroll: true });
   };
-  const openLimits = shown.limits.filter((g) => g.productChange === 'different_product' && !g.confirmedByUser);
-  const choiceBlocked = choiceOpen || openLimits.length > 0;
   const onCount = shown.features.filter((f) => f.on).length;
-  const buildBlocked = choiceBlocked || onCount === 0;
+  const buildBlocked = onCount === 0;
 
-  const tags = (source: 'creator' | 'ai', ref: string) => (
+  // `aiLabel`: "AI가 추가" for what the AI put on the sheet (features,
+  // screens), "AI가 정함" for a choice it made (look, login, sharing).
+  const tags = (source: 'creator' | 'ai', ref: string, aiLabel = 'AI가 정함') => (
     <>
-      {source === 'creator' && <span className="sheet-tag sheet-tag-mine">내가 정함</span>}
+      {source === 'creator' ? <span className="sheet-tag sheet-tag-mine">내가 정함</span> : <span className="sheet-tag sheet-tag-ai">{aiLabel}</span>}
       {isChanged(ref) && <span className="sheet-tag sheet-tag-changed">바뀜</span>}
     </>
   );
@@ -280,9 +328,9 @@ export function SheetPanel({ slug, sheet, version, moods, editable, busy, choice
                       {f.what && <p>{f.what}</p>}
                     </>
                   )}
-                  {!f.on && <p className="sheet-off-note">{f.source === 'ai' ? 'AI 제안이에요. 켜면 만들어요.' : '꺼 둔 기능은 만들지 않아요.'}</p>}
+                  {!f.on && <p className="sheet-off-note">꺼 둔 기능은 만들지 않아요. 켜면 만들어요.</p>}
                   <div className="sheet-tags">
-                    {tags(f.source, `feature:${f.id}`)}
+                    {tags(f.source, `feature:${f.id}`, 'AI가 추가')}
                     {f.source === 'ai' && <WhyAi reason={f.reason} disabled={locked} onKeep={editable ? () => setFeature(f.id, {}) : undefined} />}
                   </div>
                 </div>
@@ -307,7 +355,7 @@ export function SheetPanel({ slug, sheet, version, moods, editable, busy, choice
                 onChange={(e) => setNewFeature(e.target.value)}
                 placeholder="더 넣을 기능 이름"
                 aria-label="더 넣을 기능 이름"
-                disabled={locked || shown.features.length >= 20}
+                disabled={locked || shown.features.length >= MAX_ITEMS.features}
               />
               <button type="submit" className="sheet-small-button" disabled={locked || !newFeature.trim()}>
                 <Icon name="plus" size={15} /> 기능 더하기
@@ -366,7 +414,7 @@ export function SheetPanel({ slug, sheet, version, moods, editable, busy, choice
                     </p>
                   )}
                   <div className="sheet-tags">
-                    {tags(s.source, `screen:${s.name}`)}
+                    {tags(s.source, `screen:${s.name}`, 'AI가 추가')}
                   </div>
                 </div>
               </li>
@@ -380,7 +428,9 @@ export function SheetPanel({ slug, sheet, version, moods, editable, busy, choice
             <p className="sheet-muted">따로 저장하는 것은 없어요.</p>
           ) : (
             <>
-              <p className="sheet-muted">사용자마다 자기 데이터만 봐요.</p>
+              {shown.sharing?.shared === false && (
+                <p className="sheet-muted">{loginMethod === 'none' ? '저장한 것은 그 폰에만 남아요.' : '사용자마다 자기 데이터만 봐요.'}</p>
+              )}
               <ul className="sheet-list">
                 {shown.data.map((d, i) => (
                   <li key={`${d}-${i}`} className="sheet-item sheet-item-row">
@@ -424,7 +474,7 @@ export function SheetPanel({ slug, sheet, version, moods, editable, busy, choice
                 onChange={(e) => setNewData(e.target.value)}
                 placeholder="더 저장할 것 (예: 메모)"
                 aria-label="더 저장할 것"
-                disabled={locked || shown.data.length >= 15}
+                disabled={locked || shown.data.length >= MAX_ITEMS.data}
               />
               <button type="submit" className="sheet-small-button" disabled={locked || !newData.trim()}>
                 <Icon name="plus" size={15} /> 더하기
@@ -528,27 +578,91 @@ export function SheetPanel({ slug, sheet, version, moods, editable, busy, choice
           )}
         </section>
 
-        <section className="sheet-section" aria-labelledby="sheet-limits">
-          <h4 id="sheet-limits">못 만드는 것</h4>
-          {shown.limits.length === 0 ? (
-            <p className="sheet-muted">이번에 못 만드는 것은 없어요.</p>
+        {shown.sharing && (
+          <section className="sheet-section" aria-labelledby="sheet-sharing">
+            <h4 id="sheet-sharing">함께 쓰기</h4>
+            <div className="sheet-look-line" data-ai-item={shown.sharing.source === 'ai' || undefined}>
+              <span>{shown.sharing.shared ? SHARING_LABEL.shared : SHARING_LABEL.alone}</span>
+              {tags(shown.sharing.source, 'sharing')}
+              {shown.sharing.source === 'ai' && (
+                <WhyAi reason={shown.sharing.reason} disabled={locked} onKeep={editable ? () => setShared(shown.sharing?.shared ?? false) : undefined} />
+              )}
+            </div>
+            {editable && (
+              <fieldset className="sheet-login-edit" disabled={locked}>
+                <legend className="sheet-sr">함께 쓰는지 고르기</legend>
+                <div className="sheet-options">
+                  {[true, false].map((k) => (
+                    <label key={String(k)} className={`sheet-option ${k === shown.sharing?.shared ? 'is-on' : ''}`}>
+                      <input type="radio" name="sheet-sharing" checked={k === shown.sharing?.shared} onChange={() => setShared(k)} />
+                      <span>{k ? SHARING_LABEL.shared : SHARING_LABEL.alone}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )}
+            {shown.sharing.access.length > 0 && (
+              <ul className="sheet-access" aria-label="누가 무엇을 보고 바꾸는지">
+                {shown.sharing.access.map((a, i) => (
+                  <li key={`${a}-${i}`}>{a}</li>
+                ))}
+              </ul>
+            )}
+            {shown.sharing.shared && shown.sharing.access.length === 0 && (
+              <p className="sheet-muted">누가 무엇을 보고 바꾸는지는 대화로 알려 주시면 설계서에 적어 둘게요.</p>
+            )}
+          </section>
+        )}
+
+        <section className="sheet-section" aria-labelledby="sheet-login">
+          <h4 id="sheet-login">로그인 방식</h4>
+          <div className="sheet-look-line" data-ai-item={shown.login?.source === 'ai' || undefined}>
+            <span>{LOGIN_LABEL[loginMethod]}</span>
+            {shown.login && tags(shown.login.source, 'login')}
+            {shown.login?.source === 'ai' && <WhyAi reason={shown.login.reason} disabled={locked} onKeep={editable ? () => setLogin(loginMethod) : undefined} />}
+          </div>
+          {editable ? (
+            <fieldset className="sheet-login-edit" disabled={locked}>
+              <legend className="sheet-sr">로그인 방식 고르기</legend>
+              <div className="sheet-options">
+                {LOGIN_METHODS.map((k) => (
+                  <label key={k} className={`sheet-option ${k === loginMethod ? 'is-on' : ''}`}>
+                    <input type="radio" name="sheet-login" checked={k === loginMethod} onChange={() => setLogin(k)} />
+                    <span>
+                      {LOGIN_LABEL[k]}
+                      <small>{LOGIN_HINT[k]}</small>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
           ) : (
+            <p className="sheet-muted">{LOGIN_HINT[loginMethod]}</p>
+          )}
+          {loginMethod === 'id' && shown.sharing?.shared && (
+            <p className="sheet-error" role="note">
+              아이디만 입력하는 방식이라, 사장님 아이디를 아는 사람은 누구나 사장님 화면에 들어올 수 있어요. 실제로 쓰기 전에 로그인 방식을 바꿔 주세요.
+            </p>
+          )}
+        </section>
+
+        {shown.limits.length > 0 && (
+          <section className="sheet-section" aria-labelledby="sheet-limits">
+            <h4 id="sheet-limits">아직 안 되는 것</h4>
+            <p className="sheet-muted">대화에서 말씀하셨지만 지금은 만들 수 없는 것이에요. 만들기에는 영향이 없어요.</p>
             <ul className="sheet-list">
               {shown.limits.map((g, i) => (
-                <li key={i} className={`sheet-item sheet-limit ${g.productChange === 'different_product' && !g.confirmedByUser ? 'is-open' : ''}`}>
+                <li key={i} className="sheet-item sheet-limit">
                   <div className="sheet-item-body">
                     <b>{g.feature}</b>
                     <p>{g.whatYouGetInstead}</p>
                     <p className="sheet-muted">{g.whyMissing}</p>
-                    {g.productChange === 'different_product' && (
-                      <p className={g.confirmedByUser ? 'sheet-muted' : 'sheet-open-note'}>{g.confirmedByUser ? '대화에서 이대로 만들기로 골랐어요.' : '대화에서 먼저 골라 주세요.'}</p>
-                    )}
                   </div>
                 </li>
               ))}
             </ul>
-          )}
-        </section>
+          </section>
+        )}
 
         {shown.answered.length > 0 && (
           <section className="sheet-section" aria-labelledby="sheet-answered">
@@ -572,18 +686,9 @@ export function SheetPanel({ slug, sheet, version, moods, editable, busy, choice
         <footer className="sheet-bar">
           <p className="sheet-bar-caption">이 설계서에 적힌 기능과 화면으로 만들어요. 꺼 둔 기능은 넣지 않아요.</p>
           {buildBlocked ? (
-            choiceBlocked ? (
-              <div className="sheet-bar-row">
-                <span className="sheet-count sheet-open-note">대화에서 골라야 할 것이 있어요</span>
-                <button type="button" className="sheet-small-button" onClick={onGoToChat}>
-                  대화로 가기
-                </button>
-              </div>
-            ) : (
-              <div className="sheet-bar-row">
-                <span className="sheet-count sheet-open-note">켜 둔 기능이 없어요. 만들 기능을 하나 이상 켜 주세요.</span>
-              </div>
-            )
+            <div className="sheet-bar-row">
+              <span className="sheet-count sheet-open-note">켜 둔 기능이 없어요. 만들 기능을 하나 이상 켜 주세요.</span>
+            </div>
           ) : confirming ? (
             <div className="sheet-bar-row">
               <span className="sheet-count">만들기를 시작하면 몇 분 걸려요. 시작할까요?</span>
@@ -606,15 +711,15 @@ export function SheetPanel({ slug, sheet, version, moods, editable, busy, choice
             <div className="sheet-bar-row">
               {aiCount > 0 ? (
                 <button type="button" className="sheet-count sheet-count-link" onClick={jumpToAiItem}>
-                  AI가 정한 것 {aiCount}개 확인 필요
-                  <small>기능·화면·디자인 중 &apos;왜?&apos;가 붙은 것이에요. 누르면 첫 항목으로 가요.</small>
+                  AI가 정한 것 {aiCount}개 살펴보기
+                  <small>&apos;AI가 추가&apos;·&apos;AI가 정함&apos;이 붙은 것이에요. 그대로 두면 그대로 만들어요.</small>
                 </button>
               ) : (
-                <span className="sheet-count">모두 확인했어요</span>
+                <span className="sheet-count">모두 직접 정했어요</span>
               )}
               <button type="button" className="sheet-build" disabled={locked} onClick={() => setConfirming(true)}>
                 이대로 만들기
-                {aiCount > 0 && <small>확인 안 한 것은 AI가 정한 대로 만들어요</small>}
+                {aiCount > 0 && <small>AI가 정한 것도 그대로 넣어 만들어요</small>}
               </button>
             </div>
           )}

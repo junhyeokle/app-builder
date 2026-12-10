@@ -11,15 +11,16 @@ export async function POST(request: Request) {
   const { data: userData } = await supabase.auth.getUser();
   if (!userData.user) return NextResponse.json({ error: 'Not signed in' }, { status: 401 });
 
-  const { name, mode } = await request.json().catch(() => ({ name: undefined, mode: undefined }));
+  const { name } = await request.json().catch(() => ({ name: undefined }));
 
   // The slug is generated server-side (lib/project-store.ts), never taken
   // from the request.
   const result = await createProject(supabase, userData.user.id, {
     name: typeof name === 'string' ? name.trim().slice(0, 60) || null : null,
-    // Freeform is the product path (app/page.tsx creates only freeform);
-    // the template pipeline only when a caller asks for it by name.
-    mode: mode === 'template' ? 'template' : 'freeform',
+    // Every new project is freeform. The template pipeline (analyze.js,
+    // generate.js, modify.js) only still serves template projects made
+    // before this.
+    mode: 'freeform',
     columns: PROJECT_LIST_COLUMNS,
   });
   if (!result.ok) return NextResponse.json({ error: result.message }, { status: result.status });

@@ -10,9 +10,12 @@ import { Icon } from './icons';
 // here; the discovery conversation keeps its fixed model.
 //
 // Catalogue: GET /api/models (lib/model-catalog.ts, from the generator's own
-// catalogue). Choice, in order: the model stored with the project (once the
-// generation_model column exists), what this browser last chose for the
-// project, what this user last chose anywhere, the server's default.
+// catalogue), retried with backoff when it fails - every turn sends the model
+// shown here, and the server refuses one without (the composer blocks sending
+// until a model shows). Choice, in order: the model stored with the project
+// (once the generation_model column exists), what this browser last chose for
+// the project, what this user last chose anywhere, the catalogue's first
+// pick (defaultModelId). Only models that can be chosen now are listed.
 //
 // The panel has one column per provider (columns wrap when more providers
 // are added) with every selectable model, newest first. Hovering or focusing
@@ -26,6 +29,9 @@ const PROVIDER_META: Record<string, ProviderMeta> = {
   claude: { label: 'Claude', company: 'Anthropic', mark: 'circle' },
   gemini: { label: 'Gemini', company: 'Google', mark: 'diamond' },
 };
+
+// Retry delays for a catalogue that could not be loaded (then every 30 s).
+const RETRY_MS = [2000, 5000, 10000, 20000, 30000];
 
 // Column order; providers not listed here follow in catalogue order.
 const PROVIDER_ORDER = ['claude', 'gemini'];
@@ -45,13 +51,10 @@ const FAMILY_TEXT: Record<string, string> = {
   'claude:opus': '복잡한 앱과 긴 작업에 가장 강한 모델이에요. 대신 느리고 비용이 높아요.',
   'claude:sonnet': '속도와 품질의 균형이 좋은 모델이에요.',
   'claude:haiku': '가장 빠르고 저렴한 Claude 모델이에요. 화면이 적은 단순한 앱에 맞아요.',
-  'claude:fable': 'Claude의 최상위 모델이에요. 상위 요금제 전용이라 지금은 고를 수 없어요.',
   'gemini:pro': '복잡한 앱에 맞는 Gemini의 상위 모델이에요. Flash보다 느려요.',
   'gemini:flash': '빠르고 가벼운 모델이에요. 보통 규모의 앱에 맞아요.',
   'gemini:flash-lite': 'Gemini 중 가장 가볍고 빠른 모델이에요. 단순한 앱에 맞아요.',
 };
-
-const EMPTY_CATALOG: ModelCatalog = { defaultModelId: null, models: [] };
 
 const projectKey = (slug: string) => `app-builder:model:project:${slug}`;
 const userKeyFor = (user: string) => `app-builder:model:user:${user}`;
@@ -77,56 +80,61 @@ export type ModelChoice = {
   /** The model shown as selected (null while loading or without a catalogue). */
   selected: PickerModel | null;
   select: (id: string) => void;
-  /** What to send with a chat request: the chosen id, or null for the server's default. */
+  /** What to send with a chat request: the model shown as selected (null only while the catalogue has not loaded). */
   requestModel: string | null;
+  /** The last attempt to load the catalogue failed (it is being retried). */
+  loadFailed: boolean;
 };
 
-/** Loads the catalogue and keeps this project's model choice. */
+/** Loads the catalogue (retried until it loads) and keeps this project's model choice. */
 export function useModelChoice(slug: string, storedModel: string | null, userKey: string): ModelChoice {
   const [catalog, setCatalog] = useState<ModelCatalog | null>(null);
-  // `explicit`: chosen by someone (stored, remembered or picked), as opposed
-  // to the server default - only an explicit choice is sent; the server
-  // resolves the default itself.
-  const [choice, setChoice] = useState<{ id: string; explicit: boolean } | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [choice, setChoice] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const load = async (attempt: number) => {
+      let data: ModelCatalog | null = null;
       try {
         const res = await fetch('/api/models', { cache: 'no-store' });
-        const data: ModelCatalog | null = res.ok ? await res.json() : null;
-        if (cancelled) return;
-        if (!Array.isArray(data?.models)) {
-          // No catalogue: the trigger says "기본 모델" and requests use the
-          // server's default.
-          setCatalog(EMPTY_CATALOG);
-          return;
-        }
-        const usable = (id: string | null) => !!id && data.models.some((m) => m.id === id && m.available);
-        const remembered = [storedModel, readStorage(projectKey(slug)), readStorage(userKeyFor(userKey))].find(usable);
-        setCatalog(data);
-        if (remembered) setChoice({ id: remembered, explicit: true });
-        else if (data.defaultModelId) setChoice({ id: data.defaultModelId, explicit: false });
+        data = res.ok ? await res.json() : null;
       } catch {
-        if (!cancelled) setCatalog(EMPTY_CATALOG);
+        data = null;
       }
-    })();
+      if (cancelled) return;
+      if (!Array.isArray(data?.models)) {
+        setLoadFailed(true);
+        timer = setTimeout(() => load(attempt + 1), RETRY_MS[Math.min(attempt, RETRY_MS.length - 1)]);
+        return;
+      }
+      // Only what can be chosen now is listed (premium or not configured: never shown).
+      const models = data.models.filter((m) => m.available);
+      const usable = (id: string | null) => !!id && models.some((m) => m.id === id);
+      const remembered = [storedModel, readStorage(projectKey(slug)), readStorage(userKeyFor(userKey))].find(usable);
+      setLoadFailed(false);
+      setCatalog({ ...data, models });
+      setChoice(remembered ?? (usable(data.defaultModelId) ? data.defaultModelId : models[0]?.id ?? null));
+    };
+    load(0);
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, [slug, storedModel, userKey]);
 
   const select = useCallback(
     (id: string) => {
-      setChoice({ id, explicit: true });
+      setChoice(id);
       writeStorage(projectKey(slug), id);
       writeStorage(userKeyFor(userKey), id);
     },
     [slug, userKey]
   );
 
-  const selected = (choice && catalog?.models.find((m) => m.id === choice.id)) || null;
-  return { catalog, selected, select, requestModel: selected && choice?.explicit ? selected.id : null };
+  const selected = (choice && catalog?.models.find((m) => m.id === choice)) || null;
+  return { catalog, selected, select, requestModel: selected ? selected.id : null, loadFailed };
 }
 
 // `models` is the newest version of each family first (`latestCount` rows),
@@ -161,7 +169,6 @@ function describe(model: PickerModel, catalog: ModelCatalog): string | null {
     ...catalog.models.filter((m) => m.provider === model.provider && m.family === model.family).map((m) => m.sortKey)
   );
   const notes = [base];
-  if (model.id === catalog.defaultModelId) notes.push('따로 고르지 않으면 이 모델로 만들어요.');
   if (model.sortKey < newest) notes.push('이전 버전이에요.');
   if (/preview/i.test(model.displayName)) notes.push('미리보기(Preview) 버전이에요.');
   return notes.join(' ');
@@ -200,9 +207,6 @@ function ModelDetails({ model, catalog, inline }: { model: PickerModel; catalog:
         </div>
       )}
       {text && <p className="model-card-text">{text}</p>}
-      {model.unavailableReason === '준비 중' && (
-        <p className="model-card-note">서버에 이 제공사의 키가 아직 설정되지 않아 지금은 고를 수 없어요.</p>
-      )}
       <dl className="model-card-facts">
         {facts(model).map(([k, v]) => (
           <div key={k}>
@@ -373,7 +377,7 @@ export function ModelPicker({
   if (!catalog || catalog.models.length === 0) {
     return (
       <button type="button" className="model-trigger" disabled aria-label="생성 모델">
-        <span className="model-trigger-name">{catalog ? '기본 모델' : '모델 불러오는 중'}</span>
+        <span className="model-trigger-name">{catalog ? '고를 수 있는 모델 없음' : choice.loadFailed ? '모델 다시 불러오는 중' : '모델 불러오는 중'}</span>
       </button>
     );
   }
@@ -394,7 +398,7 @@ export function ModelPicker({
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
-        aria-label={`생성 모델: ${selected?.displayName ?? '기본 모델'}. 바꾸려면 누르세요.`}
+        aria-label={`생성 모델: ${selected?.displayName ?? '모델 고르기'}. 바꾸려면 누르세요.`}
         disabled={disabled}
         onClick={() => {
           if (open) close(false);
@@ -411,7 +415,7 @@ export function ModelPicker({
           }
         }}
       >
-        <span className="model-trigger-name">{selected?.displayName ?? '기본 모델'}</span>
+        <span className="model-trigger-name">{selected?.displayName ?? '모델 고르기'}</span>
         <Icon name="chevron" size={14} />
       </button>
 
@@ -469,9 +473,6 @@ export function ModelPicker({
                           >
                             <ProviderMark provider={m.provider} />
                             <span className="model-row-name">{m.displayName}</span>
-                            {m.unavailableReason && (
-                              <span className="model-badge">{m.tier === 'premium' ? '상위 요금제' : m.unavailableReason}</span>
-                            )}
                             {isSelected && <Icon name="check" size={15} />}
                           </button>
                           {showInline && (

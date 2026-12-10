@@ -8,7 +8,7 @@ import { getModelCatalog } from '@/lib/model-catalog';
 export async function GET() {
   const supabase = await createClient();
   const { data: userData } = await supabase.auth.getUser();
-  if (!userData.user) return NextResponse.json({ error: 'Not signed in' }, { status: 401 });
+  if (!userData.user) return NextResponse.json({ error: '로그인이 필요해요.' }, { status: 401 });
   try {
     return NextResponse.json(await getModelCatalog());
   } catch (err) {

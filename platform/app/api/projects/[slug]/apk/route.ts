@@ -4,10 +4,11 @@ import fs from 'fs';
 import path from 'path';
 import { createClient } from '@/lib/supabase/server';
 import { apkLogPath, isValidSlug } from '@/lib/generated-projects';
-import { chatLockFreeFilter, expireStaleApkBuild } from '@/lib/generator-runs';
+import { chatLockFreeFilter, expireStaleApkBuild, lockRefusal, trackApkBuild } from '@/lib/generator-runs';
 import { projectWriter, SERVICE_UNAVAILABLE_MESSAGE } from '@/lib/supabase/admin';
 import { ACCOUNT_DELETING_MESSAGE, isAccountDeleting } from '@/lib/account-marker';
 import { claimUsage, releaseUsage } from '@/lib/usage-limits';
+import { scrubSecrets } from '@/lib/user-errors';
 
 const GENERATOR_DIR = path.join(process.cwd(), '..', 'generator');
 
@@ -39,7 +40,7 @@ function spawnDetachedGeneratorScript(
   onStartError: (err: Error) => void
 ) {
   const logPath = apkLogPath(slug);
-  if (!logPath) throw new Error('Invalid project slug');
+  if (!logPath) throw new Error('잘못된 프로젝트 주소예요.');
   fs.mkdirSync(path.dirname(logPath), { recursive: true, mode: 0o700 });
   fs.chmodSync(path.dirname(logPath), 0o700);
   const fd = fs.openSync(logPath, 'w', 0o600);
@@ -51,6 +52,8 @@ function spawnDetachedGeneratorScript(
       stdio: ['ignore', fd, fd],
     });
     child.on('error', onStartError);
+    // Its pid, so a build still running is never counted stale and "잠금 풀기" can stop it.
+    trackApkBuild(slug, child);
     child.unref();
   } finally {
     // The child holds its own copy of the descriptor.
@@ -62,11 +65,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   const { slug } = await params;
   // The slug goes on a generator command line and from there into a
   // directory name, EAS commands and a package name.
-  if (!isValidSlug(slug)) return NextResponse.json({ error: 'Invalid project slug' }, { status: 400 });
+  if (!isValidSlug(slug)) return NextResponse.json({ error: '잘못된 프로젝트 주소예요.' }, { status: 400 });
 
   const supabase = await createClient();
   const { data: userData } = await supabase.auth.getUser();
-  if (!userData.user) return NextResponse.json({ error: 'Not signed in' }, { status: 401 });
+  if (!userData.user) return NextResponse.json({ error: '로그인이 필요해요.' }, { status: 401 });
 
   const userId = userData.user.id;
   if (isAccountDeleting(userId)) return NextResponse.json({ error: ACCOUNT_DELETING_MESSAGE }, { status: 409 });
@@ -75,7 +78,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   // goes through projectWriter (the service-role client once the key is set),
   // which RLS does not restrict, so each is also filtered on user_id.
   const { data: project } = await supabase.from('platform_projects').select('status').eq('slug', slug).single();
-  if (!project) return NextResponse.json({ error: 'Project not found' }, { status: 404 });
+  if (!project) return NextResponse.json({ error: '프로젝트를 찾지 못했어요.' }, { status: 404 });
   const writer = projectWriter(supabase);
   if (!writer) return NextResponse.json({ error: SERVICE_UNAVAILABLE_MESSAGE }, { status: 503 });
 
@@ -91,7 +94,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   // app to build at all.
   const BUILDABLE_STATUSES = ['ready', 'ready_with_apk', 'apk_failed'];
   if (!BUILDABLE_STATUSES.includes(project.status)) {
-    return NextResponse.json({ error: 'Project is not in a buildable state' }, { status: 409 });
+    return NextResponse.json({ error: '앱이 완성된 뒤에 APK를 만들 수 있어요.' }, { status: 409 });
   }
 
   // Recorded BEFORE the spawn: the child writes its own final status, and if
@@ -122,16 +125,19 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
     .eq('slug', slug)
     .eq('user_id', userId)
     .in('status', BUILDABLE_STATUSES)
-    .or(chatLockFreeFilter())
+    .or(chatLockFreeFilter(slug))
     .select('slug');
   if (claimError) {
     console.error(`APK claim for ${slug} failed:`, claimError.message);
     await releaseUsage(usage.eventId);
-    return NextResponse.json({ error: 'APK build could not start' }, { status: 500 });
+    return NextResponse.json({ error: 'APK 빌드를 시작하지 못했어요. 잠시 후 다시 시도해 주세요.' }, { status: 500 });
   }
   if (!claimed || claimed.length !== 1) {
     await releaseUsage(usage.eventId);
-    return NextResponse.json({ error: 'Project is busy or not in a buildable state' }, { status: 409 });
+    return NextResponse.json(
+      await lockRefusal(writer, userId, slug, '이 프로젝트에서 다른 작업이 진행 중이라 지금은 APK를 만들 수 없어요. 끝난 뒤에 다시 눌러 주세요.'),
+      { status: 409 }
+    );
   }
 
   // Build takes several minutes - fire-and-forget. build-apk-and-record.js
@@ -143,7 +149,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
     await releaseUsage(usage.eventId);
     await writer
       .from('platform_projects')
-      .update({ status: 'apk_failed', last_error: `APK build could not start: ${err.message}` })
+      .update({ status: 'apk_failed', last_error: scrubSecrets(`APK build could not start: ${err.message}`) })
       .eq('slug', slug)
       .eq('user_id', userId)
       .eq('status', 'building_apk')
@@ -161,7 +167,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
     });
   } catch (err) {
     await undoClaim(err as Error);
-    return NextResponse.json({ error: 'APK build could not start' }, { status: 500 });
+    return NextResponse.json({ error: 'APK 빌드를 시작하지 못했어요. 잠시 후 다시 시도해 주세요.' }, { status: 500 });
   }
 
   return NextResponse.json({ status: 'building_apk' });
