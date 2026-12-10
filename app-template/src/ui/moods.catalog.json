@@ -1,0 +1,328 @@
+{
+ "moods": [
+  {
+   "key": "clean",
+   "name": "깔끔한 기본",
+   "en": "Clean",
+   "character": "차가운 회색 바탕에 파란 포인트 하나. 무난하고 단정한 일상 앱",
+   "primary": {
+    "light": "#2D5BE3",
+    "dark": "#7AA2FF"
+   },
+   "background": {
+    "light": "#F6F7F9",
+    "dark": "#0C111B"
+   },
+   "surface": "soft",
+   "button": "rounded",
+   "list": "rows",
+   "density": "comfortable",
+   "layout": {
+    "header": "large",
+    "collection": "list",
+    "emphasis": "inverse"
+   }
+  },
+  {
+   "key": "cozy",
+   "name": "포근한 카페풍",
+   "en": "Cozy cafe",
+   "character": "따뜻한 베이지와 테라코타. 동네 카페, 베이커리, 레시피",
+   "primary": {
+    "light": "#B4532A",
+    "dark": "#E8895A"
+   },
+   "background": {
+    "light": "#FAF6F0",
+    "dark": "#17120E"
+   },
+   "surface": "soft",
+   "button": "rounded",
+   "list": "rows",
+   "density": "comfortable",
+   "layout": {
+    "header": "large",
+    "collection": "list",
+    "emphasis": "inverse"
+   }
+  },
+  {
+   "key": "sharp",
+   "name": "또렷한 흑백",
+   "en": "Ink and paper",
+   "character": "모서리 없는 굵은 선과 검정 글자, 초록 포인트. 기록, 체크리스트, 도구",
+   "primary": {
+    "light": "#137A38",
+    "dark": "#4ADE80"
+   },
+   "background": {
+    "light": "#F4F4EF",
+    "dark": "#0A0A0A"
+   },
+   "surface": "flat",
+   "button": "square",
+   "list": "rows",
+   "density": "comfortable",
+   "layout": {
+    "header": "large",
+    "collection": "list",
+    "emphasis": "inverse"
+   }
+  },
+  {
+   "key": "travel",
+   "name": "따뜻한 여행풍",
+   "en": "Warm travel",
+   "character": "흰 바탕에 큰 사진 카드, 산호색 포인트, 부드러운 그림자. 숙소, 여행, 체험 예약",
+   "primary": {
+    "light": "#D63A20",
+    "dark": "#FF7A5C"
+   },
+   "background": {
+    "light": "#FFFFFF",
+    "dark": "#121110"
+   },
+   "surface": "lifted",
+   "button": "rounded",
+   "list": "cards",
+   "density": "comfortable",
+   "layout": {
+    "header": "compact",
+    "collection": "carousel",
+    "emphasis": "photo"
+   }
+  },
+  {
+   "key": "finance",
+   "name": "단정한 금융풍",
+   "en": "Precise finance",
+   "character": "남색 글자, 얇은 제목, 가는 선, 숫자 정렬. 가계부, 자산, 정산",
+   "primary": {
+    "light": "#3550E0",
+    "dark": "#8EA2FF"
+   },
+   "background": {
+    "light": "#F5F8FB",
+    "dark": "#0A1424"
+   },
+   "surface": "hairline",
+   "button": "rounded",
+   "list": "inset",
+   "density": "compact",
+   "layout": {
+    "header": "large",
+    "collection": "list",
+    "emphasis": "tinted"
+   }
+  },
+  {
+   "key": "tool",
+   "name": "차분한 작업 도구풍",
+   "en": "Quiet tool",
+   "character": "어두운 패널과 보라 포인트, 촘촘한 행. 할 일, 프로젝트, 개발 도구 (어두운 화면 추천)",
+   "primary": {
+    "light": "#6A55D4",
+    "dark": "#A799FF"
+   },
+   "background": {
+    "light": "#F7F7F8",
+    "dark": "#08090A"
+   },
+   "surface": "hairline",
+   "button": "rounded",
+   "list": "inset",
+   "density": "compact",
+   "layout": {
+    "header": "compact",
+    "collection": "list",
+    "emphasis": "tinted"
+   },
+   "preferredScheme": "dark"
+  },
+  {
+   "key": "editorial",
+   "name": "잡지풍",
+   "en": "Editorial",
+   "character": "종이색 바탕, 아주 큰 검정 제목, 가는 구분선, 붉은 잉크 포인트. 글, 뉴스, 리뷰, 블로그",
+   "primary": {
+    "light": "#B42318",
+    "dark": "#FF8A7A"
+   },
+   "background": {
+    "light": "#FBFAF7",
+    "dark": "#121211"
+   },
+   "surface": "hairline",
+   "button": "square",
+   "list": "rows",
+   "density": "comfortable",
+   "layout": {
+    "header": "large",
+    "collection": "list",
+    "emphasis": "photo"
+   }
+  },
+  {
+   "key": "playful",
+   "name": "발랄한 놀이풍",
+   "en": "Playful",
+   "character": "쨍한 보라와 파스텔 타일, 아주 굵은 제목, 통통한 알약 버튼. 퀴즈, 습관, 게임, 학습",
+   "primary": {
+    "light": "#6B4EFF",
+    "dark": "#B3A3FF"
+   },
+   "background": {
+    "light": "#F7F5FF",
+    "dark": "#15122A"
+   },
+   "surface": "soft",
+   "button": "pill",
+   "list": "cards",
+   "density": "comfortable",
+   "layout": {
+    "header": "hero",
+    "collection": "grid",
+    "emphasis": "tinted"
+   }
+  },
+  {
+   "key": "fresh",
+   "name": "싱그러운 건강풍",
+   "en": "Fresh",
+   "character": "연두빛 바탕에 잎사귀 초록, 묵직한 제목, 둥근 흰 카드. 운동, 식단, 건강 기록",
+   "primary": {
+    "light": "#2D7931",
+    "dark": "#9FE07A"
+   },
+   "background": {
+    "light": "#EFF3EC",
+    "dark": "#0D140C"
+   },
+   "surface": "soft",
+   "button": "pill",
+   "list": "cards",
+   "density": "comfortable",
+   "layout": {
+    "header": "hero",
+    "collection": "grid",
+    "emphasis": "inverse"
+   }
+  },
+  {
+   "key": "luxe",
+   "name": "고급 부티크풍",
+   "en": "Boutique",
+   "character": "색 없는 흑백, 각진 검정 버튼, 넉넉한 여백, 가벼운 제목. 패션, 소품, 갤러리",
+   "primary": {
+    "light": "#000000",
+    "dark": "#FFFFFF"
+   },
+   "background": {
+    "light": "#FFFFFF",
+    "dark": "#000000"
+   },
+   "surface": "hairline",
+   "button": "square",
+   "list": "rows",
+   "density": "comfortable",
+   "layout": {
+    "header": "compact",
+    "collection": "grid",
+    "emphasis": "photo"
+   }
+  },
+  {
+   "key": "pastel",
+   "name": "몽글몽글 파스텔",
+   "en": "Soft pastel",
+   "character": "라벤더와 복숭아빛 타일, 아주 둥근 모양, 부드러운 그림자. 일기, 육아, 취미",
+   "primary": {
+    "light": "#804EF5",
+    "dark": "#C9B2FF"
+   },
+   "background": {
+    "light": "#FBF8FF",
+    "dark": "#17131F"
+   },
+   "surface": "soft",
+   "button": "pill",
+   "list": "cards",
+   "density": "comfortable",
+   "layout": {
+    "header": "hero",
+    "collection": "grid",
+    "emphasis": "tinted"
+   }
+  },
+  {
+   "key": "night",
+   "name": "네온 밤",
+   "en": "Neon night",
+   "character": "검은 무대에 청록 네온, 떠 있는 카드, 가로로 넘기는 목록. 음악, 게임, 이벤트 (어두운 화면 추천)",
+   "primary": {
+    "light": "#007A85",
+    "dark": "#2BD9E8"
+   },
+   "background": {
+    "light": "#F3F6F7",
+    "dark": "#090B0D"
+   },
+   "surface": "lifted",
+   "button": "pill",
+   "list": "cards",
+   "density": "compact",
+   "layout": {
+    "header": "compact",
+    "collection": "carousel",
+    "emphasis": "inverse"
+   },
+   "preferredScheme": "dark"
+  },
+  {
+   "key": "market",
+   "name": "활기찬 시장풍",
+   "en": "Lively market",
+   "character": "흰 바탕, 토마토색 포인트, 촘촘한 사진 격자. 쇼핑, 중고 거래, 주문",
+   "primary": {
+    "light": "#CA4917",
+    "dark": "#FF8E5E"
+   },
+   "background": {
+    "light": "#FFFFFF",
+    "dark": "#141210"
+   },
+   "surface": "lifted",
+   "button": "pill",
+   "list": "rows",
+   "density": "compact",
+   "layout": {
+    "header": "compact",
+    "collection": "grid",
+    "emphasis": "tinted"
+   }
+  },
+  {
+   "key": "calm",
+   "name": "고요한 명상풍",
+   "en": "Calm",
+   "character": "크림색 종이, 숲 초록, 가볍고 큰 제목, 아주 넓은 여백. 명상, 수면, 일기, 웰니스",
+   "primary": {
+    "light": "#3F6B4A",
+    "dark": "#A9C9A4"
+   },
+   "background": {
+    "light": "#F7F1E8",
+    "dark": "#141311"
+   },
+   "surface": "soft",
+   "button": "pill",
+   "list": "inset",
+   "density": "comfortable",
+   "layout": {
+    "header": "hero",
+    "collection": "list",
+    "emphasis": "photo"
+   }
+  }
+ ]
+}

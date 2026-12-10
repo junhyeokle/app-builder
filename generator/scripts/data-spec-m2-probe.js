@@ -64,8 +64,8 @@ async function dedicatedSection(env) {
     if (UPDATE) fs.writeFileSync(f, d.sql);
     check(fs.existsSync(f) && fs.readFileSync(f, 'utf8') === d.sql, `${spec.app}: compiled dedicated SQL equals the golden file ${path.basename(f)}`);
     check(!/app_builder_(open|frozen)/.test(d.sql) && /app_builder_wall/.test(d.sql) && !/assert_project|configure_app|set_expected|record_oids|record_snapshot|assert_function/.test(d.sql), `${spec.app}: the wall policy (no freeze, no app-open) and no shared registry call in the dedicated script`);
-    check(d.parts.policies.filter((p) => p.wall).every((p) => p.name === 'app_builder_wall') && d.parts.policies.filter((p) => p.wall).length === spec.tables.length
-      && d.parts.policies.filter((p) => !p.wall).length === compileFor(spec).parts.policies.filter((p) => !p.wall).length, `${spec.app}: the dedicated policies are the shared ones with only the main wall (one per table)`);
+    check(d.parts.policies.filter((p) => p.wall).every((p) => p.name === 'app_builder_wall' || /^app_builder_serial_[iud]$/.test(p.name)) && d.parts.policies.filter((p) => p.wall).length === spec.tables.length * 4
+      && d.parts.policies.filter((p) => !p.wall).length === compileFor(spec).parts.policies.filter((p) => !p.wall).length, `${spec.app}: the dedicated policies are the shared ones with only the main wall and the three fail-closed write policies (four per table)`);
   }
 
   for (const [name, make] of Object.entries(all)) {
@@ -153,6 +153,7 @@ async function dedicatedSection(env) {
       const eq = {}; m.equivalent.forEach((e) => { eq[e.why] = (eq[e.why] || 0) + 1; });
       info(`dedicated mutants (${name})`, `${m.killed}/${m.total} killed in ${m.seconds.toFixed(0)} s; equivalent ${JSON.stringify(eq)}; not run ${m.invalid.length}`);
       if (m.invalid.length) info(`dedicated mutants not run (${name})`, m.invalid.join(' | ').slice(0, 400));
+      if (m.controls) info(`dedicated trg_bu drops (${name})`, m.controls.join(' | '));
       check(m.survivors.length === 0, `dedicated ${name}: every mutant is killed by the matrix (${m.killed}/${m.total})`, m.survivors.join(' | '));
     }
     info('dedicated mutation score', rows.join('; '));
@@ -203,13 +204,17 @@ async function dedicatedSection(env) {
       await env.admin.query(`select app_builder.teardown_app($1, true)`, [`${name}m`]);
       await env.admin.query(`select app_builder.teardown_app($1, true)`, ['other']);
       if (name === 'arcade') {
-        section('arcade: the advisory lock is load-bearing (the race scenario must fail against a limit trigger without it)');
-        const nolock = compileFor(make('arcvol')).sql.replace(/\s*perform pg_catalog\.pg_advisory_xact_lock\([^;]*\);/, '');
-        check(nolock !== compileFor(make('arcvol')).sql, 'the lock statement was found and removed for the experiment');
-        const vctx = await setup(env, make('arcvol'), other(), { sql: nolock });
+        section('arcade: the serializable setting is load-bearing (the race scenario must fail when the API roles run READ COMMITTED, and verify_app must say so)');
+        await env.h.setIsolation(null);
+        const vctx = await setup(env, make('arcvol'), other());
         const fails = [];
         await scenarios.race(env, vctx, (c, m) => { if (!c) fails.push(m); });
-        check(fails.length > 0, 'arcade: without the advisory lock, 12 simultaneous inserts get past the limit (so the lock is required, and the race scenario can fail)', fails.join(' | '));
+        check(fails.length > 0, 'arcade: with read committed (isolation setting removed), 12 simultaneous inserts get past the limit', fails.join(' | '));
+        const rep = JSON.stringify((await env.admin.query(`select app_builder.verify_app('arcvol') r`)).rows[0].r);
+        check(/isolation: anon/.test(rep) && /isolation: authenticated/.test(rep), 'verify_app reports the missing isolation setting of both API roles', rep.slice(0, 200));
+        await env.h.setIsolation('serializable');
+        const rep2 = JSON.stringify((await env.admin.query(`select app_builder.verify_app('arcvol') r`)).rows[0].r);
+        check(!/isolation:/.test(rep2), 'verify_app is clean again once the setting is back', rep2.slice(0, 200));
         await env.admin.query(`select app_builder.teardown_app('arcvol', true)`);
         await env.admin.query(`select app_builder.teardown_app($1, true)`, ['other']);
       }
@@ -225,6 +230,7 @@ async function dedicatedSection(env) {
         if (m.invalid.length) info(`mutants not run (${name})`, m.invalid.join(' | ').slice(0, 600));
         const fam = {}; (m.killedIds || []).forEach((id) => { const k = id.replace(/\[.*$/, ''); fam[k] = (fam[k] || 0) + 1; });
         info(`killed by family (${name})`, Object.entries(fam).map(([k, v]) => `${k} ${v}`).join(', '));
+        if (m.controls) info(`trg_bu drops (${name})`, m.controls.join(' | '));
         if (m.survivors.length) console.log(`SURVIVORS (${name}) ${m.survivors.length}:\n  ${m.survivors.join('\n  ')}`);
         check(m.survivors.length === 0, `${name}: every mutant is killed by the matrix (${m.killed}/${m.total})`, m.survivors.join(' | '));
         check(m.total >= 60, `${name}: the mutation suite is substantial (${m.total} mutants scored)`);

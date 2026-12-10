@@ -203,7 +203,11 @@ const bodyRejects = (body, expectCode, args = []) => {
     }
     // user cap 20 (F-1)
     {
-      await env.provision('cap'); await env.runAdmin(compileFor(mini('cap', { join: { method: 'anyone' } })).sql);
+      await env.provision('cap');
+      check((await env.admin.query(`select user_cap from public.app_builder_apps where app_prefix = 'cap'`)).rows[0].user_cap === 100, 'a newly provisioned app has the trial cap of 100 users (owner decision 2026-12-09)');
+      await env.admin.query(`select app_builder.admin_set_limits('cap', 20, null)`);                 // these checks are about the cap itself: pin it at 20 (the default is 100 since 2026-12-09)
+      check((await env.admin.query(`select user_cap from public.app_builder_apps where app_prefix = 'cap'`)).rows[0].user_cap === 20, 'the cap of this test app is the 20 set for it');
+      await env.runAdmin(compileFor(mini('cap', { join: { method: 'anyone' } })).sql);
       const list = [];
       for (let i = 0; i < 21; i++) list.push(await env.addUser(`cap${i}`));
       const res = [];
@@ -674,7 +678,7 @@ const bodyRejects = (body, expectCode, args = []) => {
       const h2 = await env.request(api, { ...claims(await env.addUser('claimanon'), 'cafe'), is_anonymous: true }, (q) => q(`select public.app_builder_enrol('cafe') r`));
       check(h2.rows[0].r.error === 'anonymous', 'S3: the is_anonymous claim alone is enough to refuse', JSON.stringify(h2.rows[0].r));
       // the cap: 20 free accounts cannot lock the creator out or take the creator's seat
-      await env.provision('capfull', 'capfull', creator); await env.runAdmin(compileFor(mini('capfull', { join: { method: 'anyone' } })).sql);
+      await env.provision('capfull', 'capfull', creator); await env.admin.query(`select app_builder.admin_set_limits('capfull', 20, null)`); await env.runAdmin(compileFor(mini('capfull', { join: { method: 'anyone' } })).sql);
       const fill = [];
       for (let i = 0; i < 20; i++) fill.push(await env.addUser(`fill${i}`));
       for (const u of fill) await env.enrol(u, 'capfull');
@@ -948,7 +952,7 @@ const bodyRejects = (body, expectCode, args = []) => {
     section('M2-C  N5: throwaway accounts cannot fill the cap unseen');
     {
       const creator = await env.addUser('fl-creator');
-      await env.provision('flood', 'flood', creator);
+      await env.provision('flood', 'flood', creator); await env.admin.query(`select app_builder.admin_set_limits('flood', 20, null)`);
       await env.runAdmin(compileFor(mini('flood', { join: { method: 'anyone' } })).sql);
       await admin.query(`select app_builder.admin_set_limits('flood', null, null, 10)`);      // the default
       check((await admin.query(`select join_rate from public.app_builder_apps where app_prefix = 'flood'`)).rows[0].join_rate === 10, 'N5: the default is 10 new members per hour');

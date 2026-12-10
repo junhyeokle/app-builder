@@ -66,7 +66,7 @@
    "leakproof": false,
    "volatility": "v",
    "acl_default": false,
-   "definition_md5": "102e21f80a0273420d9e4db2037cb8e0"
+   "definition_md5": "fd1206166a70d6adf794c42c5c8e2c1f"
   },
   "cafe.trg_menu_bu()": {
    "acl": [
@@ -89,7 +89,7 @@
    "leakproof": false,
    "volatility": "v",
    "acl_default": false,
-   "definition_md5": "97ce21c5d967139ab036e32ab0bc174c"
+   "definition_md5": "dacce6e84cb479002311c81179425c2b"
   },
   "cafe.trg_orders_bi()": {
    "acl": [
@@ -112,7 +112,7 @@
    "leakproof": false,
    "volatility": "v",
    "acl_default": false,
-   "definition_md5": "b8a27feece678a3a0034aff2bf848674"
+   "definition_md5": "ed9d7fc5754671dd384f3f777445cfc8"
   },
   "cafe.trg_orders_bu()": {
    "acl": [
@@ -135,7 +135,7 @@
    "leakproof": false,
    "volatility": "v",
    "acl_default": false,
-   "definition_md5": "bbb936a87403f4c11ed82bf5600e3885"
+   "definition_md5": "db681d040cccd7071743b2792fb19251"
   },
   "cafe.trg_stamps_bi()": {
    "acl": [
@@ -158,7 +158,30 @@
    "leakproof": false,
    "volatility": "v",
    "acl_default": false,
-   "definition_md5": "860fb9087cff7a336f64901eba256c1e"
+   "definition_md5": "9dcacd9f7633aeb084414c04fc44e695"
+  },
+  "cafe.trg_stamps_bu()": {
+   "acl": [
+    [
+     "app_cafe_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_cafe_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "1db847040ab96402076b75493b678b79"
   },
   "cafe.cpy_menu_1(uuid)": {
    "acl": [
@@ -275,7 +298,30 @@
    "leakproof": false,
    "volatility": "v",
    "acl_default": false,
-   "definition_md5": "e8a1d7f96cf56319e4832042b3ff273a"
+   "definition_md5": "00ac5366a89dda0d461665d5a763b860"
+  },
+  "cafe.trg_order_items_bu()": {
+   "acl": [
+    [
+     "app_cafe_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_cafe_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "e8ce910282b4dd4221d117bfe911a7f4"
   },
   "public.cafe__add_stamp(uuid)": {
    "acl": [
@@ -303,7 +349,30 @@
    "leakproof": false,
    "volatility": "v",
    "acl_default": false,
-   "definition_md5": "71963491d33c66a84c1ef0dbaf573eaa"
+   "definition_md5": "8d414e6e4280c64c28f24f45bb6e265e"
+  },
+  "cafe.inv_total_matches_1(uuid)": {
+   "acl": [
+    [
+     "app_cafe_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "sql",
+   "owner": "app_cafe_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": true,
+   "returns": "boolean",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "bef10403bf30e87def73e74ddc7346ea"
   },
   "public.cafe__confirm_order(uuid)": {
    "acl": [
@@ -331,7 +400,53 @@
    "leakproof": false,
    "volatility": "v",
    "acl_default": false,
-   "definition_md5": "8515d800127d4ac107b59aef8ed8b8d1"
+   "definition_md5": "43a870d4b744129f26ad8df7653365bb"
+  },
+  "cafe.trg_orders_inv_total_matches_p()": {
+   "acl": [
+    [
+     "app_cafe_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_cafe_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": true,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "4d1d46cfb03ae28a26a1740926a8aeec"
+  },
+  "cafe.trg_order_items_inv_total_matches_c()": {
+   "acl": [
+    [
+     "app_cafe_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_cafe_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": true,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "2437df5eff73c64d5f492f431a7c6367"
   }
  },
  "relations": {
@@ -514,6 +629,36 @@
      null
     ],
     [
+     "app_builder_serial_d",
+     "d",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.is_serializable() AS is_serializable)",
+     null
+    ],
+    [
+     "app_builder_serial_i",
+     "a",
+     false,
+     [
+      "public"
+     ],
+     null,
+     "( SELECT app_builder.is_serializable() AS is_serializable)"
+    ],
+    [
+     "app_builder_serial_u",
+     "w",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.is_serializable() AS is_serializable)",
+     "( SELECT app_builder.is_serializable() AS is_serializable)"
+    ],
+    [
      "app_builder_wall",
      "*",
      false,
@@ -597,7 +742,7 @@
     [
      "cafe__menu_chk1",
      "c",
-     "CHECK ((price >= 0))",
+     "CHECK (COALESCE((price >= 0), false))",
      true
     ],
     [
@@ -800,6 +945,36 @@
      null
     ],
     [
+     "app_builder_serial_d",
+     "d",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.is_serializable() AS is_serializable)",
+     null
+    ],
+    [
+     "app_builder_serial_i",
+     "a",
+     false,
+     [
+      "public"
+     ],
+     null,
+     "( SELECT app_builder.is_serializable() AS is_serializable)"
+    ],
+    [
+     "app_builder_serial_u",
+     "w",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.is_serializable() AS is_serializable)",
+     "( SELECT app_builder.is_serializable() AS is_serializable)"
+    ],
+    [
      "app_builder_wall",
      "*",
      false,
@@ -882,6 +1057,12 @@
      "O",
      "CREATE TRIGGER trg_bu BEFORE UPDATE ON public.cafe__orders FOR EACH ROW EXECUTE FUNCTION cafe.trg_orders_bu()",
      "cafe.trg_orders_bu"
+    ],
+    [
+     "trg_inv_total_matches_p",
+     "O",
+     "CREATE CONSTRAINT TRIGGER trg_inv_total_matches_p AFTER INSERT OR UPDATE OF total ON public.cafe__orders DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION cafe.trg_orders_inv_total_matches_p()",
+     "cafe.trg_orders_inv_total_matches_p"
     ]
    ],
    "view_def": null,
@@ -910,7 +1091,13 @@
     [
      "cafe__orders_status_check",
      "c",
-     "CHECK ((status = ANY (ARRAY['접수'::text, '만드는중'::text, '준비완료'::text, '픽업'::text, '거절'::text])))",
+     "CHECK ((status = ANY (ARRAY['접수'::text, '확정'::text, '만드는중'::text, '준비완료'::text, '픽업'::text, '거절'::text])))",
+     true
+    ],
+    [
+     "trg_inv_total_matches_p",
+     "t",
+     "TRIGGER DEFERRABLE INITIALLY DEFERRED",
      true
     ]
    ],
@@ -1063,6 +1250,36 @@
      null
     ],
     [
+     "app_builder_serial_d",
+     "d",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.is_serializable() AS is_serializable)",
+     null
+    ],
+    [
+     "app_builder_serial_i",
+     "a",
+     false,
+     [
+      "public"
+     ],
+     null,
+     "( SELECT app_builder.is_serializable() AS is_serializable)"
+    ],
+    [
+     "app_builder_serial_u",
+     "w",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.is_serializable() AS is_serializable)",
+     "( SELECT app_builder.is_serializable() AS is_serializable)"
+    ],
+    [
      "app_builder_wall",
      "*",
      false,
@@ -1089,6 +1306,12 @@
      "O",
      "CREATE TRIGGER trg_bi BEFORE INSERT ON public.cafe__stamps FOR EACH ROW EXECUTE FUNCTION cafe.trg_stamps_bi()",
      "cafe.trg_stamps_bi"
+    ],
+    [
+     "trg_bu",
+     "O",
+     "CREATE TRIGGER trg_bu BEFORE UPDATE ON public.cafe__stamps FOR EACH ROW EXECUTE FUNCTION cafe.trg_stamps_bu()",
+     "cafe.trg_stamps_bu"
     ]
    ],
    "view_def": null,
@@ -1328,7 +1551,7 @@
     [
      "unit_price",
      "bigint",
-     false,
+     true,
      null,
      "",
      "",
@@ -1380,6 +1603,36 @@
      ],
      "( SELECT app_builder.app_open('cafe'::text) AS app_open)",
      null
+    ],
+    [
+     "app_builder_serial_d",
+     "d",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.is_serializable() AS is_serializable)",
+     null
+    ],
+    [
+     "app_builder_serial_i",
+     "a",
+     false,
+     [
+      "public"
+     ],
+     null,
+     "( SELECT app_builder.is_serializable() AS is_serializable)"
+    ],
+    [
+     "app_builder_serial_u",
+     "w",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.is_serializable() AS is_serializable)",
+     "( SELECT app_builder.is_serializable() AS is_serializable)"
     ],
     [
      "app_builder_wall",
@@ -1438,6 +1691,18 @@
      "O",
      "CREATE TRIGGER trg_bi BEFORE INSERT ON public.cafe__order_items FOR EACH ROW EXECUTE FUNCTION cafe.trg_order_items_bi()",
      "cafe.trg_order_items_bi"
+    ],
+    [
+     "trg_bu",
+     "O",
+     "CREATE TRIGGER trg_bu BEFORE UPDATE ON public.cafe__order_items FOR EACH ROW EXECUTE FUNCTION cafe.trg_order_items_bu()",
+     "cafe.trg_order_items_bu"
+    ],
+    [
+     "trg_inv_total_matches_c",
+     "O",
+     "CREATE CONSTRAINT TRIGGER trg_inv_total_matches_c AFTER INSERT OR DELETE OR UPDATE OF order_id, qty, unit_price ON public.cafe__order_items DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION cafe.trg_order_items_inv_total_matches_c()",
+     "cafe.trg_order_items_inv_total_matches_c"
     ]
    ],
    "view_def": null,
@@ -1448,7 +1713,7 @@
     [
      "cafe__order_items_chk1",
      "c",
-     "CHECK (((qty >= 1) AND (qty <= 20)))",
+     "CHECK (COALESCE(((qty >= 1) AND (qty <= 20)), false))",
      true
     ],
     [
@@ -1467,6 +1732,12 @@
      "cafe__order_items_pkey",
      "p",
      "PRIMARY KEY (id)",
+     true
+    ],
+    [
+     "trg_inv_total_matches_c",
+     "t",
+     "TRIGGER DEFERRABLE INITIALLY DEFERRED",
      true
     ]
    ],

@@ -6,12 +6,16 @@ import { useEffect, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { Icon } from './icons';
 import { confirmLeave } from './leave-guard';
+import { displayName, PROJECT_LIST_COLUMNS, PROJECT_PAGE_SIZE, type ListCursor } from './project-list';
 
 export type SidebarProject = {
   slug: string;
   app_name: string | null;
   status: string;
   mode: string;
+  /** Text of the first message, for naming a project that has no name. */
+  first_request?: string | null;
+  created_at?: string;
 };
 
 // Menu styling lives here rather than in globals.css. Turbopack repeatedly
@@ -23,6 +27,7 @@ export type SidebarProject = {
 const MENU_STYLE: React.CSSProperties = {
   position: 'fixed',
   zIndex: 30,
+  outline: 'none',
   display: 'flex',
   flexDirection: 'column',
   minWidth: 184,
@@ -68,16 +73,23 @@ function MenuItem({
   onClick: () => void;
 }) {
   const [hover, setHover] = useState(false);
+  const [focus, setFocus] = useState(false);
   return (
     <button
       role="menuitem"
+      // Focus moves between items with the arrow keys, not Tab.
+      tabIndex={-1}
       onClick={onClick}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
+      onFocus={() => setFocus(true)}
+      onBlur={() => setFocus(false)}
       style={{
         ...MENU_ITEM_STYLE,
         color: danger ? '#cc3f3f' : MENU_ITEM_STYLE.color,
-        background: hover ? (danger ? '#fbeeed' : '#f1efec') : 'transparent',
+        background: hover || focus ? (danger ? '#fbeeed' : '#f1efec') : 'transparent',
+        outline: focus ? '2px solid rgba(77,70,216,.55)' : 'none',
+        outlineOffset: -2,
       }}
     >
       <span style={{ display: 'flex', flex: '0 0 auto', color: danger ? '#cc3f3f' : '#6f7076' }}>
@@ -117,6 +129,7 @@ export function WorkspaceSidebar({
   currentSlug,
   accountLabel,
   onRenamed,
+  moreAfter,
 }: {
   collapsed: boolean;
   onToggle: () => void;
@@ -124,6 +137,8 @@ export function WorkspaceSidebar({
   currentSlug: string;
   accountLabel: string;
   onRenamed: (slug: string, name: string) => void;
+  /** Where "더 보기" continues after `projects`, or null when there are no older ones. */
+  moreAfter: ListCursor | null;
 }) {
   const router = useRouter();
   // Local overlay on the server-rendered list, so a rename or a delete shows
@@ -136,7 +151,18 @@ export function WorkspaceSidebar({
   // see .row-menu in globals.css for why it cannot be absolute.
   const [menu, setMenu] = useState<{ slug: string; top: number; left: number } | null>(null);
   const [accountMenu, setAccountMenu] = useState<{ top: number; left: number } | null>(null);
-  const [hovered, setHovered] = useState<string | null>(null);
+  // Older pages fetched with "더 보기", the filter text, and the menu focus
+  // bookkeeping: `triggerRef` is the button the open menu came from (focus
+  // goes back there when it closes), `menuRef` the open menu itself.
+  const [older, setOlder] = useState<SidebarProject[]>([]);
+  // Cursor after the last older page fetched (null: reached the end). While
+  // undefined, the server's `moreAfter` applies. Keyset, not offset, so a
+  // delete or a project created elsewhere cannot make a page skip or repeat.
+  const [olderCursor, setOlderCursor] = useState<ListCursor | null | undefined>(undefined);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [query, setQuery] = useState('');
+  const triggerRef = useRef<HTMLElement | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const [editSlug, setEditSlug] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const listRef = useRef<HTMLElement>(null);
@@ -149,7 +175,10 @@ export function WorkspaceSidebar({
       if (!accountRef.current?.contains(e.target as Node)) close();
     }
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') close();
+      if (e.key === 'Escape') {
+        close();
+        triggerRef.current?.focus();
+      }
     }
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
@@ -161,6 +190,68 @@ export function WorkspaceSidebar({
     };
   }, [accountMenu]);
 
+  // Opening a menu moves focus into it (first item), so a keyboard or screen
+  // reader user lands in it instead of staying on the button.
+  // Keyed on which menu is open, so going straight from one row's menu to
+  // another's moves focus too. Only a keyboard open (trigger shows a focus
+  // ring) highlights the first item; a mouse or touch open focuses the menu
+  // itself, so arrow keys still work without a highlighted item.
+  const openKey = menu ? `row:${menu.slug}` : accountMenu ? 'account' : null;
+  useEffect(() => {
+    if (!openKey) return;
+    if (triggerRef.current?.matches(':focus-visible')) {
+      menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    } else {
+      menuRef.current?.focus();
+    }
+  }, [openKey]);
+
+  function onMenuKeyDown(e: React.KeyboardEvent<HTMLElement>) {
+    if (e.key === 'Tab') {
+      setMenu(null);
+      setAccountMenu(null);
+      return;
+    }
+    const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    let next = -1;
+    if (e.key === 'ArrowDown') next = (at + 1) % items.length;
+    else if (e.key === 'ArrowUp') next = (at - 1 + items.length) % items.length;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = items.length - 1;
+    if (next < 0) return;
+    e.preventDefault();
+    items[next].focus();
+  }
+
+  // Same signed-in browser session the page used, so row-level security
+  // scopes this to the user's own projects too.
+  async function loadMore() {
+    setLoadingMore(true);
+    try {
+      const after = olderCursor === undefined ? moreAfter : olderCursor;
+      if (!after) return;
+      // Older than the cursor row; rows sharing its timestamp are split by slug.
+      const { data, error } = await createClient()
+        .from('platform_projects')
+        .select(PROJECT_LIST_COLUMNS)
+        .or(`created_at.lt."${after.created_at}",and(created_at.eq."${after.created_at}",slug.lt."${after.slug}")`)
+        .order('created_at', { ascending: false })
+        .order('slug', { ascending: false })
+        .limit(PROJECT_PAGE_SIZE + 1);
+      if (error || !data) {
+        alert('이전 프로젝트를 불러오지 못했어요. 잠시 후 다시 시도해주세요.');
+        return;
+      }
+      const page = data.slice(0, PROJECT_PAGE_SIZE) as unknown as (SidebarProject & { created_at: string })[];
+      const last = page[page.length - 1];
+      setOlder((o) => [...o, ...page.filter((p) => p.app_name || p.first_request)]);
+      setOlderCursor(data.length > PROJECT_PAGE_SIZE && last ? { created_at: last.created_at, slug: last.slug } : null);
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
   // A menu that only closes via its own items is a menu you get stuck in.
   useEffect(() => {
     if (!menu) return;
@@ -169,7 +260,10 @@ export function WorkspaceSidebar({
       if (!listRef.current?.contains(e.target as Node)) close();
     }
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') close();
+      if (e.key === 'Escape') {
+        close();
+        triggerRef.current?.focus();
+      }
     }
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
@@ -214,7 +308,8 @@ export function WorkspaceSidebar({
   async function commitRename(slug: string) {
     const name = draft.trim();
     setEditSlug(null);
-    if (!name || name === (names[slug] ?? projects.find((p) => p.slug === slug)?.app_name)) return;
+    const shown = visible.find((p) => p.slug === slug);
+    if (!name || name === shown?.app_name || name === shown?.name || name === displayName(shown?.app_name ?? null, shown?.first_request, true)) return;
 
     setBusySlug(slug);
     try {
@@ -244,9 +339,18 @@ export function WorkspaceSidebar({
     router.refresh();
   }
 
-  const visible = projects
+  // `name` is what is shown: the given name, or one made from the first request.
+  const seen = new Set<string>();
+  const visible = [...projects, ...older]
+    .filter((p) => !seen.has(p.slug) && !!seen.add(p.slug))
     .filter((p) => !removed.includes(p.slug))
-    .map((p) => ({ ...p, app_name: names[p.slug] ?? p.app_name }));
+    .map((p) => {
+      const app_name = names[p.slug] ?? p.app_name;
+      return { ...p, app_name, name: displayName(app_name, p.first_request) };
+    });
+  const moreAvailable = (olderCursor === undefined ? moreAfter : olderCursor) !== null;
+  const q = query.trim().toLowerCase();
+  const shownList = q ? visible.filter((p) => p.name.toLowerCase().includes(q)) : visible;
   const initial = accountLabel.trim().charAt(0).toUpperCase() || '나';
 
   if (collapsed) {
@@ -264,15 +368,46 @@ export function WorkspaceSidebar({
             key={p.slug}
             href={`/projects/${p.slug}`}
             className={`rail-project ${p.slug === currentSlug ? 'selected' : ''}`}
-            aria-label={p.app_name || '새 프로젝트'}
-            title={p.app_name || '새 프로젝트'}
+            aria-label={p.name}
+            title={p.name}
           >
             <Icon name="album" />
           </Link>
         ))}
         <div className="rail-spacer" />
-        <div className="rail-avatar" title={accountLabel}>
-          {initial}
+        <div ref={accountRef} style={{ display: 'contents' }}>
+          <button
+            className="rail-avatar"
+            title={accountLabel}
+            aria-label="계정 메뉴"
+            aria-haspopup="menu"
+            aria-expanded={accountMenu !== null}
+            onClick={(e) => {
+              if (accountMenu) {
+                setAccountMenu(null);
+                return;
+              }
+              triggerRef.current = e.currentTarget;
+              const r = e.currentTarget.getBoundingClientRect();
+              // To the right of the narrow rail, bottom edge level with the avatar.
+              setAccountMenu({ top: Math.max(8, r.bottom - 90), left: r.right + 8 });
+            }}
+          >
+            {initial}
+          </button>
+          {accountMenu && (
+            <div
+              ref={menuRef}
+              role="menu"
+              tabIndex={-1}
+              aria-label="계정 메뉴"
+              onKeyDown={onMenuKeyDown}
+              style={{ ...MENU_STYLE, top: accountMenu.top, left: accountMenu.left }}
+            >
+              <MenuItem icon="grid" label="계정 설정" onClick={() => confirmLeave() && router.push('/account')} />
+              <MenuItem icon="logout" label="로그아웃" onClick={handleLogout} />
+            </div>
+          )}
         </div>
         <button className="rail-button" aria-label="사이드바 펼치기" onClick={onToggle}>
           <Icon name="collapse" />
@@ -299,10 +434,21 @@ export function WorkspaceSidebar({
       </Link>
 
       <div className="project-section">
-        <p className="section-label">내 프로젝트</p>
+        <p className="section-label">내 프로젝트{!moreAvailable && visible.length > 0 ? ` · ${visible.length}개` : ''}</p>
+        {visible.length >= 10 && (
+          <div className="proj-search">
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="프로젝트 찾기"
+              aria-label="프로젝트 찾기"
+            />
+          </div>
+        )}
         <nav className="project-list" ref={listRef}>
-          {visible.map((p) => {
-            const name = p.app_name || '새 프로젝트';
+          {shownList.map((p) => {
+            const name = p.name;
 
             if (editSlug === p.slug) {
               return (
@@ -347,8 +493,6 @@ export function WorkspaceSidebar({
                   menu?.slug === p.slug ? 'menu-open' : ''
                 }`}
                 style={{ display: 'flex', alignItems: 'center', position: 'relative' }}
-                onMouseEnter={() => setHovered(p.slug)}
-                onMouseLeave={() => setHovered(null)}
               >
                 <Link
                   href={`/projects/${p.slug}`}
@@ -358,37 +502,50 @@ export function WorkspaceSidebar({
                   <span className={`project-dot ${dotClass(p.status)}`} />
                   <span>{name}</span>
                 </Link>
-                {(hovered === p.slug || menu?.slug === p.slug) && (
-                  <button
-                    className="row-menu-button"
-                    style={{ opacity: 1 }}
-                    aria-label={`${name} 메뉴`}
-                    aria-haspopup="menu"
-                    aria-expanded={menu?.slug === p.slug}
-                    disabled={busySlug === p.slug}
-                    onClick={(e) => {
-                      if (menu?.slug === p.slug) {
-                        setMenu(null);
-                        return;
-                      }
-                      const r = e.currentTarget.getBoundingClientRect();
-                      // Right-aligned to the button, clamped so the menu never
-                      // starts off the left of the viewport.
-                      setMenu({ slug: p.slug, top: r.bottom + 6, left: Math.max(8, r.right - 184) });
-                    }}
-                  >
-                    <Icon name="more" size={16} />
-                  </button>
-                )}
+                <button
+                  className="row-menu-button"
+                  aria-label={`${name} 메뉴`}
+                  aria-haspopup="menu"
+                  aria-expanded={menu?.slug === p.slug}
+                  disabled={busySlug === p.slug}
+                  onClick={(e) => {
+                    if (menu?.slug === p.slug) {
+                      setMenu(null);
+                      return;
+                    }
+                    triggerRef.current = e.currentTarget;
+                    const r = e.currentTarget.getBoundingClientRect();
+                    // Right-aligned to the button, clamped so the menu never
+                    // starts off the left of the viewport.
+                    setMenu({ slug: p.slug, top: r.bottom + 6, left: Math.max(8, r.right - 184) });
+                  }}
+                >
+                  <Icon name="more" size={16} />
+                </button>
 
                 {menu?.slug === p.slug && (
-                  <div role="menu" style={{ ...MENU_STYLE, top: menu.top, left: menu.left }}>
+                  <div
+                    ref={menuRef}
+                    role="menu"
+                    tabIndex={-1}
+                    aria-label={`${name} 메뉴`}
+                    onKeyDown={onMenuKeyDown}
+                    style={{ ...MENU_STYLE, top: menu.top, left: menu.left }}
+                  >
+                    <MenuItem
+                      icon="grid"
+                      label="대시보드"
+                      onClick={() => {
+                        setMenu(null);
+                        if (confirmLeave()) router.push(`/projects/${p.slug}/dashboard`);
+                      }}
+                    />
                     <MenuItem
                       icon="pencil"
                       label="이름 변경"
                       onClick={() => {
                         setMenu(null);
-                        setDraft(p.app_name ?? '');
+                        setDraft(displayName(p.app_name, p.first_request, true));
                         setEditSlug(p.slug);
                       }}
                     />
@@ -399,6 +556,22 @@ export function WorkspaceSidebar({
               </div>
             );
           })}
+          {q && (
+            <p className="list-note" role="status">
+              {shownList.length === 0
+                ? moreAvailable
+                  ? '불러온 프로젝트 중에는 없어요. "더 보기"로 이전 프로젝트를 불러와 보세요.'
+                  : '찾는 프로젝트가 없어요.'
+                : moreAvailable
+                ? `불러온 프로젝트 중 ${shownList.length}개를 찾았어요.`
+                : `${shownList.length}개를 찾았어요.`}
+            </p>
+          )}
+          {moreAvailable && (
+            <button type="button" className="more-btn" disabled={loadingMore} onClick={loadMore}>
+              {loadingMore ? '불러오는 중이에요...' : '더 보기'}
+            </button>
+          )}
         </nav>
       </div>
 
@@ -421,6 +594,7 @@ export function WorkspaceSidebar({
               setAccountMenu(null);
               return;
             }
+            triggerRef.current = e.currentTarget;
             const r = e.currentTarget.getBoundingClientRect();
             // Menu height (two 38px items + 6px padding + 1px border, each
             // side) above the button.
@@ -430,7 +604,14 @@ export function WorkspaceSidebar({
           <Icon name="more" size={18} />
         </button>
         {accountMenu && (
-          <div role="menu" style={{ ...MENU_STYLE, top: accountMenu.top, left: accountMenu.left }}>
+          <div
+            ref={menuRef}
+            role="menu"
+            tabIndex={-1}
+            aria-label="계정 메뉴"
+            onKeyDown={onMenuKeyDown}
+            style={{ ...MENU_STYLE, top: accountMenu.top, left: accountMenu.left }}
+          >
             <MenuItem icon="grid" label="계정 설정" onClick={() => confirmLeave() && router.push('/account')} />
             <MenuItem icon="logout" label="로그아웃" onClick={handleLogout} />
           </div>

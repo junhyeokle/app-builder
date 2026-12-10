@@ -82,6 +82,7 @@ function specMutants(spec) {
   // ---- M2 families: transitions, limits, derived values, actions' who, constraints, server-set columns, foreign keys ----------------------------
   const widen = (who, roleNames) => roleNames.filter((r) => !who.some((w) => w.role === r)).map((r) => [...who, { role: r }]);
   (spec.transitions || []).forEach((tr, i) => {
+    if (!tr.who) return;       // an action-only move (by): no client cell sees it; the concurrency probe attacks it
     const tag = `${tr.table}.${tr.column}#${i}`;
     const col = spec.tables.find((t) => t.name === tr.table).columns.find((c) => c.name === tr.column);
     add(`trans_drop[${tag}]`, `transition ${tag} (${tr.from} -> ${tr.to}) removed`, (s) => { s.transitions.splice(i, 1); });
@@ -162,16 +163,19 @@ function sqlMutants(reference) {
   const out = [];
   reference.parts.policies.forEach((p, idx) => {
     const id = `${p.table}.${p.name}`;
+    if (/^app_builder_serial_/.test(p.name)) return;      // fail-closed write assertion: every matrix cell already runs SERIALIZABLE, so the matrix cannot see it; scripts/data-spec-concurrency-probe.js mutates it
     if (p.using) out.push({ id: `using_true[${id}]`, desc: `policy ${id}: USING -> true`, mutate: (c) => replaceOnce(c.sql, c.parts.policies[idx].sql, c.parts.policies[idx].render('true', c.parts.policies[idx].check)) });
     if (p.check) out.push({ id: `check_true[${id}]`, desc: `policy ${id}: WITH CHECK -> true`, mutate: (c) => replaceOnce(c.sql, c.parts.policies[idx].sql, c.parts.policies[idx].render(c.parts.policies[idx].using, 'true')) });
     out.push({ id: `drop_policy[${id}]`, desc: `policy ${id}: dropped`, mutate: (c) => replaceOnce(c.sql, c.parts.policies[idx].sql, '') });
   });
   reference.parts.triggers.forEach((t, idx) => {
+    if (t.invariant) return;                 // commit-time invariant checks: every matrix cell is rolled back, so the matrix cannot see them; scripts/data-spec-concurrency-probe.js mutates them
     out.push({ id: `drop_trigger[${t.table}.${t.name}]`, desc: `trigger ${t.table}.${t.name}: dropped`, mutate: (c) => replaceOnce(c.sql, c.parts.triggers[idx].sql, '') });
   });
   // helper functions (chk parent rule, mem group membership, blk block list, cpy copied column, cnt rows per person): the body replaced or weakened
   const swapBody = (idx, to) => (c) => { const h = c.parts.helpers[idx]; return replaceOnce(c.sql, h.sql, h.sql.replace(h.body, typeof to === 'function' ? to(h) : to)); };
   reference.parts.helpers.forEach((h, idx) => {
+    if (h.kind === 'inv') return;            // the invariant check function (see above)
     const id = `${h.kind}.${h.name}`;
     const add = (tag, desc, to) => out.push({ id: `helper_${tag}[${id}]`, desc: `helper ${id}: ${desc}`, mutate: swapBody(idx, to) });
     if (h.ret === 'pg_catalog.bool') { add('true', 'body -> true', 'select true;'); add('false', 'body -> false', 'select false;'); }
@@ -239,6 +243,31 @@ function ownerPinned(spec, part, kind) {
   const half = kind === 'using_true' ? part.using : part.check;
   return half === `"${t.owner}" = (select app_builder.uid())`;
 }
+// trg_bu is unreachable from a client where no client role may UPDATE the table at all (no table or column grant) and no permissive UPDATE policy exists
+const noClientUpdatePath = (r) => !!r && r.u === false && r.p === false;
+if (!noClientUpdatePath({ u: false, p: false }) || noClientUpdatePath({ u: true, p: false }) || noClientUpdatePath({ u: false, p: true }) || noClientUpdatePath(undefined)) throw new Error('mutants.js self-test: noClientUpdatePath is wrong');
+// the column's line in the table's CREATE TABLE with `not null` removed (null when the column is not declared not null)
+function stripNotNull(sql, app, table, col) {
+  const i = sql.indexOf(`create table public."${app}__${table}" (`);
+  const e = i < 0 ? -1 : sql.indexOf('\n);', i);
+  if (e < 0) return null;
+  const re = new RegExp(`(\n  "${col}" [^\n]*?) not null`);
+  const block = sql.slice(i, e);
+  return re.test(block) ? sql.slice(0, i) + block.replace(re, '$1') + sql.slice(e) : null;
+}
+// the CHECK constraint `name` of the table removed from its CREATE TABLE (null when it is not there)
+function stripCheck(sql, app, table, name) {
+  const i = sql.indexOf(`create table public."${app}__${table}" (`);
+  const e = i < 0 ? -1 : sql.indexOf('\n);', i);
+  if (e < 0) return null;
+  const lines = sql.slice(i, e).split('\n');
+  const k = lines.findIndex((l) => l.startsWith(`  constraint "${name}" check (`));
+  if (k < 0) return null;
+  const last = !lines[k].endsWith(',');
+  lines.splice(k, 1);
+  if (last) lines[k - 1] = lines[k - 1].replace(/,$/, '');
+  return sql.slice(0, i) + lines.join('\n') + sql.slice(e);
+}
 async function runMutants(env, makeSpec, { tag, otherSpec, log = () => {}, limit, target = 'shared', slice } = {}) {
   const started = Date.now();
   const dedicated = target === 'dedicated';
@@ -248,21 +277,77 @@ async function runMutants(env, makeSpec, { tag, otherSpec, log = () => {}, limit
   const list = [
     ...sqlMutants(ref).map((m) => ({ ...m, kind: 'sql' })),
     ...specMutants(makeSpec(`${tag}ref`)).map((m) => ({ ...m, kind: 'spec' })),
-  ].slice(0, limit || undefined).filter((_, k) => !slice || k % slice[1] === slice[0]);      // slice [i, n]: every n-th mutant (a long run is split over several calls)
+  ].slice(0, limit || undefined).filter((_, k) => !slice || k % slice[1] === slice[0]).filter((m) => !process.env.DATA_SPEC_MUTANT || new RegExp(process.env.DATA_SPEC_MUTANT).test(m.id));      // slice [i, n]: every n-th mutant (a long run is split over several calls)
   const otherCode = dedicated ? null : await prepareOther(env, otherSpec);
+  if (process.env.DATA_SPEC_MUTANT || slice) console.log(`PARTIAL RUN (${tag}): ${process.env.DATA_SPEC_MUTANT ? `DATA_SPEC_MUTANT=${process.env.DATA_SPEC_MUTANT} ` : ''}${slice ? `slice ${slice.join('/')} ` : ''}only part of the mutants run: the scores below are partial`);
   const res = { total: 0, killed: 0, survivors: [], invalid: [], equivalent: [], listed: list.length, byKind: {}, pairsKilled: 0 };
   const baseFp = fp(makeSpec(`${tag}ref`));
   let n = 0;
   let sqlIdx = -1;
-  const runOne = async (original, sql, app, inspect) => {
+  const runOne = async (original, sql, app, inspect, { all, always } = {}) => {
     try {
       const ctx = dedicated ? await setupDedicated(env, original, { sql }) : await setup(env, original, otherSpec, { sql, otherReady: true, otherCode });
-      const r = await runMatrix(env, ctx, { stopOnMismatch: true });
-      return { killed: r.mismatches.length > 0, by: r.mismatches[0] && r.mismatches[0].cell, inspected: !r.mismatches.length && inspect ? await inspect() : undefined };
+      const r = await runMatrix(env, ctx, { stopOnMismatch: !all });
+      return { killed: r.mismatches.length > 0, by: r.mismatches[0] && r.mismatches[0].cell, cells: r.mismatches.map((x) => x.cell), mism: r.mismatches, inspected: (!r.mismatches.length || always) && inspect ? await inspect() : undefined };
     } finally {
       if (dedicated) await teardownDedicated(env, app).catch(() => {});
       else await env.admin.query(`select app_builder.teardown_app($1, true)`, [app]).catch(() => {});
     }
+  };
+  // required_off[T.c] survived: the NOT NULL is a second layer behind another one. Remove the other layer(s) together with the NOT NULL: the
+  // matrix must then show a NULL landing (a create cell whose value for c is null, or the forged copy cell of c).
+  const nullCoverage = async (m, app) => {
+    const [, T, c] = /^required_off\[(.+?)\.(.+)\]$/.exec(m.id);
+    const mut = JSON.parse(JSON.stringify(m.spec).split(`${tag}ref`).join(app)); mut.app = app;
+    const mc = cf(mut);
+    const t = mut.tables.find((x) => x.name === T);
+    const col = t.columns.find((x) => x.name === c);
+    const steps = [];                                       // each: [name, fn(sql) -> sql | null]
+    for (const d of t.columns.filter((x) => x.name !== c && x.required && x.serverSet && x.serverSet.kind === 'copy' && x.serverSet.from.via === c)) steps.push([`${d.name} not null removed`, (q) => stripNotNull(q, app, T, d.name)]);
+    // columns of any table that are copied from this column (a NULL here is copied on: their NOT NULL and the CHECKs over them refuse it too)
+    const deps = [];
+    for (const tt of mut.tables) for (const d of tt.columns) {
+      if (!d.required || !d.serverSet || d.serverSet.kind !== 'copy' || (tt.name === T && d.name === c)) continue;
+      const f = d.serverSet.from;
+      if ((tt.name === T && f.via === c) || (f.table === T && f.column === c)) deps.push([tt.name, d.name]);
+    }
+    for (const [dt, dn] of deps) if (dt !== T) steps.push([`${dt}.${dn} not null removed`, (q) => stripNotNull(q, app, dt, dn)]);
+    for (const tn of new Set([T, ...deps.map((x) => x[0])])) {
+      const body = (mc.sql.split(`create table public."${app}__${tn}" (`)[1] || '').split('\n);')[0];
+      for (const mm of body.matchAll(/^  constraint "([a-z0-9_]+)" check \((.*)\),?$/gm)) {
+        if ([[T, c], ...deps].some(([xt, xc]) => xt === tn && mm[2].includes(`"${xc}"`))) steps.push([`check ${mm[1]} removed`, (q) => stripCheck(q, app, tn, mm[1])]);
+      }
+    }
+    for (const p of mc.parts.policies.filter((x) => x.table === T && !x.wall && x.verb === 'create' && x.check && x.check.includes(`("${c}")`))) {
+      steps.push([`policy ${p.name}: the rule on ${c} removed`, (q) => { const call = /"[a-z0-9_]+"\."chk_[a-z0-9_]+"\("[a-z0-9_]+"\)/.exec(p.check.split(' and ').find((z) => z.includes(`("${c}")`)) || ''); return call ? replaceOnce(q, p.sql, p.render(p.using, p.check.replace(call[0], 'true'))) : null; }]);
+    }
+    // the copy helper is only a covering layer when it cannot legitimately yield NULL: the via column and the copied source column are both required
+    // (otherwise a NULL may land through the copy itself and the mutant is not provably the same app)
+    const srcOk = (() => {
+      if (!col.serverSet || col.serverSet.kind !== 'copy') return true;
+      const f = col.serverSet.from;
+      const vc = t.columns.find((x) => x.name === f.via);
+      const st = mut.tables.find((x) => x.name === f.table);
+      const sc = st && st.columns.find((x) => x.name === f.column);
+      return !!(vc && vc.required && sc && sc.required);
+    })();
+    if (col.serverSet && col.serverSet.kind === 'copy' && !srcOk) return { ok: false, how: 'the copy source (via column or copied column) is optional: a NULL can land through the copy, not proved' };
+    if (col.serverSet && col.serverSet.kind === 'copy') {
+      const hm = new RegExp(`new\\."${c}" := "${app}"\\."(cpy_[a-z0-9_]+)"`).exec(mc.sql);
+      const h = hm && mc.parts.helpers.find((x) => x.name === hm[1]);
+      if (h) steps.push([`${h.name} copies nothing`, (q) => replaceOnce(q, h.sql, h.sql.replace(h.body, `select null::${h.ret};`))]);
+    }
+    if (!steps.length) return { ok: false, how: 'no other layer found' };
+    const attempts = [...steps.map((x) => [x]), ...(steps.length > 1 ? [steps] : [])];
+    for (const set of attempts) {
+      let q = mc.sql;
+      try { for (const [, f] of set) { q = f(q); if (q === null) throw new Error('anchor'); } } catch (e) { continue; }
+      const pr = await runOne(makeSpec(app), q, app, null, { all: true }).catch(() => ({ killed: false, cells: [] }));
+      // only a cell whose write was ACCEPTED and left NULL in the column counts (a refused write is the layer working)
+      const hit = (pr.mism || []).find((x) => x.got === true && (x.cell.includes(`(${c}=null`) || (x.cell.includes(`forged ${c} `) && x.stored === null)));
+      if (hit) return { ok: true, how: `with ${set.map((x) => x[0]).join(' + ')} a NULL lands: ${hit.cell}` };
+    }
+    return { ok: false, how: `tried ${attempts.map((a) => a.map((x) => x[0]).join(' + ')).join(' | ')}` };
   };
   for (const m of list) {
     n++;
@@ -328,15 +413,26 @@ async function runMutants(env, makeSpec, { tag, otherSpec, log = () => {}, limit
       ? () => env.admin.query(`select count(*)::int n from pg_policy where polrelid = $1::regclass and polpermissive and polcmd in ($2, '*')`, [`public.${app}__${part0.table}`, { i: 'a', u: 'w', d: 'd' }[part0.name.slice(-1)]]).then((r) => r.rows[0])
       : dedicated && /^guard_no_(in_app|writable)\[(.+)\]$/.test(m.id)
       ? () => env.admin.query(`select coalesce(bool_or(has_function_privilege('anon', p.oid, 'execute')), false) a from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = $1`, [`${app}__${/^guard_no_(?:in_app|writable)\[(.+)\]$/.exec(m.id)[1]}`]).then((r) => r.rows[0])
+      : /^drop_trigger\[(.+?)\.trg_bu\]$/.test(m.id)
+      ? () => env.admin.query(`select (has_any_column_privilege('authenticated', $1::regclass, 'update') or has_any_column_privilege('anon', $1::regclass, 'update')) u,
+                                      exists (select 1 from pg_policy where polrelid = $1::regclass and polpermissive and polcmd in ('w', '*')) p`, [`public.${app}__${/^drop_trigger\[(.+?)\.trg_bu\]$/.exec(m.id)[1]}`]).then((r) => r.rows[0])
       : /^drop_trigger\[(.+?)\.trg_bi\]$/.test(m.id)
       ? () => env.admin.query(`select count(*)::int n from pg_policy where polrelid = $1::regclass and polpermissive and polcmd in ('a', '*')`, [`public.${app}__${/^drop_trigger\[(.+?)\.trg_bi\]$/.exec(m.id)[1]}`]).then((r) => r.rows[0])
       : part0 && part0.name === 'app_builder_open'
       ? () => env.admin.query(`select has_table_privilege('anon', $1::regclass, 'select') s, exists (select 1 from pg_policy where polrelid = $1::regclass and polname = 'app_builder_wall') w`, [`public.${app}__${part0.table}`]).then((r) => r.rows[0])
       : null;
-    try { out = await runOne(original, sql, app, inspect); } catch (e) {
-      res.invalid.push(`${m.id} (database refused it: ${String(e.message).slice(0, 60)})`);
+    try { out = await runOne(original, sql, app, inspect, { always: /^drop_trigger\[.+\.trg_bu\]$/.test(m.id) }); } catch (e) {
+      // never dropped from the score: a mutant the database refused (a broken mutator) or one that applied and then broke the fixture/inspection is a failure to investigate
+      const what = e.phase === 'apply' ? 'the database refused the mutant SQL' : 'the mutant applied, then the matrix run, seed or inspection failed';
+      res.total++; res.survivors.push(`${m.id}: ${what}: ${String(e.message).slice(0, 100)}`);
       continue;
     }
+    if (out.killed && out.inspected && /^drop_trigger\[.+\.trg_bu\]$/.test(m.id) && noClientUpdatePath(out.inspected) && !/\.owner(_acting)?[(:]/.test(out.by || '')) {
+      // asserted control: with no client update path only an owner-role cell (owner: row rules with no acting member; owner_acting: with one) can see trg_bu go; a client cell killing it is unexpected
+      res.total++; res.survivors.push(`${m.id}: control failed: no client update path, yet killed by ${out.by}, not by an owner-role cell`);
+      continue;
+    }
+    if (out.killed && /^drop_trigger\[.+\.trg_bu\]$/.test(m.id)) (res.controls || (res.controls = [])).push(`${m.id} killed by ${out.by}${noClientUpdatePath(out.inspected) ? ' (no client update path)' : ''}`);
     if (out.killed) { res.total++; k.total++; res.killed++; k.killed++; (res.killedIds || (res.killedIds = [])).push(m.id); log(`killed ${m.id} by ${out.by}`); continue; }
 
     // survived: is it provably the same app?
@@ -389,6 +485,12 @@ async function runMutants(env, makeSpec, { tag, otherSpec, log = () => {}, limit
     if (!why && m.kind === 'sql') {
       const tm = /^drop_trigger\[(.+?)\.trg_bi\]$/.exec(m.id);
       if (tm && out.inspected && out.inspected.n === 0) why = 'trigger_moot';
+    }
+    // a required column made optional: covered only when removing the other layer(s) that refuse the NULL as well lets a NULL land in a create cell
+    if (!why && m.kind === 'spec' && /^required_off\[/.test(m.id)) {
+      const cov = await nullCoverage(m, app);
+      if (cov.ok) { why = 'null_covered_by_pair'; m.desc += ` [${cov.how}]`; res.pairsKilled++; }
+      else if (cov.how) m.desc += ` [pair not killed: ${cov.how}]`;
     }
     if (!why && sameOracle) why = 'same_oracle';                  // the oracle sees no difference AND the database run showed none: unobservable by this matrix (not proved: see the report's list)
     if (why) res.equivalent.push({ id: m.id, desc: m.desc, why });

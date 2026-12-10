@@ -61,9 +61,11 @@ function ddlMutants(ctx) {
       // app_builder_open only matters where anon can read the table at all; elsewhere the main wall and the missing anon grant already refuse everything it refuses
       const verbOfFrozen = { app_builder_frozen_i: 'create', app_builder_frozen_u: 'update', app_builder_frozen_d: 'delete' }[w.name];
       const moot = verbOfFrozen && !spec.access.some((a) => a.what === t.name && a.who !== 'nobody' && a.can.includes(verbOfFrozen));
-      const observable = !moot && (w.name !== 'app_builder_open' || spec.access.some((a) => a.what === t.name && a.who === 'anyone'));
+      const serial = /^app_builder_serial_/.test(w.name);
+      const observable = !moot && !serial && (w.name !== 'app_builder_open' || spec.access.some((a) => a.what === t.name && a.who === 'anyone'));
       add('wall_dropped', id(`drop ${w.name}`), observable, [own(`drop policy ${q(w.name)} on ${rel}`)],
-        moot ? `no access line lets anybody ${verbOfFrozen} rows of this table: the write-frozen policy has nothing to restrict`
+        serial ? 'every matrix cell runs SERIALIZABLE, so the fail-closed write assertion cannot be seen there; the concurrency probe drops it and attacks at READ COMMITTED'
+        : moot ? `no access line lets anybody ${verbOfFrozen} rows of this table: the write-frozen policy has nothing to restrict`
           : observable ? undefined : 'nobody reads this table anonymously: the main wall refuses members of a closed app and anon has no SELECT privilege');
     }
     const mainWall = wall.find((w) => w.name === 'app_builder_wall');
@@ -92,17 +94,18 @@ function ddlMutants(ctx) {
       // every table's insert trigger forces created_at, and every update trigger limits the columns: behaviour changes either way
       // ... unless no client may write that way at all (no access line with that verb): the trigger only acts on client writes
       const verb = tr.name === 'trg_bu' ? 'update' : 'create';
-      const live = writable(t.name, verb);
-      const why = live ? undefined : `no access line lets anybody ${verb} rows of this table: the trigger only acts on client writes`;
+      const live = tr.invariant ? false : writable(t.name, verb);
+      const why = tr.invariant ? 'a commit-time invariant check: the matrix rolls every cell back, so it never reaches commit; scripts/data-spec-concurrency-probe.js attacks and mutates it' : live ? undefined : `no access line lets anybody ${verb} rows of this table: the trigger only acts on client writes`;
       add('trigger_dropped', id(`drop trigger ${tr.name}`), live, [own(`drop trigger ${q(tr.name)} on ${rel}`)], why);
       add('trigger_disabled', id(`disable trigger ${tr.name}`), live, [own(`alter table ${rel} disable trigger ${q(tr.name)}`)], why);
     }
   }
   for (const f of triggerFns) {
     const tm = /^trg_(.+)_(bi|bu|lim)$/.exec(f);
-    const live = !tm || writable(tm[1], tm[2] === 'bu' ? 'update' : 'create');
+    const isInv = /_inv_.+_[pc]$/.test(f);
+    const live = isInv ? false : (!tm || writable(tm[1], tm[2] === 'bu' ? 'update' : 'create'));
     add('trigger_body_changed', `${f}: body replaced by "return new"`, live,
-      [own(`create or replace function ${q(app)}.${q(f)}() returns trigger language plpgsql security invoker set search_path = pg_catalog, pg_temp as $b$ begin return new; end $b$`)]);
+      [own(`create or replace function ${q(app)}.${q(f)}() returns trigger language plpgsql security invoker set search_path = pg_catalog, pg_temp as $b$ begin return new; end $b$`)], isInv ? 'a commit-time invariant check: the matrix rolls every cell back, so it never reaches commit; scripts/data-spec-concurrency-probe.js attacks and mutates it' : undefined);
   }
   for (const h of helpers) {
     const types = h.args.map((x) => x[1]).join(', ');
@@ -112,8 +115,8 @@ function ddlMutants(ctx) {
     // a parent rule whose inner rule is `all` only says "the parent row exists", which the foreign key already guarantees: the constant `true` is the same rule
     const rel = h.kind === 'chk' && h.ret === 'pg_catalog.bool' && /and true\)/i.test(h.body) && /from public\."?[a-z0-9_]+__([a-z0-9_]+)"? x/i.exec(h.body);
     const parentAll = !!rel && spec.tables.some((t2) => t2.columns.some((c) => c.type === 'ref' && c.ref.table === rel[1]));
-    add('helper_body_changed', `${h.name}: body replaced by a constant`, !parentAll,
-      [own(`create or replace function ${def} returns ${h.ret} language sql ${h.volatile ? 'volatile' : 'stable'} security ${h.invoker ? 'invoker' : 'definer'} set search_path = pg_catalog, pg_temp begin atomic ${constant}; end`)], parentAll ? 'the parent rule is `all` and the foreign key already guarantees that the parent exists' : undefined);
+    add('helper_body_changed', `${h.name}: body replaced by a constant`, h.kind === 'inv' ? false : !parentAll,
+      [own(`create or replace function ${def} returns ${h.ret} language sql ${h.volatile ? 'volatile' : 'stable'} security ${h.invoker ? 'invoker' : 'definer'} set search_path = pg_catalog, pg_temp begin atomic ${constant}; end`)], h.kind === 'inv' ? 'a commit-time invariant check: the matrix rolls every cell back, so it never reaches commit; scripts/data-spec-concurrency-probe.js attacks and mutates it' : parentAll ? 'the parent rule is `all` and the foreign key already guarantees that the parent exists' : undefined);
     add('helper_security_invoker', `${h.name}: SECURITY ${h.invoker ? 'DEFINER' : 'INVOKER'}`, 'maybe', [own(`alter function ${sig} security ${h.invoker ? 'definer' : 'invoker'}`)]);
     add('helper_owner_changed', `${h.name}: owner changed to the admin role`, 'maybe', [adm(`alter function ${sig} owner to current_user`)]);
     add('helper_search_path_changed', `${h.name}: search_path changed`, false, [own(`alter function ${sig} set search_path = public, pg_temp`)], 'the body is schema-qualified; the path is only a hijack surface and nothing in the matrix plants objects in it');

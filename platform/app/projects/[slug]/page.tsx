@@ -7,7 +7,10 @@ import { getAdminClient, projectWriter } from '@/lib/supabase/admin';
 import { isMissingModelColumn, modelColumnMissing, noteModelColumnMissing } from '@/lib/project-model';
 import { deviceFeedOf, publicFeed, readProjectSpec, REASON_SERVER_SETUP } from '@/lib/device-link';
 import { resolveProjectDir } from '@/lib/generated-projects';
+import { validateSheet } from '@/lib/design-sheet';
+import { hasKitPreview, KIT_PREVIEW_PATH, loadMoods } from '@/lib/sheet-moods';
 import { ProjectWorkspace } from './project-workspace';
+import { PROJECT_LIST_COLUMNS, PROJECT_PAGE_SIZE } from './project-list';
 
 // Only what the workspace renders. This row is serialised into the page, and
 // `*` used to ship last_error (raw generator output with server paths) and
@@ -36,9 +39,10 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
     supabase.from('platform_projects').select(WORKSPACE_COLUMNS).eq('slug', slug).single(),
     supabase
       .from('platform_projects')
-      .select('slug, app_name, status, mode, messages')
+      .select(PROJECT_LIST_COLUMNS)
       .order('created_at', { ascending: false })
-      .limit(30),
+      .order('slug', { ascending: false })
+      .limit(PROJECT_PAGE_SIZE + 1),
   ]);
 
   if (!project) notFound();
@@ -59,7 +63,8 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
   // key) but the project is a device app - the generator writes
   // src/lib/device-config.ts only for those - the panel still shows, with
   // the reason, instead of disappearing.
-  const deviceFeed = writer ? deviceFeedOf((await readProjectSpec(writer, userData.user.id, slug)).spec) : null;
+  const spec = writer ? (await readProjectSpec(writer, userData.user.id, slug)).spec : null;
+  const deviceFeed = deviceFeedOf(spec);
   const projectDir = deviceFeed ? null : resolveProjectDir(slug);
   const deviceUnavailable =
     projectDir && fs.existsSync(path.join(projectDir, 'src', 'lib', 'device-config.ts'))
@@ -74,20 +79,36 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
   // an entry called "새 프로젝트" in the sidebar right under a button of the
   // same name, for something the user had not made yet. It appears once it
   // has a conversation, which is the point at which it is a real project.
-  const listed = (projects ?? [])
-    .filter((p) => p.app_name || (Array.isArray(p.messages) && p.messages.length > 0))
-    .map(({ slug, app_name, status, mode }) => ({ slug, app_name, status, mode }));
+  // One extra row was asked for only to know whether older projects exist.
+  const firstPage = (projects ?? []).slice(0, PROJECT_PAGE_SIZE);
+  const lastRow = firstPage[firstPage.length - 1];
+  const moreAfter =
+    (projects?.length ?? 0) > PROJECT_PAGE_SIZE && lastRow ? { created_at: lastRow.created_at, slug: lastRow.slug } : null;
+  const listed = firstPage
+    .filter((p) => p.app_name || p.first_request)
+    .map(({ slug, app_name, status, mode, first_request }) => ({ slug, app_name, status, mode, first_request }));
+
+  // The design sheet (설계서), from the same server-only spec: editable while
+  // planned, read-only once the app exists. Only the checked sheet and its
+  // version reach the page, never the rest of the spec.
+  const moods = loadMoods();
+  const sheet = validateSheet(spec?.sheet, { moods }).sheet;
+  const sheetVersion = typeof spec?.sheetVersion === 'number' && Number.isInteger(spec.sheetVersion) ? spec.sheetVersion : 1;
 
   const email = userData.user?.email ?? '';
   return (
     <ProjectWorkspace
       initialProject={project}
       projects={listed}
+      moreAfter={moreAfter}
       accountLabel={email ? email.split('@')[0] : '내 계정'}
       storedModel={generationModel}
       userKey={userData.user.id}
       deviceFeed={deviceFeed ? publicFeed(deviceFeed) : null}
       deviceUnavailable={deviceUnavailable}
+      sheet={sheet ? { sheet, version: sheetVersion } : null}
+      moods={moods}
+      kitPreview={hasKitPreview() ? KIT_PREVIEW_PATH : null}
     />
   );
 }

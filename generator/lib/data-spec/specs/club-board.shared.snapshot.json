@@ -66,7 +66,7 @@
    "leakproof": false,
    "volatility": "v",
    "acl_default": false,
-   "definition_md5": "fc1a26306dc8ddc7dba14d03f0531816"
+   "definition_md5": "9dade8ee11b9cfe6b8338238c0b15620"
   },
   "club.trg_posts_bu()": {
    "acl": [
@@ -89,7 +89,7 @@
    "leakproof": false,
    "volatility": "v",
    "acl_default": false,
-   "definition_md5": "13305274cd07553acbdf90a017492a4e"
+   "definition_md5": "8c3e4bbe79569f16486460e69d50f806"
   },
   "club.chk_posts_1(uuid)": {
    "acl": [
@@ -140,7 +140,7 @@
    "leakproof": false,
    "volatility": "v",
    "acl_default": false,
-   "definition_md5": "7a3bb34bc1c02831f5ab4e41a7aab0de"
+   "definition_md5": "9164193291c790d4a6236d51eaecc1fc"
   },
   "club.trg_comments_bu()": {
    "acl": [
@@ -163,7 +163,7 @@
    "leakproof": false,
    "volatility": "v",
    "acl_default": false,
-   "definition_md5": "fc4bfa0fe9d73a60d6aad3a2d9ac3989"
+   "definition_md5": "4bdca81e6ebd1847de51808633fdc08f"
   }
  },
  "relations": {
@@ -338,6 +338,36 @@
      ],
      "( SELECT app_builder.app_open('club'::text) AS app_open)",
      null
+    ],
+    [
+     "app_builder_serial_d",
+     "d",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.is_serializable() AS is_serializable)",
+     null
+    ],
+    [
+     "app_builder_serial_i",
+     "a",
+     false,
+     [
+      "public"
+     ],
+     null,
+     "( SELECT app_builder.is_serializable() AS is_serializable)"
+    ],
+    [
+     "app_builder_serial_u",
+     "w",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.is_serializable() AS is_serializable)",
+     "( SELECT app_builder.is_serializable() AS is_serializable)"
     ],
     [
      "app_builder_wall",
@@ -617,6 +647,36 @@
      ],
      "( SELECT app_builder.app_open('club'::text) AS app_open)",
      null
+    ],
+    [
+     "app_builder_serial_d",
+     "d",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.is_serializable() AS is_serializable)",
+     null
+    ],
+    [
+     "app_builder_serial_i",
+     "a",
+     false,
+     [
+      "public"
+     ],
+     null,
+     "( SELECT app_builder.is_serializable() AS is_serializable)"
+    ],
+    [
+     "app_builder_serial_u",
+     "w",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.is_serializable() AS is_serializable)",
+     "( SELECT app_builder.is_serializable() AS is_serializable)"
     ],
     [
      "app_builder_wall",

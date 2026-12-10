@@ -85,5 +85,13 @@ export function projectStateFiles(slug: string): string[] | null {
     );
   }
   files.push(path.join(STATE_DIR, 'logs', `apk-${slug}.log`));
+  // The dashboard's pause flag and change history (lib/app-dashboard.ts).
+  files.push(dashboardStatePath(slug)!);
   return files;
+}
+
+/** The dashboard's state file for this project, or null for an invalid slug. */
+export function dashboardStatePath(slug: string): string | null {
+  if (!isValidSlug(slug)) return null;
+  return path.join(STATE_DIR, 'dashboard', `${slug}.json`);
 }

@@ -12,6 +12,7 @@ import {
   verifyPreviewToken,
   warnIfPreviewSharesOrigin,
 } from '@/lib/preview-origin';
+import { isAppPaused, pausedPreviewPage } from '@/lib/app-dashboard-state';
 
 const CONTENT_TYPES: Record<string, string> = {
   '.html': 'text/html',
@@ -90,6 +91,16 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
     if (!userData.user) return errorResponse('Not signed in', 401, headers);
     const { data: project } = await supabase.from('platform_projects').select('slug').eq('slug', slug).maybeSingle();
     if (!project) return errorResponse('Project not found', 404, headers);
+  }
+
+  // Paused from the dashboard (lib/app-dashboard-state.ts): a page load gets
+  // the "paused" page, anything else is refused, until the owner resumes.
+  if (isAppPaused(slug)) {
+    const ext = path.extname(subPath[subPath.length - 1] ?? '');
+    if (!ext || ext === '.html') {
+      return new NextResponse(pausedPreviewPage(), { status: 503, headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' } });
+    }
+    return errorResponse('App is paused', 503, headers);
   }
 
   const distDir = path.join(projectDir, 'dist');

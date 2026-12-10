@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const dist = join(root, 'dist');
-const shots = join(root, 'shots');
+const shots = process.env.SHOTS_DIR ?? join(root, 'shots');
 mkdirSync(shots, { recursive: true });
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.ttf': 'font/ttf' };
 const server = createServer((req, res) => {
@@ -131,9 +131,9 @@ const results = [];
 const check = (name, ok) => { results.push(`${ok ? 'ok  ' : 'FAIL'} ${name}`); };
 await show('cafe', 'clean', 'light');
 await setSize(844);
-check('cafe starts with 3개 in the bar', (await text()).includes('3개 · '));
+check('cafe starts with 3개 in the bar', (await text()).includes('3개') && (await text()).includes('13,800원'));
 await click(`document.querySelector('[aria-label$="수량 늘리기"]')`);
-check('stepper plus: bar shows 4개', (await text()).includes('4개 · '));
+check('stepper plus: bar shows 4개', (await text()).includes('4개') && (await text()).includes('19,600원'));
 await click(`[...document.querySelectorAll('[role=button]')].find(e => e.getAttribute('aria-label') === '주문하기')`);
 await sleep(600);
 check('order button opens the sheet', (await text()).includes('내 주문'));
@@ -144,7 +144,7 @@ check('confirm empties the cart and shows an undo toast', (await text()).include
 await click(`[...document.querySelectorAll('[role=button]')].find(e => e.getAttribute('aria-label') === '되돌리기')`);
 check('undo restores 4개', (await text()).includes('4개'));
 await show('board-form', 'clean', 'light');
-check('form shows the error and the disabled reason', (await text()).includes('제목을 한 글자 이상') && (await text()).includes('제목을 입력하면 올릴 수 있어요'));
+check('form shows the disabled reason and no error before typing', !(await text()).includes('제목을 한 글자 이상') && (await text()).includes('제목을 입력하면 올릴 수 있어요'));
 await ev(`(() => { const i = document.querySelector('input[aria-label="제목"]'); i.focus(); })()`);
 await call('Input.insertText', { text: '송년회 안내' }); await sleep(300);
 check('typing a title clears the error', !(await text()).includes('제목을 한 글자 이상'));

@@ -66,7 +66,7 @@
    "leakproof": false,
    "volatility": "v",
    "acl_default": false,
-   "definition_md5": "ce7e00681b43b52bad950c48df35c927"
+   "definition_md5": "41ececaf164ebd5003ff55dd84874a38"
   },
   "ledger.trg_books_bu()": {
    "acl": [
@@ -89,7 +89,7 @@
    "leakproof": false,
    "volatility": "v",
    "acl_default": false,
-   "definition_md5": "5405120038825a3fe1f2ca6ede975f62"
+   "definition_md5": "cba4417fc24725120ce12980990f6e5f"
   },
   "ledger.trg_entries_bi()": {
    "acl": [
@@ -112,7 +112,7 @@
    "leakproof": false,
    "volatility": "v",
    "acl_default": false,
-   "definition_md5": "dfac9f99e0c3ac16f5d391e5bfad68d7"
+   "definition_md5": "5a11a4be6e49c7000956279708150751"
   },
   "ledger.trg_entries_bu()": {
    "acl": [
@@ -135,7 +135,7 @@
    "leakproof": false,
    "volatility": "v",
    "acl_default": false,
-   "definition_md5": "b140fcc801af1c503201c1c956cc765c"
+   "definition_md5": "e937fdf4a5cd1fc167847d3aaa7e32ff"
   },
   "ledger.chk_books_1(uuid)": {
    "acl": [
@@ -186,7 +186,7 @@
    "leakproof": false,
    "volatility": "v",
    "acl_default": false,
-   "definition_md5": "8438d1edae3018683c9e3400a08d19d5"
+   "definition_md5": "0e01a28a0c4e1758fac674f5ccee9d6e"
   },
   "ledger.trg_accounts_bu()": {
    "acl": [
@@ -209,7 +209,7 @@
    "leakproof": false,
    "volatility": "v",
    "acl_default": false,
-   "definition_md5": "4fe0bafdf0e7f2b7c4d97bf6522da076"
+   "definition_md5": "56e2e084a96835bb9d9435f9587f7e91"
   },
   "ledger.chk_accounts_2(uuid)": {
    "acl": [
@@ -288,7 +288,30 @@
    "leakproof": false,
    "volatility": "v",
    "acl_default": false,
-   "definition_md5": "d3ea138697af25e95d445fcf9766cbbe"
+   "definition_md5": "4d219a522e7c51064f51aab0c5013dc7"
+  },
+  "ledger.trg_book_members_bu()": {
+   "acl": [
+    [
+     "app_ledger_owner",
+     "EXECUTE",
+     false
+    ]
+   ],
+   "kind": "f",
+   "lang": "plpgsql",
+   "owner": "app_ledger_owner",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ],
+   "strict": false,
+   "definer": false,
+   "returns": "trigger",
+   "parallel": "u",
+   "leakproof": false,
+   "volatility": "v",
+   "acl_default": false,
+   "definition_md5": "fbfc2f2571ce96ca276db13cead9fb03"
   },
   "ledger.mem_book_members_1(uuid)": {
    "acl": [
@@ -344,7 +367,7 @@
    "leakproof": false,
    "volatility": "v",
    "acl_default": false,
-   "definition_md5": "3ab55239673fa900a5965b1ca965d46c"
+   "definition_md5": "eb991fac0af5f4e6d9f3fa3ea08f6d11"
   },
   "public.ledger__transfer(uuid, uuid, bigint)": {
    "acl": [
@@ -372,7 +395,7 @@
    "leakproof": false,
    "volatility": "v",
    "acl_default": false,
-   "definition_md5": "fb9b01316f59087f99b50c69ea6cf34e"
+   "definition_md5": "4b4083141ccb17ce39b4f56d8035c26c"
   }
  },
  "relations": {
@@ -538,6 +561,36 @@
      ],
      "( SELECT app_builder.app_open('ledger'::text) AS app_open)",
      null
+    ],
+    [
+     "app_builder_serial_d",
+     "d",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.is_serializable() AS is_serializable)",
+     null
+    ],
+    [
+     "app_builder_serial_i",
+     "a",
+     false,
+     [
+      "public"
+     ],
+     null,
+     "( SELECT app_builder.is_serializable() AS is_serializable)"
+    ],
+    [
+     "app_builder_serial_u",
+     "w",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.is_serializable() AS is_serializable)",
+     "( SELECT app_builder.is_serializable() AS is_serializable)"
     ],
     [
      "app_builder_wall",
@@ -916,6 +969,36 @@
      null
     ],
     [
+     "app_builder_serial_d",
+     "d",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.is_serializable() AS is_serializable)",
+     null
+    ],
+    [
+     "app_builder_serial_i",
+     "a",
+     false,
+     [
+      "public"
+     ],
+     null,
+     "( SELECT app_builder.is_serializable() AS is_serializable)"
+    ],
+    [
+     "app_builder_serial_u",
+     "w",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.is_serializable() AS is_serializable)",
+     "( SELECT app_builder.is_serializable() AS is_serializable)"
+    ],
+    [
      "app_builder_wall",
      "*",
      false,
@@ -1249,6 +1332,36 @@
      null
     ],
     [
+     "app_builder_serial_d",
+     "d",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.is_serializable() AS is_serializable)",
+     null
+    ],
+    [
+     "app_builder_serial_i",
+     "a",
+     false,
+     [
+      "public"
+     ],
+     null,
+     "( SELECT app_builder.is_serializable() AS is_serializable)"
+    ],
+    [
+     "app_builder_serial_u",
+     "w",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.is_serializable() AS is_serializable)",
+     "( SELECT app_builder.is_serializable() AS is_serializable)"
+    ],
+    [
      "app_builder_wall",
      "*",
      false,
@@ -1470,6 +1583,36 @@
      null
     ],
     [
+     "app_builder_serial_d",
+     "d",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.is_serializable() AS is_serializable)",
+     null
+    ],
+    [
+     "app_builder_serial_i",
+     "a",
+     false,
+     [
+      "public"
+     ],
+     null,
+     "( SELECT app_builder.is_serializable() AS is_serializable)"
+    ],
+    [
+     "app_builder_serial_u",
+     "w",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.is_serializable() AS is_serializable)",
+     "( SELECT app_builder.is_serializable() AS is_serializable)"
+    ],
+    [
      "app_builder_wall",
      "*",
      false,
@@ -1516,6 +1659,12 @@
      "O",
      "CREATE TRIGGER trg_bi BEFORE INSERT ON public.ledger__book_members FOR EACH ROW EXECUTE FUNCTION ledger.trg_book_members_bi()",
      "ledger.trg_book_members_bi"
+    ],
+    [
+     "trg_bu",
+     "O",
+     "CREATE TRIGGER trg_bu BEFORE UPDATE ON public.ledger__book_members FOR EACH ROW EXECUTE FUNCTION ledger.trg_book_members_bu()",
+     "ledger.trg_book_members_bu"
     ]
    ],
    "view_def": null,

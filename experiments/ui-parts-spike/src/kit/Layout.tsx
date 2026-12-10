@@ -2,6 +2,10 @@ import React from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, View, ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTokens } from './TokenProvider';
+import { Text } from './Text';
+import { IconButton, TextAction } from './Buttons';
+import { ChevronLeft } from 'lucide-react-native';
+import type { LucideIcon } from 'lucide-react-native';
 import type { SpaceStep } from './tokens';
 
 export type StackProps = {
@@ -47,12 +51,62 @@ export function Spacer({ size }: SpacerProps) {
 }
 
 export type DividerProps = {
-  /** Start the line after the screen padding. @default false */
+  /** Start the line after the side padding (true), or at the edge (false). Leave empty for the default of the place it is used. @default false */
   inset?: boolean;
 };
 export function Divider({ inset }: DividerProps) {
   const t = useTokens();
-  return <View aria-hidden style={{ height: t.mood.elevation === 0 ? 2 : 1, backgroundColor: t.c.hairline, marginLeft: inset ? t.s.lg : 0 }} />;
+  return <View aria-hidden style={{ height: 1, backgroundColor: t.c.hairline, marginLeft: inset ? t.s.lg : 0 }} />;
+}
+
+export type ScreenHeaderProps = {
+  /** Small line above the title: the place or section. */
+  overline?: string;
+  /** The one big title of the screen. */
+  title: string;
+  /** One round icon button on the right: search, cart, settings. */
+  action?: { icon: LucideIcon; label: string; onPress: () => void };
+  /** Line under the title, muted. */
+  subtitle?: string;
+};
+
+/** Top of a main screen: overline, big title, one round action. */
+export function ScreenHeader({ overline, title, subtitle, action }: ScreenHeaderProps) {
+  const t = useTokens();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: t.s.md }}>
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        {overline ? <Text variant="sub" color="textMuted">{overline}</Text> : null}
+        <Text variant="display" heading>{title}</Text>
+        {subtitle ? <Text variant="sub" color="textMuted">{subtitle}</Text> : null}
+      </View>
+      {action ? <IconButton icon={action.icon} accessibilityLabel={action.label} onPress={action.onPress} variant="tonal" round /> : null}
+    </View>
+  );
+}
+
+export type TopBarProps = {
+  title: string;
+  /** Back arrow on the left. */
+  onBack?: () => void;
+  /** One text action on the right: "임시 저장". */
+  action?: { label: string; onPress: () => void };
+};
+
+/** Top bar of a detail or form screen: back, centred title, one text action. 44 high. */
+export function TopBar({ title, onBack, action }: TopBarProps) {
+  const t = useTokens();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: t.minTouch, marginHorizontal: -t.s.sm }}>
+      <View style={{ width: 88, alignItems: 'flex-start' }}>
+        {onBack ? <IconButton icon={ChevronLeft} accessibilityLabel="뒤로 가기" onPress={onBack} /> : null}
+      </View>
+      <View style={{ flex: 1, alignItems: 'center' }}><Text variant="headline" align="center" heading lines={1}>{title}</Text></View>
+      <View style={{ width: 88, alignItems: 'flex-end' }}>
+        {action ? <TextAction label={action.label} onPress={action.onPress} /> : null}
+      </View>
+    </View>
+  );
 }
 
 export type ScreenProps = {
@@ -61,17 +115,17 @@ export type ScreenProps = {
   scroll?: boolean;
   /** Pinned below the content, above the keyboard and home indicator: a <BottomBar>. */
   footer?: React.ReactNode;
-  /** Space between direct children. @default "lg" */
+  /** Space between direct children. @default "xl" */
   gap?: SpaceStep;
   /** Side padding of the content. @default true */
   padded?: boolean;
 };
 
 /** One per screen: safe area, scrolling, keyboard avoidance, centred readable width. */
-export function Screen({ children, scroll = true, footer, gap = 'lg', padded = true }: ScreenProps) {
+export function Screen({ children, scroll = true, footer, gap = 'xl', padded = true }: ScreenProps) {
   const t = useTokens();
   const ins = useSafeAreaInsets();
-  const inner: ViewStyle = { width: '100%', maxWidth: t.maxContent, alignSelf: 'center', gap: t.s[gap], paddingHorizontal: padded ? t.s.lg : 0, paddingTop: t.s.lg, paddingBottom: t.s.xl };
+  const inner: ViewStyle = { width: '100%', maxWidth: t.maxContent, alignSelf: 'center', gap: t.s[gap], paddingHorizontal: padded ? t.gutter : 0, paddingTop: t.s.md, paddingBottom: t.s.xl };
   return (
     <KeyboardAvoidingView
       enabled={Platform.OS !== 'web'}

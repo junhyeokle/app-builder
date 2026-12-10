@@ -22,7 +22,15 @@
 // the validator() below is a deterministic (non-LLM) backstop for exactly
 // that, not a replacement for the model's own judgment on everything else.
 //
-// Usage: node freeform-analyze.js <projectId> "<message>" [--json]
+// Usage: node freeform-analyze.js <projectId> "<message>" [--plan] [--sheet-file=<path>] [--json]
+//        node freeform-analyze.js <projectId> "<message>" --build --sheet-file=<path> [--json]
+//
+// --plan (the platform's mode): a finalize does not build. It makes the
+// design sheet (lib/design-sheet.js, one more chat-model call), keeps the
+// session and the agreed plan, and returns { type: 'plan', sheet, ... }. With
+// --sheet-file (the creator's current sheet) the turn is a change to that
+// sheet. --build then builds from the kept plan and the sheet in
+// --sheet-file (no chat-model call); its result is the finalize result below.
 // Session state (chat history + requirement state) persists to
 // sessions/freeform-<projectId>.json in the state dir (lib/state-paths.js) between invocations, same reason as
 // analyze.js (no long-lived interactive process in this environment).
@@ -38,7 +46,8 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { assertValidSlug } = require('./lib/slug');
-const { sessionReadPath, sessionWritePath, removeSession, beginTurn, recoverTurn, writeFileAtomic } = require('./lib/state-paths');
+const { sessionReadPath, sessionWritePath, removeSession, beginTurn, recoverTurn, writeFileAtomic, planPath } = require('./lib/state-paths');
+const designSheet = require('./lib/design-sheet');
 const coreGaps = require('./lib/core-gaps');
 const { setProgress } = require('./lib/progress');
 const { generateText, resolveModel, reportUsageOnExit, llmUsage, absorbChildUsage } = require('./lib/llm');
@@ -58,6 +67,7 @@ const {
   withoutUnaskedPayment,
 } = require('./lib/payment-policy');
 const { capTurns, userRequestSection, missingLabels, withoutUndeliveredPromises, USER_REQUEST_CAP } = require('./lib/user-request');
+const PLAN_UPDATE_NOTE = `[system note, not from the user] The creator already has a design sheet for this app (nothing is built until they press build on it) and is now asking for a change to it. If the change needs no new high-relevance decision from them, finalize again right away (===DESCRIPTION=== with the change folded in) - do not ask whether to build. If it does need such a decision, ask about it in ===QUESTION=== mode.`;
 const USER_REQUEST_CAP_TEXT = `${USER_REQUEST_CAP.toLocaleString('en')} characters`;
 const {
   deviceFeedProblems,
@@ -128,6 +138,7 @@ ${coreGaps.GAP_PROMPT_RULE}
 Critical conversational rules (this is what actually gets shown to the user, so it matters most):
 - NEVER silently decide a high-relevance item on your own and NEVER info-dump multiple inferred needs at once.
 - Pick the single most important or most uncertain HIGH-relevance item first - weighing both "how central is this to what they described" and "how likely a non-technical founder is to have never considered this" (location and abuse-prevention are classic examples people forget).
+- Write plain sentences: no markdown (no **bold**, no # headings, no bullet or numbered lists), short paragraphs at most.
 - Explain it in completely non-technical, plain language (no jargon like "DB", "서버", "웹소켓", "API", "state" - describe the real-world implication instead).
 - Ask ONE clear, concrete confirming question about it, and feel free to propose your own suggestion/opinion like a teammate would, not just a neutral question.
 - Medium/low relevance items do NOT need to be asked about at all - default them to your best judgment (usually not_required unless the request clearly implies otherwise) and just mention the assumption candidly in the final note, framed like a teammate explaining a judgment call, not a disclaimer.
@@ -235,7 +246,10 @@ async function sendTurn(model, history, message) {
     model,
     role: 'chat',
     system: SYSTEM_PROMPT,
-    history,
+    // A copy: the Gemini SDK's chat session appends the turn to the array it
+    // is given, and this function appends it itself below - passing
+    // `history` stored every turn twice (seen 2026-12-10).
+    history: [...history],
     prompt: message,
     onRetry: (waitMs) => console.log(`  (busy, retrying in ${waitMs / 1000}s...)`),
   });
@@ -256,12 +270,12 @@ let generationFinished = false;
 // turn (lib/state-paths.js beginTurn): the platform drops the cancelled
 // message, so the next turn must not see it either.
 let turn = null;
-// The user-request file handed to freeform.js; removed on cancel too.
-let requestFileToRemove = null;
+// The user-request (and design sheet) files handed to freeform.js; removed on cancel too.
+const filesToRemove = [];
 for (const signal of ['SIGTERM', 'SIGINT']) {
   process.on(signal, () => {
     if (generationFinished) return;
-    if (requestFileToRemove) fs.rmSync(requestFileToRemove, { force: true });
+    for (const file of filesToRemove) fs.rmSync(file, { force: true });
     try {
       turn?.restore();
     } catch (err) {
@@ -277,7 +291,11 @@ async function main() {
   // --gap-choice=<id>: what a choice BUTTON sent, next to the message (the
   // platform's structured channel; typed text never carries it).
   // Read only AFTER the slug and the message, so a typed message can never be it.
-  const gapChoiceArg = rawArgs.slice(2).find((a) => a.startsWith('--gap-choice='));
+  const options = rawArgs.slice(2);
+  const gapChoiceArg = options.find((a) => a.startsWith('--gap-choice='));
+  const planMode = options.includes('--plan');
+  const buildMode = options.includes('--build');
+  const sheetFileArg = options.find((a) => a.startsWith('--sheet-file='));
   const args = rawArgs.slice(0, 2);
   const [projectId, userMessage] = args;
 
@@ -297,6 +315,34 @@ async function main() {
 
   // An earlier turn killed outright left its journal: back to before it.
   if (recoverTurn(projectId, 'freeform')) console.error('Restored the conversation from before an interrupted earlier turn.');
+
+  // The creator's sheet, checked again here: whatever wrote the file, only a
+  // valid sheet goes on (to the model as the previous sheet, or to the build).
+  const moods = designSheet.loadMoods();
+  let givenSheet = null;
+  if (sheetFileArg) {
+    let raw;
+    try {
+      raw = JSON.parse(fs.readFileSync(sheetFileArg.slice('--sheet-file='.length), 'utf8'));
+    } catch (err) {
+      console.error(`--sheet-file is not readable JSON: ${err.message}`);
+      process.exit(1);
+    }
+    const { sheet, errors } = designSheet.validateSheet(raw, { moods });
+    if (!sheet) {
+      console.error(`--sheet-file is not a usable design sheet: ${errors.join('; ')}`);
+      process.exit(1);
+    }
+    givenSheet = sheet;
+  }
+  if (buildMode) {
+    if (!givenSheet) {
+      console.error('--build needs --sheet-file');
+      process.exit(1);
+    }
+    await buildFromPlan({ projectId, asJson, sheet: givenSheet });
+    return;
+  }
   // The model (APP_BUILDER_CHAT_MODEL, validated) before any work. A
   // discovery turn is "read the checklist state and ask the next question":
   // the chat role, not the generation model (running the generation model
@@ -389,7 +435,12 @@ async function main() {
     forgetOldIdea();
   }
 
-  let replyText = await sendTurn(model, updatedHistory, userMessage);
+  // A change to an existing sheet: the model is told, for this call only,
+  // to fold the change in and finalize again instead of asking to build;
+  // the stored history keeps the creator's own words.
+  const updatingSheet = planMode && givenSheet !== null;
+  let replyText = await sendTurn(model, updatedHistory, updatingSheet ? `${PLAN_UPDATE_NOTE}\n\n${userMessage}` : userMessage);
+  if (updatingSheet) updatedHistory[updatedHistory.length - 2] = { role: 'user', parts: [{ text: userMessage }] };
   let parsed = parseReply(replyText);
 
   // Device backstop for a QUESTION: a device app's reply must never ask for
@@ -460,7 +511,8 @@ async function main() {
       model,
       role: 'chat',
       system: SYSTEM_PROMPT,
-      history: updatedHistory,
+      // A copy, as in sendTurn: this re-check must leave the history alone.
+      history: [...updatedHistory],
       prompt: coreGaps.RECHECK_PROMPT,
       onRetry: (waitMs) => console.log(`  (busy, retrying in ${waitMs / 1000}s...)`),
     });
@@ -501,21 +553,179 @@ async function main() {
     return;
   }
 
-  // type === 'finalize' -> discovery done, hand off to freeform.js's actual
-  // build step with the synthesized technical description.
+  // type === 'finalize' -> discovery done.
+  if (planMode) {
+    await makePlan({
+      projectId,
+      asJson,
+      model,
+      moods,
+      parsed,
+      gapState,
+      texts,
+      deviceContract,
+      previousSheet: givenSheet,
+      latestMessage: userMessage,
+      history: updatedHistory,
+      structuredChoice,
+    });
+    return;
+  }
+
+  // Without --plan: hand off to freeform.js's actual build step with the
+  // synthesized technical description.
   //
   // The session file is deliberately NOT deleted yet. It used to be cleared
   // here, before the build ran, so a build failure destroyed the whole
   // discovery conversation as well - the user lost both the app AND every
   // answer they had given, and had to start over from scratch. It is cleared
-  // only after a successful build, below.
+  // only after a successful build, in buildAndReport.
   if (!asJson) {
     if (parsed.note) console.log(`AI: ${parsed.note}\n`);
     console.log('--- 합의된 요구사항 (엔지니어링 설명) ---');
     console.log(parsed.description);
     console.log('\n이제 freeform.js로 실제 생성을 진행합니다...\n');
   }
+  await buildAndReport({ projectId, asJson, parsed, gapState, texts, deviceContract, structuredChoice, sheet: null });
+}
 
+// What the platform's chat shows after a plan turn (fixed words: nothing has
+// been built, and the model's NOTE block announces a build).
+const PLAN_NOTE = '이야기한 내용으로 설계서를 만들었어요. 설계서를 보고 고칠 곳은 바로 고친 뒤 "이대로 만들기"를 눌러 주세요. 누르기 전에는 아무것도 만들지 않아요.';
+const PLAN_UPDATED_NOTE = '설계서를 고쳤어요. 바뀐 곳에 "바뀜" 표시를 해 뒀어요.';
+// After a build from the sheet, when the build reported no note of its own.
+const BUILT_FROM_SHEET_NOTE = '설계서대로 앱을 만들었어요. 미리보기에서 확인해 보세요.';
+// A finalize with payment declined: shown on the sheet with the core gaps
+// (the user already agreed, in the conversation, to build without it).
+const PAYMENT_LIMIT = {
+  feature: '앱 안에서 결제하기',
+  whyMissing: '아직 앱 안에서 돈을 받는 기능을 지원하지 않아요',
+  whatYouGetInstead: '결제 화면 없이 만들어요. 앱에서 돈을 받지는 않아요',
+  productChange: 'reduced',
+  confirmedByUser: true,
+};
+
+/** The sheet from one chat-model call (a second one only when the first answer is unusable). */
+async function writeSheet(model, moods, input) {
+  const system = designSheet.sheetSystemPrompt(moods);
+  let prompt = designSheet.sheetUserPrompt(input);
+  let problem = '';
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    let raw = null;
+    try {
+      ({ parsed: raw } = await generateText({
+        model,
+        role: 'chat',
+        system,
+        prompt,
+        json: {},
+        onRetry: (waitMs) => console.log(`  (busy, retrying in ${waitMs / 1000}s...)`),
+      }));
+    } catch (err) {
+      if (!/not valid JSON/.test(err.message)) throw err;
+      problem = err.message;
+    }
+    if (raw) {
+      // Unasked extras come in switched off (lib/design-sheet.js).
+      const off = designSheet.offUnaskedExtras(raw);
+      if (off > 0) console.error(`  design sheet: ${off} unasked extra(s) switched off`);
+      const { sheet, errors, repairs } = designSheet.validateSheet(raw, { moods });
+      if (repairs.length > 0) console.error(`  design sheet repaired: ${repairs.join('; ')}`);
+      if (sheet) {
+        // 해요체 in code; what cannot be rewritten is asked once more, and
+        // the second answer is kept with whatever was rewritten.
+        const polished = designSheet.haeyoSheet(sheet);
+        if (polished.rewritten > 0) console.error(`  design sheet: ${polished.rewritten} text(s) rewritten to 해요체`);
+        if (polished.left.length === 0 || attempt === 2) {
+          if (polished.left.length > 0) console.error(`  design sheet: not 해요체 and not rewritable: ${polished.left.join(' | ')}`);
+          return polished.sheet;
+        }
+        problem = `these sentences are not 해요체: ${polished.left.join(' | ')}`;
+      } else {
+        problem = errors.join('; ');
+      }
+    }
+    prompt = `${designSheet.sheetUserPrompt(input)}\n\nYour previous answer could not be used (${problem}). Answer again with the JSON object only.`;
+  }
+  throw new Error(`Design sheet could not be made: ${problem}`);
+}
+
+// --plan: the finalize becomes a design sheet. Nothing is built; the session,
+// the gap state and the agreed plan are kept for the next turn or for --build.
+async function makePlan({ projectId, asJson, model, moods, parsed, gapState, texts, deviceContract, previousSheet, latestMessage, history, structuredChoice }) {
+  coreGaps.assertBuildAllowed(gapState);
+  await setProgress(projectId, '설계서를 정리하고 있어요...');
+  const recordedGaps = gapState.gaps.map((g) => ({ ...g, confirmedByUser: coreGaps.isAcknowledged(gapState, g) }));
+  const limits = parsed.state?.payment?.status === 'not_available_acknowledged' ? [...recordedGaps, PAYMENT_LIMIT] : recordedGaps;
+
+  const written = designSheet.keepDroppedItems(
+    previousSheet,
+    await writeSheet(model, moods, { texts, description: parsed.description, state: parsed.state, previousSheet, latestMessage })
+  );
+  const { sheet, errors } = designSheet.validateSheet({ ...written, limits, changed: designSheet.changedRefs(previousSheet, written) }, { moods });
+  if (!sheet) throw new Error(`Design sheet could not be made: ${errors.join('; ')}`);
+
+  writeFileAtomic(planPath(projectId), JSON.stringify({ version: 1, description: parsed.description, state: parsed.state, deviceContract }, null, 2));
+  writeFileAtomic(sessionWritePath(projectId, 'freeform'), JSON.stringify(history, null, 2));
+  coreGaps.writeGapState(projectId, gapState);
+  turn.finish();
+
+  const note = previousSheet ? PLAN_UPDATED_NOTE : PLAN_NOTE;
+  if (!asJson) {
+    console.log(`AI: ${note}\n`);
+    console.log(JSON.stringify(sheet, null, 2));
+    return;
+  }
+  console.log(
+    'RESULT_JSON:' +
+      JSON.stringify({
+        type: 'plan',
+        appName: sheet.appName,
+        note,
+        sheet,
+        // As in the build result below: what the platform keeps in the spec.
+        description: gapState.gaps.length > 0 ? `${parsed.description}\n\n${coreGaps.descriptionSection(gapState.gaps)}` : parsed.description,
+        requirementState: parsed.state,
+        userRequest: capTurns(texts),
+        coreGaps: recordedGaps,
+        ...(structuredChoice ? { gapChoiceUsed: structuredChoice } : {}),
+        deviceFeed: deviceContract ? { contract: deviceContract } : null,
+        llmUsage: llmUsage(),
+      })
+  );
+}
+
+// --build: the plan kept by --plan, the creator's sheet, and the conversation
+// as it stands - no model call before freeform.js.
+async function buildFromPlan({ projectId, asJson, sheet }) {
+  const planFile = planPath(projectId);
+  let plan = null;
+  try {
+    plan = JSON.parse(fs.readFileSync(planFile, 'utf8'));
+  } catch {
+    plan = null;
+  }
+  if (!plan || typeof plan.description !== 'string' || !plan.description.trim()) {
+    throw new Error('No plan to build: the design conversation has not finished for this project');
+  }
+  const savedSession = sessionReadPath(projectId, 'freeform');
+  const history = savedSession ? JSON.parse(fs.readFileSync(savedSession, 'utf8')) : [];
+  const { state: gapState, corrupt } = coreGaps.readGapState(projectId);
+  if (corrupt) throw new Error('Refusing to build: the confirmation state could not be read');
+  turn = beginTurn(projectId, 'freeform');
+  await buildAndReport({
+    projectId,
+    asJson,
+    parsed: { description: plan.description, state: plan.state ?? null, note: null },
+    gapState,
+    texts: userTexts(history, null),
+    deviceContract: plan.deviceContract ?? null,
+    structuredChoice: null,
+    sheet,
+  });
+}
+
+async function buildAndReport({ projectId, asJson, parsed, gapState, texts, deviceContract, structuredChoice, sheet }) {
   // The gaps go into the DESCRIPTION so the build constructs exactly the
   // scope the user was told about (and a later modification finds it there),
   // and the last check before freeform.js: no open different_product gap.
@@ -534,8 +744,14 @@ async function main() {
   const missing = missingLabels(texts[0] || '', `${userRequestSection(userRequest)}\n${parsed.description}`);
   if (missing.length > 0) console.error(`  WARNING: named labels missing from the build input: ${missing.join(', ')}`);
   const requestFile = path.join(path.dirname(sessionWritePath(projectId, 'freeform')), `freeform-${projectId}.request.json`);
-  requestFileToRemove = requestFile;
+  filesToRemove.push(requestFile);
   writeFileAtomic(requestFile, JSON.stringify(userRequest));
+  // The creator's sheet (already validated) the same way: a file, not argv.
+  const sheetFile = sheet ? path.join(path.dirname(requestFile), `freeform-${projectId}.sheet.json`) : null;
+  if (sheetFile) {
+    filesToRemove.push(sheetFile);
+    writeFileAtomic(sheetFile, JSON.stringify(sheet));
+  }
 
   let buildResult;
   let generateOk = true;
@@ -546,7 +762,16 @@ async function main() {
     // content that a shell would mangle. Going through argv means neither
     // happens.
     const feedArgs = deviceContract ? [`--device-feed=${JSON.stringify(deviceContract)}`] : [];
-    const output = execFileSync('node', ['freeform.js', projectId, parsed.description, ...feedArgs, `--user-request-file=${requestFile}`, '--json'], {
+    // The sheet's look also goes through freeform.js's design hook
+    // (lib/ui-kit.js uiDesignSection), which pins the kit's mood, scheme and
+    // colour in the root layout; the free-text layout hint stays in the sheet
+    // section of the prompt.
+    const look = sheet?.look;
+    const designArgs = look
+      ? [`--ui-design=${JSON.stringify({ mood: look.mood, scheme: look.scheme === 'system' ? 'auto' : look.scheme, ...(look.primary ? { accent: look.primary } : {}) })}`]
+      : [];
+    const sheetArgs = sheetFile ? [`--sheet-file=${sheetFile}`, ...designArgs] : [];
+    const output = execFileSync('node', ['freeform.js', projectId, parsed.description, ...feedArgs, `--user-request-file=${requestFile}`, ...sheetArgs, '--json'], {
       cwd: __dirname,
       encoding: 'utf8',
       maxBuffer: 1024 * 1024 * 50,
@@ -567,6 +792,7 @@ async function main() {
     buildResult = { error: output.toString().slice(-2000) };
   } finally {
     fs.rmSync(requestFile, { force: true });
+    if (sheetFile) fs.rmSync(sheetFile, { force: true });
   }
 
   // Only now is the conversation safe to discard. On failure it stays, so the
@@ -586,7 +812,9 @@ async function main() {
           appName: buildResult?.appName,
           // 'passed' / 'skipped: no browser' / ... from freeform.js.
           loadCheck: buildResult?.loadCheck,
-          note: parsed.note,
+          // Built from a sheet: the build's own note (the discovery's NOTE was
+          // shown when the sheet was made).
+          note: sheet ? withoutUndeliveredPromises(typeof buildResult?.note === 'string' ? buildResult.note : '') || BUILT_FROM_SHEET_NOTE : parsed.note,
           error: buildResult?.error,
           // The synthesized requirements are returned so the platform can
           // persist them. Until now they existed only inside this process:

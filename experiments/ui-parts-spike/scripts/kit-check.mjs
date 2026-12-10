@@ -54,6 +54,7 @@ for (const [key, mood] of Object.entries(MOODS)) {
       ['onPrimary/primary', p.onPrimary, p.primary, TEXT], ['onDanger/danger', p.onDanger, p.danger, TEXT],
       ['primary/bg (text)', p.primary, p.bg, TEXT], ['primary/surface (text)', p.primary, p.surface, TEXT],
       ['danger/bg (text)', p.danger, p.bg, TEXT], ['danger/surface (text)', p.danger, p.surface, TEXT],
+      ['onInverse/inverse', p.onInverse, p.inverse, TEXT],
       ['border/bg', p.border, p.bg, UI], ['border/surface', p.border, p.surface, UI],
       ['focus/bg', p.focus, p.bg, UI], ['focus/surface', p.focus, p.surface, UI],
       ['success/surfaceAlt (icon)', p.success, p.surfaceAlt, UI], ['warning/surfaceAlt (icon)', p.warning, p.surfaceAlt, UI],

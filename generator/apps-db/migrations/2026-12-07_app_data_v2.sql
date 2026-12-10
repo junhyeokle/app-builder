@@ -25,7 +25,7 @@
 --   * TEMP is revoked from PUBLIC and from the API roles (X3, X6).
 --   * App objects are owned by app_<P>_owner (NOLOGIN). There is no login role
 --     for apps and no app session: DDL is applied by the admin connection only.
---   * Per-app enrolment failure budget (X9), user cap 20 for pre-publication
+--   * Per-app enrolment failure budget (X9), user cap 100 for pre-publication
 --     apps (F-1), teardown and verify_app by name, owner-agnostic (X10).
 --
 -- Creates
@@ -48,21 +48,9 @@
 --          _suspend / _unsuspend / _decide      the roster RPCs
 --
 -- To undo (one app): select app_builder.teardown_app('<prefix>');
--- To undo everything (after tearing down every app):
---   begin;
---   drop function if exists public.app_builder_enrol(text, jsonb);
---   drop function if exists public.app_builder_leave(text);
---   drop function if exists public.app_builder_grant_role(text, uuid, text);
---   drop function if exists public.app_builder_revoke_role(text, uuid, text);
---   drop function if exists public.app_builder_suspend(text, uuid);
---   drop function if exists public.app_builder_unsuspend(text, uuid);
---   drop function if exists public.app_builder_decide(text, uuid, boolean);
---   drop table if exists public.app_builder_app_roles;
---   drop table if exists public.app_builder_app_users;
---   drop table if exists public.app_builder_apps cascade;
---   drop schema if exists app_builder cascade;
---   commit;
--- (TEMP stays revoked; re-grant by hand only if the owner decides to.)
+-- To undo everything (after tearing down every app): 2026-12-07_app_data_v2.undo.sql (removes every object, role, grant and
+-- setting this file creates; proved by scripts/shared-data-undo-check.js). The file changes no setting or privilege of the
+-- existing roles (anon, authenticated, service_role) or of the database.
 
 begin;
 
@@ -79,7 +67,7 @@ begin
   if (select r.rolsuper from pg_catalog.pg_roles r where r.rolname = current_user) then
     raise exception 'run this as the platform admin role, not a superuser (the functions are owned by the role that runs it)';
   end if;
-  if not (select r.rolcreaterole from pg_catalog.pg_roles r where r.rolname = current_user) then
+  if ((select r.rolcreaterole from pg_catalog.pg_roles r where r.rolname = current_user)) is not true then
     raise exception 'the admin role needs CREATEROLE';
   end if;
   if pg_catalog.current_setting('server_version_num')::pg_catalog.int4 < 160000 then
@@ -94,15 +82,36 @@ end;
 $pre$;
 
 -- ---------------------------------------------------------------------------
--- TEMP: nobody on the API side may create temporary objects (X3, X6).
--- Hosted Supabase may re-grant it; checked in M7 on the real project.
+-- The API role of shared-data apps (security review F1/F6). Requests of these
+-- apps run as app_builder_member: the relay signs { role: app_builder_member,
+-- sub, app } and PostgREST's authenticator switches to it. Only this role is
+-- SERIALIZABLE (and gets the 8 s statement timeout of authenticated); anon,
+-- authenticated and service_role - every existing app on this project - are
+-- not changed in any way. The role gets no privilege on anything that existed
+-- before (default privileges name anon/authenticated/service_role, not it), so
+-- an app token cannot reach the private-per-user tables of older apps.
+--
+-- TEMP is NOT revoked any more (F6): TEMP on a database is granted to PUBLIC,
+-- so it cannot be taken from one role alone, and revoking it from PUBLIC
+-- changes every role on the project. It is not needed: no client path runs SQL
+-- of its own (PostgREST: tables, views and functions only; compiled actions are
+-- not offered to models), and every platform function pins
+-- search_path = pg_catalog, pg_temp with qualified names, so an object in
+-- pg_temp is never resolved by platform code (X3/X6).
 -- ---------------------------------------------------------------------------
-do $temp$
+do $member$
 begin
-  execute pg_catalog.format('revoke temporary on database %I from public, anon, authenticated, service_role',
-                            pg_catalog.current_database());
+  if not exists (select 1 from pg_catalog.pg_roles r where r.rolname operator(pg_catalog.=) 'app_builder_member') then
+    create role app_builder_member nologin noinherit nosuperuser nocreatedb nocreaterole nobypassrls noreplication;
+  end if;
 end;
-$temp$;
+$member$;
+grant app_builder_member to authenticator with inherit false, set true;
+-- the admin connection (the relay's enrolment, the probes) acts as the role with SET ROLE; it does not inherit its rights
+do $self$ begin execute pg_catalog.format('grant app_builder_member to %I with inherit false, set true', current_user); end; $self$;
+grant usage on schema public to app_builder_member;
+alter role app_builder_member set default_transaction_isolation = 'serializable';
+alter role app_builder_member set statement_timeout = '8s';
 
 -- ---------------------------------------------------------------------------
 -- Tables
@@ -121,11 +130,11 @@ create table if not exists public.app_builder_apps (
   join_method pg_catalog.text not null default 'invite_code'
     check (join_method in ('anyone', 'invite_code', 'approval', 'email_domain')),
   join_config pg_catalog.jsonb not null default '{}'::pg_catalog.jsonb,
-  -- F-1: pre-publication apps hold at most 20 users (active + suspended;
+  -- F-1: pre-publication apps hold at most 100 users (owner decision 2026-12-09; was 20) (active + suspended;
   -- people who left are not counted). The owner may change it.
   -- Counts members only: the creator's seat is reserved and outside the cap
   -- (S3), and only enrolled non-anonymous accounts take a seat.
-  user_cap pg_catalog.int4 not null default 20 check (user_cap > 0),
+  user_cap pg_catalog.int4 not null default 100 check (user_cap > 0),
   -- S3: the account that provisioned the app. firstMember roles are bound to it
   -- at configure time, never to join order. NULL for an admin-provisioned app.
   creator_id pg_catalog.uuid references auth.users (id) on delete set null,
@@ -368,17 +377,13 @@ begin atomic
                     and a.closed_at is null and a.write_frozen_at is null);
 end;
 
--- M2: serialises one caller's action calls (kind 'actor') or every call of the app (kind 'app') until the transaction ends; the guard the compiler
--- puts in front of every action takes it, so a body that reads and then writes cannot be raced by parallel calls.
-create or replace function app_builder.lock_actor(p pg_catalog.text, kind pg_catalog.text) returns pg_catalog.bool
-language plpgsql volatile set search_path = pg_catalog, pg_temp
-as $fn$
-begin
-  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p operator(pg_catalog.||) '|action|' operator(pg_catalog.||)
-    case when kind operator(pg_catalog.=) 'app' then '' else coalesce(app_builder.uid()::pg_catalog.text, '') end, 0));
-  return true;
-end;
-$fn$;
+-- R6: fail closed. Every rule that depends on SERIALIZABLE (action guards, limit triggers, commit-time invariant checks) asks this first and refuses
+-- with 'not_serializable' (not a 40001, so PostgREST does not retry it) when the transaction runs at another level: a plain SET ROLE, service_role, the
+-- platform admin connection or a creator's own SQL no longer slips past a race protection silently. Trusted platform paths open their transactions
+-- as serializable (the pipeline sets default_transaction_isolation on its admin connection).
+create or replace function app_builder.is_serializable() returns pg_catalog.bool
+language sql stable set search_path = pg_catalog, pg_temp
+return pg_catalog.current_setting('transaction_isolation') operator(pg_catalog.=) 'serializable';
 
 -- "Stop if false" for compiled bodies that have no IF (A-6).
 create or replace function app_builder.require(cond pg_catalog.bool, code pg_catalog.text) returns void
@@ -398,7 +403,7 @@ returns void
 language plpgsql volatile security definer set search_path = pg_catalog, pg_temp
 as $fn$
 begin
-  if not app_builder.in_app(p) then
+  if (app_builder.in_app(p)) is not true then
     raise exception using errcode = 'P0001', message = 'not_member';
   end if;
   if not exists (select 1 from app_builder.rules r where r.app_prefix operator(pg_catalog.=) p and r.rule operator(pg_catalog.=) p_rule) then
@@ -645,7 +650,7 @@ begin
   if not exists (select 1 from auth.users x where x.id operator(pg_catalog.=) v_uid and x.email_confirmed_at is not null) then
     return pg_catalog.jsonb_build_object('ok', false, 'error', 'unconfirmed');
   end if;
-  if not app_builder.throttle_take(v_uid) then
+  if (app_builder.throttle_take(v_uid)) is not true then
     return pg_catalog.jsonb_build_object('ok', false, 'error', 'rate_limited');
   end if;
   if pg_catalog.pg_column_size(v_proof) > 4096 then
@@ -696,13 +701,13 @@ begin
     v_ok := true;
   elsif v_app.join_method operator(pg_catalog.=) 'invite_code' then
     -- N3: while the app is blocked the proof is not even looked at
-    if not app_builder.budget_ok(p_prefix) then
+    if (app_builder.budget_ok(p_prefix)) is not true then
       return pg_catalog.jsonb_build_object('ok', false, 'error', 'app_rate_limited');
     end if;
     v_ok := app_builder.code_valid(p_prefix, case pg_catalog.jsonb_typeof(v_proof operator(pg_catalog.->) 'code')
                                               when 'string' then v_proof operator(pg_catalog.->>) 'code' else null end);
   elsif v_app.join_method operator(pg_catalog.=) 'email_domain' then
-    if not app_builder.budget_ok(p_prefix) then
+    if (app_builder.budget_ok(p_prefix)) is not true then
       return pg_catalog.jsonb_build_object('ok', false, 'error', 'app_rate_limited');
     end if;
     select pg_catalog.lower(x.email) into v_email from auth.users x
@@ -712,7 +717,7 @@ begin
             and (v_app.join_config operator(pg_catalog.->) 'domains') operator(pg_catalog.?) v_domain;
   end if;
 
-  if not v_ok then
+  if v_ok is not true then
     -- N3: every wrong proof counts against the account (back-off across all apps) and against the app
     -- (a block, checked before the proof, once the budget is spent).
     perform app_builder.throttle_fail(v_uid);
@@ -765,7 +770,7 @@ begin
   if app_builder.app() is distinct from p then
     return pg_catalog.jsonb_build_object('ok', false, 'error', 'rejected');
   end if;
-  if not app_builder.throttle_take(p_uid) then
+  if (app_builder.throttle_take(p_uid)) is not true then
     return pg_catalog.jsonb_build_object('ok', false, 'error', 'rate_limited');
   end if;
   select * into v_app from public.app_builder_apps a where a.app_prefix operator(pg_catalog.=) p;
@@ -779,7 +784,7 @@ begin
   if v_app.write_frozen_at is not null then
     return pg_catalog.jsonb_build_object('ok', false, 'error', 'app_frozen');
   end if;
-  if not app_builder.in_app(p) then
+  if (app_builder.in_app(p)) is not true then
     perform app_builder.throttle_fail(p_uid);
     return pg_catalog.jsonb_build_object('ok', false, 'error', 'rejected');
   end if;
@@ -1145,7 +1150,7 @@ begin
   execute pg_catalog.format('grant %I to %I with inherit true, set true', v_role, v_admin);
   execute pg_catalog.format('create schema if not exists %I authorization %I', p_prefix, v_role);
   execute pg_catalog.format('revoke all on schema %I from public', p_prefix);
-  execute pg_catalog.format('grant usage on schema %I to anon, authenticated', p_prefix);
+  execute pg_catalog.format('grant usage on schema %I to anon, app_builder_member', p_prefix);
   return v_role;
 end;
 $fn$;
@@ -1324,6 +1329,55 @@ begin atomic
   update public.app_builder_app_users set status = p_status
    where app_prefix operator(pg_catalog.=) p and user_id operator(pg_catalog.=) p_user;
 end;
+
+-- Security re-review N1: every account of B that a shared-data app uses belongs to the ONE app it was created in. All apps share
+-- B's login, and a password is typed into screens the app's creator controls; without this, app X could send what its users type
+-- home and sign them in to app Y through the relay. The relay (platform-only connection, never the API) binds an account at
+-- sign-up and refuses sign-in, refresh, enrolment and the owner claim for any other app - and for accounts with no row at all
+-- (users of the older private apps). One e-mail address = one shared-data app, until per-app accounts exist.
+create table if not exists app_builder.accounts (
+  user_id pg_catalog.uuid primary key references auth.users (id) on delete cascade,
+  home_app pg_catalog.text not null references public.app_builder_apps (app_prefix) on delete cascade,
+  created_at pg_catalog.timestamptz not null default pg_catalog.now()
+);
+revoke all on app_builder.accounts from public, anon, authenticated, service_role, app_builder_member;
+
+-- Binds a fresh account to the app it signed up in; true when the account's home is (now) p. Platform-only.
+create or replace function app_builder.bind_account(p_user pg_catalog.uuid, p pg_catalog.text)
+returns pg_catalog.bool
+language plpgsql volatile security definer set search_path = pg_catalog, pg_temp
+as $fn$
+begin
+  insert into app_builder.accounts (user_id, home_app) values (p_user, p) on conflict (user_id) do nothing;
+  return exists (select 1 from app_builder.accounts a where a.user_id operator(pg_catalog.=) p_user and a.home_app operator(pg_catalog.=) p);
+end;
+$fn$;
+
+-- Is p the account's home app? (false for an account of another app and for one with no row). Platform-only.
+create or replace function app_builder.account_in(p_user pg_catalog.uuid, p pg_catalog.text)
+returns pg_catalog.bool
+language sql stable security definer set search_path = pg_catalog, pg_temp
+return exists (select 1 from app_builder.accounts a where a.user_id operator(pg_catalog.=) p_user and a.home_app operator(pg_catalog.=) p);
+
+-- S3 for apps provisioned without a creator (shared-data apps: the creator's platform account lives in the platform database,
+-- not in this project's auth.users). The relay calls this once the creator has proved who they are with the owner code
+-- shown to them on the platform (relay/core.js claimOwner): the presenting account becomes the app's creator (creator-only
+-- RPCs) and its seat the reserved creator seat. Only when there is no creator yet; never by e-mail. Platform-only.
+create or replace function app_builder.admin_set_creator(p pg_catalog.text, p_user pg_catalog.uuid)
+returns pg_catalog.bool
+language plpgsql volatile set search_path = pg_catalog, pg_temp
+as $fn$
+begin
+  update public.app_builder_apps set creator_id = p_user
+   where app_prefix operator(pg_catalog.=) p and creator_id is null;
+  if not found then
+    return false;
+  end if;
+  update public.app_builder_app_users set seat = 'creator'
+   where app_prefix operator(pg_catalog.=) p and user_id operator(pg_catalog.=) p_user;
+  return true;
+end;
+$fn$;
 
 -- S8: a compiled script is bound to the app the platform provisioned: every
 -- registry write names the project and is refused when it is not the project
@@ -1634,6 +1688,13 @@ begin
     v_out := v_out operator(pg_catalog.||) 'schema not owned by the owner role'::pg_catalog.text;
   end if;
 
+  -- R5: the API roles must run SERIALIZABLE (the only thing that closes read-then-write races now that actions take no locks)
+  for v_n in select iso.n from (values ('app_builder_member')) iso(n) where not exists (select 1 from pg_catalog.pg_db_role_setting d join pg_catalog.pg_roles x on x.oid operator(pg_catalog.=) d.setrole
+                    where x.rolname operator(pg_catalog.=) iso.n and d.setdatabase in (0, (select db.oid from pg_catalog.pg_database db where db.datname operator(pg_catalog.=) pg_catalog.current_database()))
+                      and 'default_transaction_isolation=serializable' operator(pg_catalog.=) any (coalesce(d.setconfig, array[]::pg_catalog.text[]))) loop
+    v_out := v_out operator(pg_catalog.||) ('isolation: ' operator(pg_catalog.||) v_n operator(pg_catalog.||) ' does not run serializable (alter role ... set default_transaction_isolation)');
+  end loop;
+
   -- N2: the full content, compared exactly with what the compiled script left
   if (select e.snapshot from app_builder.expected e where e.app_prefix operator(pg_catalog.=) p) is null then
     v_out := v_out operator(pg_catalog.||) 'content snapshot missing'::pg_catalog.text;
@@ -1686,7 +1747,7 @@ begin
       if exists (select 1 from pg_catalog.pg_class c2, pg_catalog.aclexplode(c2.relacl) a
                   where c2.oid operator(pg_catalog.=) r.oid and a.grantee operator(pg_catalog.<>) v_roleoid
                     and (a.privilege_type operator(pg_catalog.<>) 'SELECT' or a.grantee operator(pg_catalog.=) 0
-                         or pg_catalog.pg_get_userbyid(a.grantee) not in ('authenticated'))) then
+                         or pg_catalog.pg_get_userbyid(a.grantee) not in ('authenticated', 'app_builder_member'))) then
         v_out := v_out operator(pg_catalog.||) (r.relname operator(pg_catalog.||) ': view privileges outside select for authenticated');
       end if;
       continue;
@@ -1717,6 +1778,16 @@ begin
     for v_n in select pol.polname::pg_catalog.text from pg_catalog.pg_policy pol where pol.polrelid operator(pg_catalog.=) r.oid and pg_catalog.starts_with(pol.polname::pg_catalog.text, 'app_builder_') loop
       if exists (select 1 from pg_catalog.pg_policy pol where pol.polrelid operator(pg_catalog.=) r.oid and pol.polname operator(pg_catalog.=) v_n and pol.polpermissive) then
         v_out := v_out operator(pg_catalog.||) (r.relname operator(pg_catalog.||) ': wall policy ' operator(pg_catalog.||) v_n operator(pg_catalog.||) ' is permissive');
+      end if;
+      if pg_catalog.starts_with(v_n, 'app_builder_serial_') then
+        -- the fail-closed write policies do not name an app: they must call the isolation check
+        if not exists (select 1 from pg_catalog.pg_policy pol
+                        where pol.polrelid operator(pg_catalog.=) r.oid and pol.polname operator(pg_catalog.=) v_n
+                          and (pg_catalog.strpos(coalesce(pg_catalog.pg_get_expr(pol.polqual, pol.polrelid), ''), 'app_builder.is_serializable()') operator(pg_catalog.>) 0
+                               or pg_catalog.strpos(coalesce(pg_catalog.pg_get_expr(pol.polwithcheck, pol.polrelid), ''), 'app_builder.is_serializable()') operator(pg_catalog.>) 0)) then
+          v_out := v_out operator(pg_catalog.||) (r.relname operator(pg_catalog.||) ': wall policy ' operator(pg_catalog.||) v_n operator(pg_catalog.||) ' does not check the isolation level');
+        end if;
+        continue;
       end if;
       if not exists (select 1 from pg_catalog.pg_policy pol
                       where pol.polrelid operator(pg_catalog.=) r.oid and pol.polname operator(pg_catalog.=) v_n
@@ -1887,24 +1958,29 @@ grant execute on function app_builder.owns_name(pg_catalog.text, pg_catalog.text
 grant execute on function app_builder.app_open(pg_catalog.text) to public;
 grant execute on function app_builder.app_writable(pg_catalog.text) to public;
 grant execute on function app_builder.require(pg_catalog.bool, pg_catalog.text) to public;
-grant execute on function app_builder.lock_actor(pg_catalog.text, pg_catalog.text) to public;
+grant execute on function app_builder.is_serializable() to public;
 grant execute on function app_builder.enqueue(pg_catalog.text, pg_catalog.text, pg_catalog.jsonb) to public;
 -- The roster RPCs: signed-in callers only.
-grant execute on function public.app_builder_enrol(pg_catalog.text, pg_catalog.jsonb) to authenticated;
-grant execute on function public.app_builder_leave(pg_catalog.text) to authenticated;
-grant execute on function public.app_builder_grant_role(pg_catalog.text, pg_catalog.uuid, pg_catalog.text) to authenticated;
-grant execute on function public.app_builder_revoke_role(pg_catalog.text, pg_catalog.uuid, pg_catalog.text) to authenticated;
-grant execute on function public.app_builder_suspend(pg_catalog.text, pg_catalog.uuid) to authenticated;
-grant execute on function public.app_builder_unsuspend(pg_catalog.text, pg_catalog.uuid) to authenticated;
-grant execute on function public.app_builder_decide(pg_catalog.text, pg_catalog.uuid, pg_catalog.bool) to authenticated;
-grant execute on function public.app_builder_remove_member(pg_catalog.text, pg_catalog.uuid) to authenticated;
-grant execute on function public.app_builder_forgive(pg_catalog.text, pg_catalog.uuid) to authenticated;
-grant execute on function public.app_builder_members(pg_catalog.text) to authenticated;
-grant execute on function public.app_builder_reset_limits(pg_catalog.text) to authenticated;
-grant execute on function public.app_builder_rotate_code(pg_catalog.text) to authenticated;
-grant execute on function public.app_builder_join_attempts(pg_catalog.text) to authenticated;
+grant execute on function public.app_builder_enrol(pg_catalog.text, pg_catalog.jsonb) to app_builder_member;
+grant execute on function public.app_builder_leave(pg_catalog.text) to app_builder_member;
+grant execute on function public.app_builder_grant_role(pg_catalog.text, pg_catalog.uuid, pg_catalog.text) to app_builder_member;
+grant execute on function public.app_builder_revoke_role(pg_catalog.text, pg_catalog.uuid, pg_catalog.text) to app_builder_member;
+grant execute on function public.app_builder_suspend(pg_catalog.text, pg_catalog.uuid) to app_builder_member;
+grant execute on function public.app_builder_unsuspend(pg_catalog.text, pg_catalog.uuid) to app_builder_member;
+grant execute on function public.app_builder_decide(pg_catalog.text, pg_catalog.uuid, pg_catalog.bool) to app_builder_member;
+grant execute on function public.app_builder_remove_member(pg_catalog.text, pg_catalog.uuid) to app_builder_member;
+grant execute on function public.app_builder_forgive(pg_catalog.text, pg_catalog.uuid) to app_builder_member;
+grant execute on function public.app_builder_members(pg_catalog.text) to app_builder_member;
+grant execute on function public.app_builder_reset_limits(pg_catalog.text) to app_builder_member;
+grant execute on function public.app_builder_rotate_code(pg_catalog.text) to app_builder_member;
+grant execute on function public.app_builder_join_attempts(pg_catalog.text) to app_builder_member;
 -- Everything else in app_builder (throttles, code checks, provisioning,
 -- configure_app, issue_invite_code, admin_*, set_expected, verify_app,
 -- teardown_app) stays revoked: only the admin connection (the owner) runs it.
+
+-- R5: app requests run SERIALIZABLE through app_builder_member's own setting (above); PostgREST applies the impersonated role's settings to its
+-- transaction. PostgREST does NOT re-run a transaction that fails with 40001: the generated client retries (lib/data-spec/ts.js). verify reports
+-- the role without the setting.
+notify pgrst, 'reload config';
 
 commit;

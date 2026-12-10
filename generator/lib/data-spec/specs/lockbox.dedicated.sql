@@ -67,10 +67,13 @@ grant execute on function "lockbox"."cpy_secrets_1"(pg_catalog.uuid) to authenti
 
 create function "lockbox"."trg_secrets_bi"() returns trigger language plpgsql security invoker set search_path = pg_catalog, pg_temp as $f$
 begin
-  if not (current_user operator(pg_catalog.=) 'app_lockbox_owner'::pg_catalog.name) then
+  if not (current_user operator(pg_catalog.=) 'app_lockbox_owner'::pg_catalog.name) or app_builder.uid() is not null then
     new."created_at" := pg_catalog.now();
   end if;
   if current_user operator(pg_catalog.=) 'app_lockbox_owner'::pg_catalog.name then
+    if app_builder.uid() is not null and new."who" is not null and new."who" is distinct from app_builder.uid() then
+      raise exception using errcode = 'P0001', message = 'owner_column_not_caller';
+    end if;
     new."who" := coalesce(new."who", app_builder.uid());
   else
     new."who" := app_builder.uid();
@@ -90,6 +93,12 @@ declare
   v_allowed pg_catalog.text[] := array[]::pg_catalog.text[];
 begin
   if current_user operator(pg_catalog.=) 'app_lockbox_owner'::pg_catalog.name then
+    if app_builder.uid() is not null and new."who" is distinct from old."who" then
+      raise exception using errcode = 'P0001', message = 'owner_column_not_caller';
+    end if;
+    if app_builder.uid() is not null then
+      new."created_at" := old."created_at";
+    end if;
     return new;
   end if;
   if old."who" = app_builder.uid() then
@@ -110,16 +119,19 @@ create trigger "trg_bu" before update on public."lockbox__secrets" for each row 
 
 create function "lockbox"."trg_notes_bi"() returns trigger language plpgsql security invoker set search_path = pg_catalog, pg_temp as $f$
 begin
-  if not (current_user operator(pg_catalog.=) 'app_lockbox_owner'::pg_catalog.name) then
+  if not (current_user operator(pg_catalog.=) 'app_lockbox_owner'::pg_catalog.name) or app_builder.uid() is not null then
     new."created_at" := pg_catalog.now();
   end if;
   if current_user operator(pg_catalog.=) 'app_lockbox_owner'::pg_catalog.name then
+    if app_builder.uid() is not null and new."who" is not null and new."who" is distinct from app_builder.uid() then
+      raise exception using errcode = 'P0001', message = 'owner_column_not_caller';
+    end if;
     new."who" := coalesce(new."who", app_builder.uid());
   else
     new."who" := app_builder.uid();
   end if;
   if new."secret_id" is not null then
-    if not exists (select 1 from public."lockbox__secrets" s where s."id" = new."secret_id") then
+    if app_builder.uid() is not null and not exists (select 1 from public."lockbox__secrets" s where s."id" = new."secret_id" and ((s."who" = app_builder.uid()))) then
       raise exception using errcode = 'P0001', message = 'source_not_readable';
     end if;
     new."pin" := "lockbox"."cpy_secrets_1"(new."secret_id");
@@ -141,6 +153,22 @@ declare
   v_allowed pg_catalog.text[] := array[]::pg_catalog.text[];
 begin
   if current_user operator(pg_catalog.=) 'app_lockbox_owner'::pg_catalog.name then
+    if app_builder.uid() is not null and new."who" is distinct from old."who" then
+      raise exception using errcode = 'P0001', message = 'owner_column_not_caller';
+    end if;
+    if app_builder.uid() is not null then
+      new."created_at" := old."created_at";
+    end if;
+    if new."secret_id" is distinct from old."secret_id" or new."pin" is distinct from old."pin" then
+      if new."secret_id" is not null then
+    if app_builder.uid() is not null and not exists (select 1 from public."lockbox__secrets" s where s."id" = new."secret_id" and ((s."who" = app_builder.uid()))) then
+      raise exception using errcode = 'P0001', message = 'source_not_readable';
+    end if;
+    new."pin" := "lockbox"."cpy_secrets_1"(new."secret_id");
+      else
+        new."pin" := null;
+      end if;
+    end if;
     return new;
   end if;
   if old."who" = app_builder.uid() then
@@ -151,7 +179,7 @@ begin
   end if;
   if new."secret_id" is distinct from old."secret_id" then
     if new."secret_id" is not null then
-    if not exists (select 1 from public."lockbox__secrets" s where s."id" = new."secret_id") then
+    if app_builder.uid() is not null and not exists (select 1 from public."lockbox__secrets" s where s."id" = new."secret_id" and ((s."who" = app_builder.uid()))) then
       raise exception using errcode = 'P0001', message = 'source_not_readable';
     end if;
     new."pin" := "lockbox"."cpy_secrets_1"(new."secret_id");
@@ -171,6 +199,12 @@ create trigger "trg_bu" before update on public."lockbox__notes" for each row ex
 
 create policy "app_builder_wall" on public."lockbox__secrets" as restrictive for all to authenticated using ((select app_builder.in_app('lockbox'))) with check ((select app_builder.in_app('lockbox')));
 
+create policy "app_builder_serial_i" on public."lockbox__secrets" as restrictive for insert to public with check ((select app_builder.is_serializable()));
+
+create policy "app_builder_serial_u" on public."lockbox__secrets" as restrictive for update to public using ((select app_builder.is_serializable())) with check ((select app_builder.is_serializable()));
+
+create policy "app_builder_serial_d" on public."lockbox__secrets" as restrictive for delete to public using ((select app_builder.is_serializable()));
+
 create policy "secrets_sel_1" on public."lockbox__secrets" as permissive for select to authenticated using ("who" = (select app_builder.uid()));
 
 create policy "secrets_ins_1" on public."lockbox__secrets" as permissive for insert to authenticated with check ("who" = (select app_builder.uid()));
@@ -180,6 +214,12 @@ create policy "secrets_upd_1" on public."lockbox__secrets" as permissive for upd
 create policy "secrets_del_1" on public."lockbox__secrets" as permissive for delete to authenticated using ("who" = (select app_builder.uid()));
 
 create policy "app_builder_wall" on public."lockbox__notes" as restrictive for all to authenticated using ((select app_builder.in_app('lockbox'))) with check ((select app_builder.in_app('lockbox')));
+
+create policy "app_builder_serial_i" on public."lockbox__notes" as restrictive for insert to public with check ((select app_builder.is_serializable()));
+
+create policy "app_builder_serial_u" on public."lockbox__notes" as restrictive for update to public using ((select app_builder.is_serializable())) with check ((select app_builder.is_serializable()));
+
+create policy "app_builder_serial_d" on public."lockbox__notes" as restrictive for delete to public using ((select app_builder.is_serializable()));
 
 create policy "notes_sel_1" on public."lockbox__notes" as permissive for select to authenticated using ("who" = (select app_builder.uid()));
 

@@ -66,7 +66,7 @@
    "leakproof": false,
    "volatility": "v",
    "acl_default": false,
-   "definition_md5": "9b512ce443e50d93210c98c20b58cd85"
+   "definition_md5": "6842b7013579903af34f33537da5fc7e"
   },
   "lockbox.trg_notes_bu()": {
    "acl": [
@@ -89,7 +89,7 @@
    "leakproof": false,
    "volatility": "v",
    "acl_default": false,
-   "definition_md5": "a18e9e2df8839665b1b228376b87aa30"
+   "definition_md5": "0bf342a3ec9217ae4679551c727532ed"
   },
   "lockbox.trg_secrets_bi()": {
    "acl": [
@@ -112,7 +112,7 @@
    "leakproof": false,
    "volatility": "v",
    "acl_default": false,
-   "definition_md5": "8201dc82d4f3464763153769ccf22307"
+   "definition_md5": "517a610f3c1511b86da818843b1139aa"
   },
   "lockbox.trg_secrets_bu()": {
    "acl": [
@@ -135,7 +135,7 @@
    "leakproof": false,
    "volatility": "v",
    "acl_default": false,
-   "definition_md5": "3ec4a3d38a0a53eee98614e6d6e1b1a8"
+   "definition_md5": "5bda4985f2cae3b64d83a2f8157f43f2"
   },
   "lockbox.cpy_secrets_1(uuid)": {
    "acl": [
@@ -347,6 +347,36 @@
      ],
      "( SELECT app_builder.app_open('lockbox'::text) AS app_open)",
      null
+    ],
+    [
+     "app_builder_serial_d",
+     "d",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.is_serializable() AS is_serializable)",
+     null
+    ],
+    [
+     "app_builder_serial_i",
+     "a",
+     false,
+     [
+      "public"
+     ],
+     null,
+     "( SELECT app_builder.is_serializable() AS is_serializable)"
+    ],
+    [
+     "app_builder_serial_u",
+     "w",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.is_serializable() AS is_serializable)",
+     "( SELECT app_builder.is_serializable() AS is_serializable)"
     ],
     [
      "app_builder_wall",
@@ -613,6 +643,36 @@
      ],
      "( SELECT app_builder.app_open('lockbox'::text) AS app_open)",
      null
+    ],
+    [
+     "app_builder_serial_d",
+     "d",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.is_serializable() AS is_serializable)",
+     null
+    ],
+    [
+     "app_builder_serial_i",
+     "a",
+     false,
+     [
+      "public"
+     ],
+     null,
+     "( SELECT app_builder.is_serializable() AS is_serializable)"
+    ],
+    [
+     "app_builder_serial_u",
+     "w",
+     false,
+     [
+      "public"
+     ],
+     "( SELECT app_builder.is_serializable() AS is_serializable)",
+     "( SELECT app_builder.is_serializable() AS is_serializable)"
     ],
     [
      "app_builder_wall",

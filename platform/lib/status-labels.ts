@@ -1,5 +1,6 @@
 export const STATUS_LABELS: Record<string, { label: string; tone: 'muted' | 'info' | 'success' | 'danger' }> = {
   chatting: { label: '대화 중', tone: 'muted' },
+  planned: { label: '설계서 확인 중', tone: 'info' },
   generating: { label: '생성 중...', tone: 'info' },
   ready: { label: '✅ 완성', tone: 'success' },
   failed: { label: '❌ 생성 실패', tone: 'danger' },

@@ -12,7 +12,7 @@
 --   app_builder.app_writable(app)         true (there is no write freeze in a project the creator owns)
 --   app_builder.app_open(app)             true
 --   app_builder.require(cond, code)       raises when cond is not true
---   app_builder.lock_actor(app, kind)     serialises one caller's (or the whole app's) action calls for the transaction
+--   app_builder.is_serializable()         true when the transaction runs SERIALIZABLE (the guards of compiled rules that depend on it refuse otherwise)
 --
 -- Not enforceable once the creator owns the project (the creator is the project's admin and can edit anything): the wall, the triggers and the
 -- helpers can be changed or dropped by them. app_builder.verify_dedicated(app) reports every difference from what was applied, but only the
@@ -117,6 +117,14 @@ create or replace function app_builder.app_writable(p pg_catalog.text) returns p
 language sql immutable set search_path = pg_catalog, pg_temp
 return true;
 
+-- R6: fail closed. Every rule that depends on SERIALIZABLE (action guards, limit triggers, commit-time invariant checks) asks this first and refuses
+-- with 'not_serializable' (not a 40001, so PostgREST does not retry it) when the transaction runs at another level: a plain SET ROLE, service_role, the
+-- platform admin connection or a creator's own SQL no longer slips past a race protection silently. Trusted platform paths open their transactions
+-- as serializable (the pipeline sets default_transaction_isolation on its admin connection).
+create or replace function app_builder.is_serializable() returns pg_catalog.bool
+language sql stable set search_path = pg_catalog, pg_temp
+return pg_catalog.current_setting('transaction_isolation') operator(pg_catalog.=) 'serializable';
+
 create or replace function app_builder.require(cond pg_catalog.bool, code pg_catalog.text) returns void
 language plpgsql stable set search_path = pg_catalog, pg_temp
 as $fn$
@@ -124,18 +132,6 @@ begin
   if cond is not true then
     raise exception using errcode = 'P0001', message = pg_catalog.left(code, 60);
   end if;
-end;
-$fn$;
-
--- Serialises one caller's action calls (kind 'actor') or every call of the app (kind 'app') until the transaction ends, so a body that reads and
--- then writes cannot be raced by the same person's parallel calls (round 3, M2). Taken by the guard the compiler puts in front of every action.
-create or replace function app_builder.lock_actor(p pg_catalog.text, kind pg_catalog.text) returns pg_catalog.bool
-language plpgsql volatile set search_path = pg_catalog, pg_temp
-as $fn$
-begin
-  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p operator(pg_catalog.||) '|action|' operator(pg_catalog.||)
-    case when kind operator(pg_catalog.=) 'app' then '' else coalesce(app_builder.uid()::pg_catalog.text, '') end, 0));
-  return true;
 end;
 $fn$;
 
@@ -217,6 +213,10 @@ begin
     return pg_catalog.jsonb_build_object('ok', false, 'error', 'rate_limited');
   end if;
   if v_set.join_method operator(pg_catalog.=) 'approval' then
+    -- N-G: the approval queue holds at most 100 requests per app (the shared database uses the same cap); a person already in it is not counted twice
+    if (select pg_catalog.count(*) from public.app_builder_app_members m where m.app_prefix operator(pg_catalog.=) p_prefix and m.status operator(pg_catalog.=) 'pending') >= 100 then
+      return pg_catalog.jsonb_build_object('ok', false, 'error', 'queue_full');
+    end if;
     insert into public.app_builder_app_members (app_prefix, user_id, status) values (p_prefix, v_uid, 'pending') on conflict do nothing;
     return pg_catalog.jsonb_build_object('ok', false, 'error', 'pending_approval');
   end if;
@@ -231,7 +231,9 @@ begin
     select pg_catalog.split_part(pg_catalog.lower(x.email), '@', 2) into v_domain from auth.users x where x.id operator(pg_catalog.=) v_uid;
     v_ok := coalesce(v_domain, '') operator(pg_catalog.<>) '' and (v_set.join_config operator(pg_catalog.->) 'domains') operator(pg_catalog.?) v_domain;
   end if;
-  if not v_ok then
+  if v_ok is not true then
+    -- N-G: failed attempts older than 7 days are dropped (the log would otherwise grow by one row per wrong proof for ever)
+    delete from public.app_builder_app_attempts a where a.at operator(pg_catalog.<) (pg_catalog.clock_timestamp() operator(pg_catalog.-) pg_catalog.make_interval(days => 7));
     insert into public.app_builder_app_attempts (user_id, app_prefix) values (v_uid, p_prefix);
     return pg_catalog.jsonb_build_object('ok', false, 'error', 'rejected');
   end if;
@@ -250,7 +252,7 @@ create or replace function app_builder.set_member_status(p pg_catalog.text, p_us
 language plpgsql volatile security definer set search_path = pg_catalog, pg_temp
 as $fn$
 begin
-  if not app_builder.is_creator(p) or p_user is null then return pg_catalog.jsonb_build_object('ok', false, 'error', 'rejected'); end if;
+  if (app_builder.is_creator(p)) is not true or p_user is null then return pg_catalog.jsonb_build_object('ok', false, 'error', 'rejected'); end if;
   if exists (select 1 from public.app_builder_app_settings s where s.app_prefix operator(pg_catalog.=) p and s.creator operator(pg_catalog.=) p_user) then
     return pg_catalog.jsonb_build_object('ok', false, 'error', 'creator_cannot_leave');
   end if;
@@ -280,7 +282,7 @@ create or replace function public.app_builder_forgive(p_prefix pg_catalog.text, 
 language plpgsql volatile security definer set search_path = pg_catalog, pg_temp
 as $fn$
 begin
-  if not app_builder.is_creator(p_prefix) or p_user_id is null then return pg_catalog.jsonb_build_object('ok', false, 'error', 'rejected'); end if;
+  if (app_builder.is_creator(p_prefix)) is not true or p_user_id is null then return pg_catalog.jsonb_build_object('ok', false, 'error', 'rejected'); end if;
   delete from public.app_builder_app_members m where m.app_prefix operator(pg_catalog.=) p_prefix and m.user_id operator(pg_catalog.=) p_user_id and m.status operator(pg_catalog.=) 'banned';
   delete from public.app_builder_app_attempts a where a.app_prefix operator(pg_catalog.=) p_prefix and a.user_id operator(pg_catalog.=) p_user_id;
   return pg_catalog.jsonb_build_object('ok', true);
@@ -313,7 +315,7 @@ create or replace function public.app_builder_members(p_prefix pg_catalog.text) 
 language plpgsql stable security definer set search_path = pg_catalog, pg_temp
 as $fn$
 begin
-  if not app_builder.is_creator(p_prefix) then return pg_catalog.jsonb_build_object('ok', false, 'error', 'rejected'); end if;
+  if (app_builder.is_creator(p_prefix)) is not true then return pg_catalog.jsonb_build_object('ok', false, 'error', 'rejected'); end if;
   return pg_catalog.jsonb_build_object('ok', true, 'members', coalesce((select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('user_id', m.user_id, 'status', m.status, 'since', m.changed_at))
     from public.app_builder_app_members m where m.app_prefix operator(pg_catalog.=) p_prefix), '[]'::pg_catalog.jsonb));
 end;
@@ -369,16 +371,21 @@ begin atomic
     union all
     select 'never recorded'
      where not exists (select 1 from public.app_builder_app_snapshots s where s.app_prefix operator(pg_catalog.=) p)
+    union all
+    select 'isolation: ' operator(pg_catalog.||) iso.n operator(pg_catalog.||) ' does not run serializable (alter role ... set default_transaction_isolation)'
+      from (values ('anon'), ('authenticated')) iso(n) where not exists (select 1 from pg_catalog.pg_db_role_setting d join pg_catalog.pg_roles x on x.oid operator(pg_catalog.=) d.setrole
+                    where x.rolname operator(pg_catalog.=) iso.n and d.setdatabase in (0, (select db.oid from pg_catalog.pg_database db where db.datname operator(pg_catalog.=) pg_catalog.current_database()))
+                      and 'default_transaction_isolation=serializable' operator(pg_catalog.=) any (coalesce(d.setconfig, array[]::pg_catalog.text[])))
   ) d;
 end;
 
 revoke all on function app_builder.claims(), app_builder.uid(), app_builder.in_app(pg_catalog.text), app_builder.has_role(pg_catalog.text, pg_catalog.text),
   app_builder.app_open(pg_catalog.text), app_builder.app_writable(pg_catalog.text), app_builder.require(pg_catalog.bool, pg_catalog.text),
-  app_builder.lock_actor(pg_catalog.text, pg_catalog.text), app_builder.is_anonymous(pg_catalog.uuid)
+  app_builder.is_serializable(), app_builder.is_anonymous(pg_catalog.uuid)
   from public, anon, authenticated, service_role;
 grant execute on function app_builder.claims(), app_builder.uid(), app_builder.in_app(pg_catalog.text), app_builder.has_role(pg_catalog.text, pg_catalog.text),
   app_builder.app_open(pg_catalog.text), app_builder.app_writable(pg_catalog.text), app_builder.require(pg_catalog.bool, pg_catalog.text),
-  app_builder.lock_actor(pg_catalog.text, pg_catalog.text), app_builder.is_anonymous(pg_catalog.uuid) to public;
+  app_builder.is_serializable(), app_builder.is_anonymous(pg_catalog.uuid) to public;
 -- platform-only (the project's admin role): never granted to the API roles
 revoke all on function app_builder.configure_dedicated(pg_catalog.text, pg_catalog.jsonb), app_builder.admin_set_creator(pg_catalog.text, pg_catalog.uuid),
   app_builder.normalise_code(pg_catalog.text), app_builder.code_hash(pg_catalog.text, pg_catalog.text), app_builder.issue_invite_code(pg_catalog.text, pg_catalog.timestamptz),
@@ -394,4 +401,9 @@ grant execute on function public.app_builder_join(pg_catalog.text, pg_catalog.js
   public.app_builder_unsuspend(pg_catalog.text, pg_catalog.uuid), public.app_builder_remove_member(pg_catalog.text, pg_catalog.uuid),
   public.app_builder_forgive(pg_catalog.text, pg_catalog.uuid), public.app_builder_decide(pg_catalog.text, pg_catalog.uuid, pg_catalog.bool),
   public.app_builder_members(pg_catalog.text) to authenticated;
+-- R5: the API roles run every request SERIALIZABLE. PostgREST applies the impersonated role's setting to its transaction and re-runs a transaction
+-- that fails with 40001, so concurrent calls that read and then write cannot both win (no advisory locks any more). verify reports a role without it.
+alter role anon set default_transaction_isolation = 'serializable';
+alter role authenticated set default_transaction_isolation = 'serializable';
+notify pgrst, 'reload config';
 commit;

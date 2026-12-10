@@ -24,6 +24,22 @@ const RULES: Rule[] = [
       '작업이 너무 오래 걸려서 중단했어요. 요청을 조금 더 작게 나눠서 다시 보내주세요.',
   },
   {
+    // generator/freeform-analyze.js --plan: the design-sheet call's answer
+    // was unusable twice. Nothing was built.
+    match: /Design sheet could not be made/,
+    message: '설계서를 정리하지 못했어요. 같은 내용을 한 번 더 보내 주시면 다시 정리해 볼게요.',
+  },
+  {
+    // freeform-analyze.js --build: the plan kept with the conversation is
+    // gone (or unreadable), or an open confirmation stops the build.
+    match: /No plan to build/,
+    message: '설계서를 만든 대화 기록을 찾지 못했어요. 대화에서 만들고 싶은 앱을 다시 한 번 말해 주세요.',
+  },
+  {
+    match: /Refusing to build/,
+    message: '아직 골라야 할 것이 있어서 만들지 않았어요. 대화에 있는 버튼으로 먼저 골라 주세요.',
+  },
+  {
     // generator/lib/sql-guard.js refused the database design the AI wrote
     // (every guard error starts with this). First, because the generator's
     // log around it can contain words the rules below match on.

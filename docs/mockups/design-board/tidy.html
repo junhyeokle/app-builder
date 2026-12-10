@@ -1260,6 +1260,14 @@ li.subh small{display:block;font-size:11.5px;color:var(--faint);font-weight:400}
 .dpanel{position:absolute;z-index:25;display:flex;flex-direction:column;background:var(--background);border:1px solid var(--border-strong);border-radius:0;box-shadow:0 0 0 1px rgba(0,0,0,.04),0 12px 40px rgba(20,20,40,.22);overflow:hidden}
 .dpanel[hidden]{display:none}
 .dpanel.full{inset:0}
+.pvpop{z-index:30}
+.dpanel.sheet{left:0;right:0;bottom:0;top:auto;width:auto;height:var(--dph,46%);border-radius:16px 16px 0 0;z-index:40;box-shadow:0 -10px 36px rgba(20,20,40,.3)}
+.main.dpm .pv-h,.main.dpm .pv-sw,.main.dpm .pv-hint,.main.dpm .pv-foot,.main.dpm .pv-pick{display:none}
+.dpnav{flex:0 0 auto;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 18px;border-bottom:1px solid var(--border);background:var(--background)}
+.dpnav span{font-size:12.5px;color:var(--muted);margin-right:2px}
+.dpnav button{height:34px;padding:0 12px;border:1px solid var(--border-strong);border-radius:99px;background:var(--surface);color:var(--foreground);font-weight:600;font-size:13px;cursor:pointer}
+.chip.exc{background:transparent;border:1px dashed var(--border-strong);color:var(--muted)}
+.dsum-t .dso{color:var(--muted);margin-left:6px;white-space:nowrap}
 .dp-h{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 18px;background:var(--surface);border-bottom:1px solid var(--border)}
 .dp-h h2{margin:0;font-size:16px}.dp-h p{margin:2px 0 0;font-size:12.5px;color:var(--muted)}
 .dp-b{flex:1 1 auto;overflow-y:auto;padding:14px 18px 28px}
@@ -1268,6 +1276,10 @@ li.subh small{display:block;font-size:11.5px;color:var(--faint);font-weight:400}
 .undo{max-width:100% !important;white-space:normal !important;overflow:visible !important;text-overflow:clip !important;text-align:right}
 @media (max-width:899px){
  .dp-b{padding:10px 12px 24px}
+ .dpnav{padding:6px 12px}
+ .dpnav button{height:44px;min-width:44px}
+ .dp-h{padding:8px 12px}
+ .dp-h .gbtn{min-height:44px}
  .filt button{height:44px;min-width:44px}
  .addb{height:44px;min-width:44px}
  .dsum-row{flex-wrap:wrap}
@@ -1369,8 +1381,8 @@ const LEARNID={
  pay:{t:'돈을 받는 방법과 알림을 정해요. 지금 못 하는 것은 여기에 그대로 표시돼요.',ex:'예: 새 주문이 오면 직원에게 알려요.'}
 };
 const Dsg=o=>({id:'design',title:'디자인',sub:'앱이 어떤 느낌으로 보일지',kind:'design',items:[
- {id:'d-style',kind:'style',label:'예시와 분위기 고르기',value:'',look:'',layout:'',status:'open',reason:'예시를 고르면 분위기·색·탭 모양·화면 구성이 한꺼번에 정해져요.'},
- {id:'d-mood',kind:'mood',label:'분위기만 바꾸기',value:o.mood,status:o.ms||'ai',reason:o.mr},
+ {id:'d-style',kind:'style',label:'예시',value:'',look:'',layout:'',status:'open',reason:'예시를 고르면 분위기·색·탭 모양·화면 구성이 한꺼번에 정해져요.'},
+ {id:'d-mood',kind:'mood',label:'분위기',value:o.mood,status:o.ms||'ai',reason:o.mr},
  {id:'d-color',kind:'color',label:'대표 색',value:o.color,status:o.cs||'ai',reason:o.cr},
  {id:'d-mode',kind:'choice',label:'밝게 / 어둡게',nofree:true,alwaysOpen:true,options:[{v:'밝게',d:'배경이 밝아요'},{v:'어둡게',d:'배경이 어두워요'},{v:'폰 밝기 모드 따라가기',d:'폰이 어두운 모드이면 어둡게 보여요'}],value:o.mode,status:'ai',reason:o.mdr},
  {id:'d-tune',kind:'tune',label:'더 다듬기',r:null,sp:null,fs:null,status:'ai',reason:'분위기에 맞춰 모서리와 여백, 글자 크기를 정해 뒀어요.'}]});
@@ -1428,7 +1440,7 @@ script:[
 ,
  {user:'좀 더 따뜻한 느낌으로 해 주세요',ai:'분위기를 따뜻한 느낌으로 바꿨어요. 대표 색도 그에 맞춰 바뀌었고, 모든 화면 밑그림에 바로 보여요.',
   ops:[{op:'setItem',id:'d-mood',set:[['value','warm']]},{op:'setItem',id:'d-color',set:[['value','#a0522d']]}]},
- {user:'글 목록 줄 간격을 넓게 해 주세요',ai:'글 목록의 줄 간격을 넓게 바꿨어요. 디자인의 ‘글 목록 화면 배치’에 적어 뒀고, 미리보기에 바로 보여요.',
+ {user:'글 목록 줄 간격을 넓게 해 주세요',ai:'글 목록의 줄 간격을 넓게 바꿨어요. ‘디자인 바꾸기’를 열면 ‘글 목록 화면 배치’에 적어 뒀고, 미리보기에 바로 보여요.',
   ops:[{op:'look',screen:'list',part:{t:'row',gap:'w'},say:'글 목록 줄 간격을 넓게'}]}
 ],
 edit:{user:'글 쓰기에 ‘분류’도 넣어 주세요',ai:'글에 적는 것에 분류를 더했어요. 글 쓰기 화면도 바뀌었어요.',
@@ -1612,7 +1624,7 @@ script:[
     T('card-pay','카드 결제','손님이 앱에서 카드로 결제해요','user',0,{gap:{k:'no',instead:'결제 대신, 주문하고 매장에서 계산하도록 만들어요.',alt:{value:'앱에서 주문하고 매장에서 계산해요'}}}),
     Tg('n-order','새 주문 알림',true,'새 주문이 들어오면 직원 폰으로 알려요','알리지 않아요','user',0,{gap:{k:'step',step:GDB,fix:'db'}})]}},
    {op:'addBlock',screen:'cart',at:'beforeBtn',block:{t:'btn',label:'카드로 결제',ghost:true,ref:'card-pay'}},{op:'addBlock',screen:'status',block:{t:'toggle',label:'새 주문 알림(직원)',bind:'n-order'}}]},
- {user:'맨 위에 이번 주 추천 메뉴를 크게 보여 주세요',ai:'메뉴 맨 위에 추천 메뉴를 큰 카드로 보여 주도록 바꿨어요. 디자인의 ‘메뉴 화면 배치’에 적어 뒀어요.',
+ {user:'맨 위에 이번 주 추천 메뉴를 크게 보여 주세요',ai:'메뉴 맨 위에 추천 메뉴를 큰 카드로 보여 주도록 바꿨어요. ‘디자인 바꾸기’를 열면 ‘메뉴 화면 배치’에 적어 뒀어요.',
   ops:[{op:'look',screen:'menu',set:{top:true}}]},
  {user:'메뉴는 사진을 작게 해서 한 줄씩 보여 주세요',ai:'메뉴를 글 목록으로 바꾸고 사진은 작게 했어요. 한 화면에 더 많이 보여요.',
   ops:[{op:'look',screen:'menu',set:{frame:'list'},part:{t:'row',size:'s'}}]},
@@ -2335,7 +2347,7 @@ function iconInner(it){const d=designState(),nm=doc.name||'앱',tag=(find('purpo
   <div class="lnch" role="img" aria-label="앱을 열 때 보이는 시작 화면"><div class="lnc">${iconTile('lng')}<b>${esc(nm)}</b><small>${esc(tag)}</small><i class="lnd"></i></div><span>시작 화면</span></div></div>`}
 /* ---- one chat message after the first sheet is born: which pictures would help, with three buttons; never blocks anything ---- */
 function picAsk(){if(S.picAsked||!find('pic-logo'))return;S.picAsked=true;
-  const m=say('','ai',`<div class="picask">로고와 대표 사진이 있으면 더 좋아 보여요. 없어도 앱은 만들 수 있고, 지금 정하지 않아도 돼요. 설계서의 ‘그림과 로고’에 자리를 만들어 뒀어요.<div class="pickb"><button type="button" data-act="picnow">지금 올리기</button><button type="button" data-act="picland">나중에</button><button type="button" data-act="picauto">AI가 알아서</button></div></div>`);m.classList.add('picmsg')}
+  const m=say('','ai',`<div class="picask">로고와 대표 사진이 있으면 더 좋아 보여요. 없어도 앱은 만들 수 있고, 지금 정하지 않아도 돼요. ‘디자인 바꾸기’의 ‘그림과 로고’에 자리를 만들어 뒀어요.<div class="pickb"><button type="button" data-act="picnow">지금 올리기</button><button type="button" data-act="picland">나중에</button><button type="button" data-act="picauto">AI가 알아서</button></div></div>`);m.classList.add('picmsg')}
 function picAnswer(t){const b=document.querySelector('#log .picmsg .pickb');if(b)b.outerHTML=`<p class="pickd">${esc(t)}</p>`}
 function picAutoFill(){let n=0;
   const A={logo:{how:'text',shape:'squircle'},banner:{how:'preset',preset:'hills'},profile:{how:'text',shape:'circle'},empty:{how:'preset',preset:'leaves'}};
@@ -2348,8 +2360,8 @@ function extraAct(act,b,u,it){
   case 'picshape':touchPic(it);it.how='text';it.shape=b.dataset.v;render();return true;
   case 'picscr':{touchPic(it);const s=arr(it.scr),i=s.indexOf(b.dataset.sid);it.scr=i>=0?s.filter(x=>x!==b.dataset.sid):[...s,b.dataset.sid];render();return true}
   case 'drawer':u.drawer=!u.drawer;renderPV();return true;
-  case 'picnow':{picAnswer('좋아요. 설계서의 ‘그림과 로고’에서 올려 주세요.');u.open='pic-logo';gotoId('pic-logo');const s=picScreenOf(find('pic-logo'));if(s){setPV(s);render()}return true}
-  case 'picland':picAnswer('알겠어요. 나중에 설계서의 ‘그림과 로고’에서 언제든 올릴 수 있어요.');return true;
+  case 'picnow':{picAnswer('좋아요. ‘디자인 바꾸기’의 ‘그림과 로고’에서 올려 주세요.');u.open='pic-logo';gotoId('pic-logo');const s=picScreenOf(find('pic-logo'));if(s){setPV(s);render()}return true}
+  case 'picland':picAnswer('알겠어요. 나중에 ‘디자인 바꾸기’의 ‘그림과 로고’에서 언제든 올릴 수 있어요.');return true;
   case 'picauto':{const n=picAutoFill();picAnswer(n?`알겠어요. 로고와 대표 그림 ${n}곳을 제가 골랐어요. ‘AI가 정함’으로 표시돼 있고 언제든 바꿀 수 있어요.`:'이미 정해 둔 것이 있어서 그대로 뒀어요.');render();return true}
   }
   return galAct(act,b,u,it);
@@ -2567,7 +2579,7 @@ function render(){
   ${isEmpty()?'':legendHTML()}</div>`;
   h+=bannerHTML();
   if(isEmpty())h+=emptyHTML();
-  else h+=tidySections().map(sectionHTML).join('')+((S.ui.filter||'all')==='all'&&designSec()?designSummaryHTML():'')+dataHTML()+(built?knowHTML():'');
+  else h+=tidySections().map(sectionHTML).join('')+((((S.ui.filter||'all')==='all')||((S.ui.filter||'all')==='mine'&&dsOwn()>0))&&designSec()?designSummaryHTML():'')+dataHTML()+(built?knowHTML():'');
   if(!isEmpty())h+=`<details class="jsonp" id="jsonp" ${S.ui.json?'open':''}><summary>이 설계서를 만든 데이터 보기 <em>목업용</em></summary><pre>${esc(jsonTxt)}</pre></details>`;
   $('#boardIn').className='board-in'+(doc.state==='building'?' busy':'');
   const bst=$('#board').scrollTop;
@@ -2625,7 +2637,7 @@ function popBody(it){
   if(k==='look')return lookEditor(it,S.ui.pop?S.ui.pop.bi:-1);
   if(k==='pic')return picEditor(it);
   if(k==='icon')return '<p class="pp-n">로고와 대표 색을 따라가요.</p>';
-  if(['mood','color','tune'].includes(k))return `<p class="pp-n">분위기와 색은 ‘디자인’에서 정해요.</p>`;
+  if(['mood','color','tune'].includes(k))return `<p class="pp-n">분위기와 색은 ‘디자인 바꾸기’에서 정해요.</p>`;
   if(k==='note')return noteInner(it);
   if(k==='perm')return permInner(it);
   if(k==='statemap')return stateMapInner(it);
@@ -2643,7 +2655,7 @@ function popHTML(){
   return `<div class="pvpop" id="pvpop" role="dialog" aria-label="${esc(ttl)} 고치기"><div class="pp-h"><b>${esc(ttl)}</b><span class="pp-tags">${hd}</span><button type="button" class="pp-x" data-act="popclose" aria-label="닫기" ${fk('popx')}>×</button></div><div class="pp-b">${body}${ex}</div><div class="pp-f">${more}<button type="button" class="lnk" data-act="seeinsheet" data-id="${esc(it.id)}" ${fk('seesheet')}>설계서에서 보기</button></div></div>`;
 }
 function placePop(){
-  const pop=$('#pvpop'),st=$('#pvstage'),col0=$('#pvcol');if(col0&&!pop)col0.style.paddingBottom='';if(!pop||!st)return;
+  const pop=$('#pvpop'),st=$('#pvstage'),col0=$('#pvcol');if(col0&&!pop)col0.style.paddingBottom=dpPad();if(!pop||!st)return;
   const p=S.ui.pop,blk=p&&st.querySelector('.blk[data-bi="'+p.bi+'"]');
   if(isTabs()){pop.style.cssText='';pop.classList.add('sheetmode');
     /* the sheet covers the lower part: leave room under the phone and scroll so the edited part stays visible above it */
@@ -2675,11 +2687,11 @@ function fitPV(){
   const wAvail=col.clientWidth-pad,hAvail=col.clientHeight-padv-chrome-10;
   const cap=isTabs()?1:.9375;
   const sc=Math.max(.56,Math.min(cap,wAvail/330,hAvail/596));
-  const sc2=isTabs()?Math.max(.62,Math.min(cap,wAvail/330)):sc;
+  const sc2=isTabs()?($('#main').classList.contains('dpm')?Math.max(.5,Math.min(cap,wAvail/330,hAvail/596)):Math.max(.62,Math.min(cap,wAvail/330))):sc;
   col.style.setProperty('--pvsc',sc2.toFixed(4));
 }
 function capText(s){const here=arr(s.blocks).some(b=>b&&b.t==='newpart'),n=npItems().length;
-  return '보이는 대로 만들어져요.'+(here?' 표시된 부분만 만든 뒤 확인이 필요해요.':n?' 다른 화면에 표시된 부분('+n+'곳)만 만든 뒤 확인이 필요해요.':'')}
+  return '모양과 배치는 이대로 만들어져요. 사진과 글은 예시예요.'+(here?' 표시된 부분만 만든 뒤 확인이 필요해요.':n?' 다른 화면에 표시된 부분('+n+'곳)만 만든 뒤 확인이 필요해요.':'')}
 function renderPV(){
   const col=$('#pvcol');if(!col)return;
   const u=S.ui,sc=doc.screens,s=pvScr(),built=doc.state==='built';
@@ -2785,10 +2797,14 @@ async function play(typed){
 }
 function gotoId(id){
   if(id.startsWith('scr:')){setPV(id.slice(4));S.ui.sel=null;if(isTabs())tab('screens');render();return}
-  tab('board');tidyNeedsPanel(id);
-  if(id.startsWith('sec:')){const e=document.getElementById('sec-'+id.slice(4));if(e){e.scrollIntoView({behavior:'smooth',block:'start'});e.classList.add('flash');setTimeout(()=>e.classList.remove('flash'),1900)}return}
+  const dz=isDesignId(id),from=$('#main').dataset.tab;
+  if(!dz&&(S.ui.filter||'all')!=='all'){const sec=id.startsWith('sec:')?doc.sections.find(z=>z.id===id.slice(4)):null,it=sec?null:find(id);
+    if(sec?!sec.items.some(tidyShow):(it&&!tidyShow(it))){S.ui.filter='all';render()}}
+  if(isTabs()&&dz){if(!S.ui.dp)S.ui.dpFrom=from;tab('screens')}else tab('board');
+  tidyNeedsPanel(id);
+  if(id.startsWith('sec:')){const e=document.getElementById('sec-'+id.slice(4));if(e){e.scrollIntoView({behavior:FAST?'auto':'smooth',block:'start'});e.classList.add('flash');setTimeout(()=>e.classList.remove('flash'),1900)}return}
   if(S.ui.sel!==id){S.ui.sel=id;followItem(id);S.ui.pop=null;S.ui.popOpen=null;render()}
-  const e=document.getElementById('it-'+id);if(e){e.scrollIntoView({behavior:'smooth',block:'center'});e.classList.remove('flash');void e.offsetWidth;e.classList.add('flash');setTimeout(()=>e.classList.remove('flash'),1900)}
+  const e=document.getElementById('it-'+id);if(e){if(e.closest('#dpanel'))dpScroll(e,true);else e.scrollIntoView({behavior:FAST?'auto':'smooth',block:'center'});e.classList.remove('flash');void e.offsetWidth;e.classList.add('flash');setTimeout(()=>e.classList.remove('flash'),1900)}
 }
 
 /* ---------- editing actions ---------- */
@@ -2818,11 +2834,13 @@ async function doBuild(){
   const n=askCount(),g=gapItems().filter(i=>i.gap.k==='no').length,pn=propItems();
   pn.forEach(i=>{delete i._prop});S.stack=[];
   doc.state='building';S.ui.buildStep=0;S.ui.gaps=false;render();
+  const exq=allItems().filter(i=>i.status==='ask'&&kindOf(i)==='choice');
   say((n?`남은 ${n}개는 제가 정해 둘게요.${g?` 지금은 못 만드는 ${g}개는 빼고 만들어요.`:''}`:`만들기 시작할게요.${g?` 지금은 못 만드는 ${g}개는 빼고 만들어요.`:''}`)+(pn.length?` 답하지 않은 제안 ${pn.length}개는 ‘그대로 두기’로 처리했어요.`:''));
   for(let i=1;i<4;i++){await wait(900);S.ui.buildStep=i;render()}
   await wait(900);
-  allItems().forEach(i=>{if(i.status==='ask'&&kindOf(i)==='choice'){i.value=i.rec||(arr(i.options)[0]||{}).v;i.status='ai';i.reason=(i.reason||'')+' (남은 항목이라 AI가 정했어요)'}});
+  allItems().forEach(i=>{if(i.status==='ask'&&kindOf(i)==='choice'){i.value=i.rec||(arr(i.options)[0]||{}).v;i.status='ai';i.reason=(i.reason||'')+' (남은 항목이라 AI가 정했어요)';i._exc=true}});
   dropBlocked();doc.state='built';render();toast('앱이 만들어졌어요. 이제 대화로 고쳐 볼 수 있어요.');
+  if(exq.length)say('','ai',`<div>답이 없던 질문 ${exq.length}개는 제가 골랐어요. 눌러서 이유를 보고 바꿀 수 있어요.</div><div class="chg"><b>제가 고른 곳</b>${exq.map(o=>`<a data-act="goto" data-id="${esc(o.id)}" tabindex="0">${esc(o.label)}</a>`).join('')}</div>`);
   say('앱이 만들어졌어요. 고치고 싶은 곳이 있으면 말해 주세요.');
 }
 function dropBlocked(){gapItems().filter(i=>i.gap.k==='no').forEach(i=>{i.gap.done='removed'})}
@@ -2844,8 +2862,8 @@ document.addEventListener('click',e=>{
   if(b.id==='tourAgain'){startTour(true);return}
   const act=b.dataset.act,id=b.dataset.id,it=id&&find(id),u=S.ui;
   switch(act){
-  case 'ex':load(b.dataset.v);return;
-  case 'start':{const k=b.dataset.v;if(k==='cafe'){hand('주문 받는 앱에서 시작할게요.','me');play();}else load(k);return}
+  case 'ex':load(b.dataset.v);HP=null;return;
+  case 'start':{const k=b.dataset.v;if(k==='cafe'){hand('주문 받는 앱에서 시작할게요.','me');play();}else{load(k);HP=null}return}
   case 'sg':play(null);return;
   case 'undo2':undo();return;
   case 'st':setState(b.dataset.v);return;
@@ -2942,7 +2960,7 @@ $('#composer').addEventListener('submit',e=>{e.preventDefault();const v=$('#chat
   if(nt&&norm(v)!==norm(nt.user)){say(v,'me');setTimeout(()=>{say('','ai',`목업이라 준비된 대화만 돼요. 추천 문장을 눌러 이어 보세요.<div class="offs"><button type="button" class="sgchip" data-act="sg">${esc(nt.user)}</button></div>`)},FAST?1:350);return}
   play(v)});
 const TABS=['board','chat','screens'];
-function tab(t){$('#main').dataset.tab=t;TABS.forEach(k=>{const b=$('#tab-'+k);b&&b.setAttribute('aria-selected',k===t)});if(t==='chat')$('#app').removeAttribute('data-unread');if(t==='screens')requestAnimationFrame(()=>{fitPV();placePop()})}
+function tab(t){if(S&&S.ui&&S.ui.dp&&isTabs()&&t!=='screens'){S.ui.dp=false;renderDP()}$('#main').dataset.tab=t;TABS.forEach(k=>{const b=$('#tab-'+k);b&&b.setAttribute('aria-selected',k===t)});if(t==='chat')$('#app').removeAttribute('data-unread');if(t==='screens')requestAnimationFrame(()=>{fitPV();placePop()})}
 TABS.forEach(k=>{$('#tab-'+k).onclick=()=>tab(k)});
 document.querySelector('.tabs').addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){const i=TABS.indexOf($('#main').dataset.tab),t=TABS[(i+(e.key==='ArrowRight'?1:2))%3];tab(t);$('#tab-'+t).focus()}});
 /* chat column: open / narrow rail (wide), drawer (middle), tab (phone) */
@@ -3042,15 +3060,16 @@ function chip(it){
   const st=it.status;
   if(st==='user')return '<span class="chip user">내가 정함</span>';
   if(st==='ask')return '<span class="chip ask">확인 필요</span>';
-  if(st==='ai'){const show=S.ui.sel===it.id||S.ui.open===it.id||POPCTX;return show?`<button type="button" class="why" data-act="reason" data-id="${esc(it.id)}" ${fk('why',it.id)} aria-expanded="${S.ui.reason===it.id}" title="${esc(it.reason||'')}">왜?</button>`:''}
+  if(st==='ai'){const always=kindOf(it)==='toggle'||isDesignSec(secOf(it.id))||!!it._exc,show=always||S.ui.sel===it.id||S.ui.open===it.id||POPCTX;
+    return (it._exc?'<span class="chip exc">만들 때 AI가 골랐어요</span>':'')+(show?`<button type="button" class="why" data-act="reason" data-id="${esc(it.id)}" ${fk('why',it.id)} aria-expanded="${S.ui.reason===it.id}" title="${esc(it.reason||'')}">왜?</button>`:'')}
   return '';
 }
 function isDesignSec(s){return !!s&&(s.id==='design'||s.kind==='design')}
 function tidyShow(i){const f=S.ui.filter||'all';if(f==='all')return true;
-  if(f==='mine')return i.status==='user';
+  if(f==='mine')return i.status==='user'||(kindOf(i)==='perm'&&Object.values(i.st||{}).some(a=>arr(a).includes('user')));
   return i.status==='ask'||!!i._prop||gapOpen(i)||conflictsFor(i.id).length>0||(!!i.newpart&&!(i.gap&&i.gap.done==='removed'))}
 function legendHTML(){const f=S.ui.filter||'all';
-  return `<div class="legend tidy"><span>표시가 없는 것은 AI가 정했어요. 눌러서 바꿀 수 있어요.</span><div class="filt" role="group" aria-label="보기 거르기">${[['all','전체'],['mine','내가 정한 것만'],['check','확인할 것만']].map(([k,n])=>`<button type="button" aria-pressed="${f===k}" data-act="filt" data-v="${k}" ${fk('filt',k)}>${n}</button>`).join('')}</div></div>`}
+  return `<div class="legend tidy"><span>표시가 없는 것은 AI가 정했어요. 누르면 이유가 보여요.</span><div class="filt" role="group" aria-label="보기 거르기">${[['all','전체'],['mine','내가 정한 것만'],['check','확인할 것만']].map(([k,n])=>`<button type="button" aria-pressed="${f===k}" data-act="filt" data-v="${k}" ${fk('filt',k)}>${n}</button>`).join('')}</div></div>`}
 function tidySections(){return doc.sections.filter(s=>!isDesignSec(s))}
 function sectionHTML(s){
   const isD=isDesignSec(s),f=S.ui.filter||'all',items=isD||f==='all'?s.items:s.items.filter(tidyShow);
@@ -3067,28 +3086,42 @@ function sectionHTML(s){
 }
 /* the one-row design summary */
 function dsLogo(){const it=find('pic-logo'),h=it&&it.how;return h==='upload'?'올린 로고':h==='preset'?'기본 그림 로고':h==='text'?'글자 로고':'로고 없음'}
-function dsParts(){const m=find('d-mood'),c=find('d-color'),sy=find('d-style'),l=(sy&&sy.layout&&layBy(sy.layout))||designState().lay,pr=PRESETS.find(p=>c&&p[0].toLowerCase()===String(c.value).toLowerCase());
-  return [MOODS[m&&m.value]?MOODS[m.value].name:'',pr?pr[1]:(c?c.value:''),(l&&l.short?l.short:'기본')+' 배치',dsLogo()]}
-function designSummaryHTML(){const t=dsParts(),c=(find('d-color')||{}).value||'#999',s=mainScreen();
-  return `<section class="card dsum" id="sec-dsum" aria-label="디자인 요약"><div class="dsum-row"><span class="dthumb" aria-hidden="true">${s?screenHTML(s,{sty:{id:'dsum'},d:designState()}):''}</span><span class="dsw" style="background:${esc(c)}" aria-hidden="true"></span><p class="dsum-t" id="dsumT"><b>모양</b> ${t.map(esc).join(' · ')}</p><button type="button" class="gbtn pri" id="dpOpen" data-act="dpopen" ${fk('dpopen')}>바꾸기</button></div></section>`}
+function colorName(h){const p=PRESETS.find(z=>z[0].toLowerCase()===String(h).toLowerCase());if(p)return p[1];const a=hex2(h);let b='',d=1e9;PRESETS.forEach(z=>{const c=hex2(z[0]),e=(a[0]-c[0])**2+(a[1]-c[1])**2+(a[2]-c[2])**2;if(e<d){d=e;b=z[1]}});return b+' 계열'}
+function dsOwn(){const ds=designSec();return ds?ds.items.filter(i=>i.status==='user').length:0}
+function layOwn(){const ds=designSec();return ds?ds.items.filter(i=>kindOf(i)==='look'&&(i.status==='user'||i.frame||i.top!=null||i.order||Object.values(i.parts||{}).some(o=>o&&Object.keys(o).length))).length:0}
+function dsParts(){const m=find('d-mood'),c=find('d-color'),sy=find('d-style'),l=(sy&&sy.layout&&layBy(sy.layout))||designState().lay,st=sy&&sy.value&&styleOf(sy.value),n=layOwn(),M=MOODS[m&&m.value]||{};
+  return [st?st.name:(M.name||''),colorName((c&&c.value)||M.c||'#999999'),(l&&l.short?l.short:'기본')+' 배치'+(n?' · 화면 '+n+'곳은 따로':''),dsLogo()]}
+function designSummaryHTML(){const t=dsParts(),c=(find('d-color')||{}).value||'#999',s=mainScreen(),o=dsOwn();
+  return `<section class="card dsum" id="sec-dsum" aria-label="디자인 요약"><div class="dsum-row"><span class="dthumb" aria-hidden="true">${s?screenHTML(s,{sty:{id:'dsum'},d:designState()}):''}</span><span class="dsw" style="background:${esc(c)}" aria-hidden="true"></span><p class="dsum-t" id="dsumT"><b>디자인</b> ${t.map(esc).join(' · ')}${o?`<span class="dso"> · 내가 정한 것 ${o}개</span>`:''}</p><button type="button" class="gbtn pri" id="dpOpen" data-act="dpopen" ${fk('dpopen')}>바꾸기</button></div></section>`}
 function renderDP(){const p=$('#dpanel');if(!p)return;const ds=designSec();
-  if(!S.ui.dp||!ds||isEmpty()){p.hidden=true;if(p.innerHTML)p.innerHTML='';return}
-  const keep=p.scrollTop;p.hidden=false;
-  p.innerHTML=`<div class="dp-h"><div><h2 id="dpT">디자인 바꾸기</h2><p>바꾸는 대로 폰 화면에 바로 보여요.</p></div><button type="button" class="gbtn" id="dpClose" data-act="dpclose" ${fk('dpclose')}>닫기</button></div><div class="dp-b">${sectionHTML(ds)}</div>`;
-  p.scrollTop=keep;placeDP()}
+  if(!S.ui.dp||!ds||isEmpty()){p.hidden=true;if(p.innerHTML)p.innerHTML='';dpMode(false);return}
+  const keep=(p.querySelector('.dp-b')||{}).scrollTop||0;p.hidden=false;
+  const jumps=[['분위기','#dpanel #it-d-mood',ds.items.some(i=>i.id==='d-mood')],['색','#dpanel #it-d-color',ds.items.some(i=>i.id==='d-color')],['화면 배치','#dpanel .subh:not(.pics)',ds.items.some(i=>kindOf(i)==='look')],['그림과 로고','#dpanel .subh.pics',ds.items.some(i=>['pic','icon'].includes(kindOf(i)))]].filter(z=>z[2]);
+  p.innerHTML=`<div class="dp-h"><div><h2 id="dpT">디자인 바꾸기</h2><p>바꾸는 대로 폰 화면에 바로 보여요.</p></div><button type="button" class="gbtn" id="dpClose" data-act="dpclose" ${fk('dpclose')}>닫기</button></div><nav class="dpnav" aria-label="바로 가기"><span>바로 가기</span>${jumps.map(z=>`<button type="button" data-act="dpjump" data-t="${esc(z[1])}" ${fk('dpj',z[0])}>${z[0]}</button>`).join('')}</nav><div class="dp-b">${sectionHTML(ds)}</div>`;
+  const b=p.querySelector('.dp-b');if(b)b.scrollTop=keep;placeDP()}
+function dpScroll(e,center){const sc=document.querySelector('#dpanel .dp-b');if(!e||!sc)return;for(let k=0;k<4;k++){const d=e.getBoundingClientRect().top-sc.getBoundingClientRect().top-(center?(sc.clientHeight-e.offsetHeight)/2:8);if(Math.abs(d)<2)break;sc.scrollTop+=d}}
+function dpPad(){const p=$('#dpanel');return S.ui.dp&&isTabs()&&p&&!p.hidden?(Math.round($('#main').clientHeight*.44)+10)+'px':''}
+function dpMode(on){const m=$('#main'),c=$('#pvcol');if(!m)return;m.classList.toggle('dpm',!!on);if(c&&!S.ui.pop)c.style.paddingBottom=on?dpPad():'';fitPV()}
 function placeDP(){const p=$('#dpanel'),m=$('#main');if(!p||p.hidden)return;
-  if(window.innerWidth<900){p.style.cssText='';p.classList.add('full');return}
-  p.classList.remove('full');const r=$('#board').getBoundingClientRect(),mr=m.getBoundingClientRect();
+  if(window.innerWidth<900){if(m.dataset.tab!=='screens')tab('screens');
+    const h=Math.round(m.clientHeight*.44);p.style.cssText='';p.style.setProperty('--dph',h+'px');p.classList.remove('full');p.classList.add('sheet');
+    const wasOn=m.classList.contains('dpm');dpMode(true);if(!wasOn){const c=$('#pvcol');if(c)c.scrollTop=0}return}
+  p.classList.remove('full','sheet');dpMode(false);
+  const r=$('#board').getBoundingClientRect(),mr=m.getBoundingClientRect();
   p.style.left=(r.left-mr.left)+'px';p.style.top=(r.top-mr.top)+'px';p.style.width=r.width+'px';p.style.height=r.height+'px'}
-function tidyNeedsPanel(id){const sid=String(id);const it=sid.startsWith('sec:')?null:find(sid);
-  const d=sid==='sec:design'||(it&&secOf(it.id)&&isDesignSec(secOf(it.id)));
-  if(d&&!S.ui.dp){S.ui.dp=true;if(!S.ui.dpSeen){S.ui.gallery=true;S.ui.dpSeen=true}renderDP()}return !!d}
-function narrowBar(n){return n?`<button type="button" class="pill rest" data-act="gaps" ${fk('rest')} aria-expanded="${!!S.ui.gaps}">남은 것 ${n}개</button>`:`<span class="dot"></span>${isEmpty()?'아직 확인할 것이 없어요':'모두 확인했어요'}`}
+function isDesignId(id){const sid=String(id);if(sid==='sec:design')return true;const it=sid.startsWith('sec:')?null:find(sid);return !!(it&&secOf(it.id)&&isDesignSec(secOf(it.id)))}
+function tidyNeedsPanel(id){const d=isDesignId(id);
+  if(d&&!S.ui.dp){S.ui.dp=true;renderDP()}
+  else if(!d&&S.ui.dp){S.ui.dp=false;renderDP()}
+  return d}
+function narrowBar(n){const g=gapItems(),st=g.filter(x=>x.gap.k==='step').length,np=npItems().length,ex=[st?'연결 한 번 필요 '+st:'',np?'새로 만드는 부분 '+np:''].filter(Boolean).join(' · ');
+  return n?`<button type="button" class="pill rest" data-act="gaps" ${fk('rest')} aria-expanded="${!!S.ui.gaps}">확인 필요 ${n}개</button>`:`<span class="dot"></span>${isEmpty()?'아직 확인할 것이 없어요':'모두 확인했어요'}${ex?`<button type="button" class="pill rest" data-act="gaps" ${fk('rest')} aria-expanded="${!!S.ui.gaps}">${ex}</button>`:''}`}
 function tidyAct(act,b,u,it){
   switch(act){
   case 'filt':u.filter=b.dataset.v;render();return true;
-  case 'dpopen':u.dp=true;if(!u.dpSeen){u.gallery=true;u.dpSeen=true}render();{const x=$('#dpClose');x&&x.focus({preventScroll:true})}return true;
-  case 'dpclose':u.dp=false;render();{const x=$('#dpOpen');x&&x.focus({preventScroll:true})}return true;
+  case 'dpopen':u.dpFrom=$('#main').dataset.tab;u.dp=true;render();{const x=$('#dpClose');x&&x.focus({preventScroll:true})}return true;
+  case 'dpclose':{u.dp=false;render();const from=u.dpFrom;u.dpFrom=null;if(isTabs()&&from&&from!=='screens')tab(from);const x=$('#dpOpen');x&&x.focus({preventScroll:true});return true}
+  case 'dpjump':dpScroll(document.querySelector(b.dataset.t),false);return true
   case 'addmenu':{const s=b.dataset.s;u.addm=u.addm===s?null:s;u.add[s]=false;render();return true}
   }return false}
 window.addEventListener('resize',()=>{bar();placeDP()});

@@ -41,7 +41,7 @@ create table public."bazaar__listings" (
   "title" pg_catalog.text not null check (pg_catalog.char_length("title") <= 100),
   "price" pg_catalog.int8 not null,
   "status" pg_catalog.text not null default '판매중' check ("status" in ('판매중', '예약중', '거래완료', '숨김')),
-  constraint "bazaar__listings_chk1" check ("price" >= 0)
+  constraint "bazaar__listings_chk1" check (coalesce("price" >= 0, false))
 );
 
 alter table public."bazaar__listings" owner to "app_bazaar_owner";
@@ -84,8 +84,8 @@ create table public."bazaar__ratings" (
   "rater" pg_catalog.uuid not null references auth.users (id) on delete cascade,
   "ratee" pg_catalog.uuid not null references auth.users (id) on delete cascade,
   "score" pg_catalog.int4 not null,
-  constraint "bazaar__ratings_chk1" check ("score" >= 1 and "score" <= 5),
-  constraint "bazaar__ratings_chk2" check ("rater" <> "ratee"),
+  constraint "bazaar__ratings_chk1" check (coalesce("score" >= 1 and "score" <= 5, false)),
+  constraint "bazaar__ratings_chk2" check (coalesce("rater" <> "ratee", false)),
   constraint "bazaar__ratings_uq1" unique ("chat", "rater")
 );
 
@@ -185,7 +185,7 @@ grant execute on function "bazaar"."chk_chats_2"(pg_catalog.uuid) to authenticat
 
 create function "bazaar"."chk_chats_3"(pid pg_catalog.uuid) returns pg_catalog.bool language sql stable security definer set search_path = pg_catalog, pg_temp
 begin atomic
-  select exists (select 1 from public."bazaar__chats" x where x."id" = pid and ((x."seller" = app_builder.uid() or x."buyer" = app_builder.uid()) and x."done" = true));
+  select exists (select 1 from public."bazaar__chats" x where x."id" = pid and ((x."seller" = app_builder.uid() or x."buyer" = app_builder.uid()) and x."buyer" = app_builder.uid() and x."done" = true));
 end;
 
 alter function "bazaar"."chk_chats_3"(pg_catalog.uuid) owner to "app_bazaar_owner";
@@ -194,18 +194,34 @@ revoke all on function "bazaar"."chk_chats_3"(pg_catalog.uuid) from public, anon
 
 grant execute on function "bazaar"."chk_chats_3"(pg_catalog.uuid) to authenticated;
 
+create function "bazaar"."cpy_chats_2"(pid pg_catalog.uuid) returns pg_catalog.uuid language sql stable security invoker set search_path = pg_catalog, pg_temp
+begin atomic
+  select x."seller" from public."bazaar__chats" x where x."id" = pid;
+end;
+
+alter function "bazaar"."cpy_chats_2"(pg_catalog.uuid) owner to "app_bazaar_owner";
+
+revoke all on function "bazaar"."cpy_chats_2"(pg_catalog.uuid) from public, anon, authenticated, service_role;
+
+grant execute on function "bazaar"."cpy_chats_2"(pg_catalog.uuid) to authenticated;
+
 create function "bazaar"."trg_listings_bi"() returns trigger language plpgsql security invoker set search_path = pg_catalog, pg_temp as $f$
 begin
-  if not (current_user operator(pg_catalog.=) 'app_bazaar_owner'::pg_catalog.name) then
+  if not (current_user operator(pg_catalog.=) 'app_bazaar_owner'::pg_catalog.name) or app_builder.uid() is not null then
     new."created_at" := pg_catalog.now();
   end if;
   if current_user operator(pg_catalog.=) 'app_bazaar_owner'::pg_catalog.name then
+    if app_builder.uid() is not null and new."seller" is not null and new."seller" is distinct from app_builder.uid() then
+      raise exception using errcode = 'P0001', message = 'owner_column_not_caller';
+    end if;
     new."seller" := coalesce(new."seller", app_builder.uid());
   else
     new."seller" := app_builder.uid();
   end if;
   if not (current_user operator(pg_catalog.=) 'app_bazaar_owner'::pg_catalog.name) then
     new."status" := '판매중';
+  elsif app_builder.uid() is not null and new."status" is distinct from '판매중' then
+    raise exception using errcode = 'P0001', message = 'transition_not_allowed';
   end if;
   return new;
 end
@@ -219,12 +235,14 @@ create trigger "trg_bi" before insert on public."bazaar__listings" for each row 
 
 create function "bazaar"."trg_listings_lim"() returns trigger language plpgsql security definer set search_path = pg_catalog, pg_temp as $f$
 begin
-  if true then
-    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('bazaar.listings.limit' operator(pg_catalog.||) coalesce(new."seller"::pg_catalog.text, ''), 0));
-    if "bazaar"."cnt_listings_1"(new."seller", pg_catalog.now() operator(pg_catalog.-) pg_catalog.make_interval(days => 1)) >= 3 then
+  if coalesce((true), true) then
+    if not app_builder.is_serializable() then
+      raise exception using errcode = 'P0001', message = 'not_serializable';
+    end if;
+    if "bazaar"."cnt_listings_1"(coalesce(app_builder.uid(), new."seller"), pg_catalog.now() operator(pg_catalog.-) pg_catalog.make_interval(days => 1)) >= 3 then
       raise exception using errcode = 'P0001', message = 'limit_reached';
     end if;
-    perform "bazaar"."rec_listings_1"(new."seller", new."created_at");
+    perform "bazaar"."rec_listings_1"(coalesce(app_builder.uid(), new."seller"), case when app_builder.uid() is null then new."created_at" else pg_catalog.now() end);
   end if;
   return new;
 end
@@ -241,6 +259,24 @@ declare
   v_allowed pg_catalog.text[] := array[]::pg_catalog.text[];
 begin
   if current_user operator(pg_catalog.=) 'app_bazaar_owner'::pg_catalog.name then
+    if app_builder.uid() is not null and new."seller" is distinct from old."seller" then
+      raise exception using errcode = 'P0001', message = 'owner_column_not_caller';
+    end if;
+    if app_builder.uid() is not null then
+      new."created_at" := old."created_at";
+    end if;
+    if app_builder.uid() is not null and new."status" is distinct from old."status" then
+      if not coalesce((
+        (old."status" = '판매중' and new."status" = '예약중' and (false or (true) and ((old."seller" = app_builder.uid())))) or
+        (old."status" = '예약중' and new."status" = '판매중' and (false or (true) and ((old."seller" = app_builder.uid())))) or
+        (old."status" = '판매중' and new."status" = '거래완료' and (false or (true) and ((old."seller" = app_builder.uid())))) or
+        (old."status" = '예약중' and new."status" = '거래완료' and (false or (true) and ((old."seller" = app_builder.uid())))) or
+        (new."status" = '숨김' and (false or (true) and ((old."seller" = app_builder.uid())))) or
+        (old."status" = '숨김' and new."status" = '판매중' and (false or (true) and ((old."seller" = app_builder.uid()))))
+      ), false) then
+        raise exception using errcode = 'P0001', message = 'transition_not_allowed';
+      end if;
+    end if;
     return new;
   end if;
   if old."seller" = app_builder.uid() then
@@ -250,14 +286,14 @@ begin
     raise exception using errcode = 'P0001', message = 'field_not_allowed';
   end if;
   if new."status" is distinct from old."status" then
-    if not (
+    if not coalesce((
       (old."status" = '판매중' and new."status" = '예약중' and (true)) or
       (old."status" = '예약중' and new."status" = '판매중' and (true)) or
       (old."status" = '판매중' and new."status" = '거래완료' and (true)) or
       (old."status" = '예약중' and new."status" = '거래완료' and (true)) or
       (new."status" = '숨김' and (true)) or
       (old."status" = '숨김' and new."status" = '판매중' and (true))
-    ) then
+    ), false) then
       raise exception using errcode = 'P0001', message = 'transition_not_allowed';
     end if;
   end if;
@@ -273,10 +309,13 @@ create trigger "trg_bu" before update on public."bazaar__listings" for each row 
 
 create function "bazaar"."trg_blocks_bi"() returns trigger language plpgsql security invoker set search_path = pg_catalog, pg_temp as $f$
 begin
-  if not (current_user operator(pg_catalog.=) 'app_bazaar_owner'::pg_catalog.name) then
+  if not (current_user operator(pg_catalog.=) 'app_bazaar_owner'::pg_catalog.name) or app_builder.uid() is not null then
     new."created_at" := pg_catalog.now();
   end if;
   if current_user operator(pg_catalog.=) 'app_bazaar_owner'::pg_catalog.name then
+    if app_builder.uid() is not null and new."blocker" is not null and new."blocker" is distinct from app_builder.uid() then
+      raise exception using errcode = 'P0001', message = 'owner_column_not_caller';
+    end if;
     new."blocker" := coalesce(new."blocker", app_builder.uid());
   else
     new."blocker" := app_builder.uid();
@@ -291,13 +330,39 @@ revoke all on function "bazaar"."trg_blocks_bi"() from public, anon, authenticat
 
 create trigger "trg_bi" before insert on public."bazaar__blocks" for each row execute function "bazaar"."trg_blocks_bi"();
 
+create function "bazaar"."trg_blocks_bu"() returns trigger language plpgsql security invoker set search_path = pg_catalog, pg_temp as $f$
+declare
+  v_allowed pg_catalog.text[] := array[]::pg_catalog.text[];
+begin
+  if current_user operator(pg_catalog.=) 'app_bazaar_owner'::pg_catalog.name then
+    if app_builder.uid() is not null and new."blocker" is distinct from old."blocker" then
+      raise exception using errcode = 'P0001', message = 'owner_column_not_caller';
+    end if;
+    if app_builder.uid() is not null then
+      new."created_at" := old."created_at";
+    end if;
+    return new;
+  end if;
+  if (pg_catalog.to_jsonb(new) operator(pg_catalog.-) v_allowed) is distinct from (pg_catalog.to_jsonb(old) operator(pg_catalog.-) v_allowed) then
+    raise exception using errcode = 'P0001', message = 'field_not_allowed';
+  end if;
+  return new;
+end
+$f$;
+
+alter function "bazaar"."trg_blocks_bu"() owner to "app_bazaar_owner";
+
+revoke all on function "bazaar"."trg_blocks_bu"() from public, anon, authenticated, service_role;
+
+create trigger "trg_bu" before update on public."bazaar__blocks" for each row execute function "bazaar"."trg_blocks_bu"();
+
 create function "bazaar"."trg_chats_bi"() returns trigger language plpgsql security invoker set search_path = pg_catalog, pg_temp as $f$
 begin
-  if not (current_user operator(pg_catalog.=) 'app_bazaar_owner'::pg_catalog.name) then
+  if not (current_user operator(pg_catalog.=) 'app_bazaar_owner'::pg_catalog.name) or app_builder.uid() is not null then
     new."created_at" := pg_catalog.now();
   end if;
   if new."listing" is not null then
-    if not exists (select 1 from public."bazaar__listings" s where s."id" = new."listing") then
+    if app_builder.uid() is not null and not exists (select 1 from public."bazaar__listings" s where s."id" = new."listing" and (((s."status" in ('판매중', '예약중', '거래완료') and (not "bazaar"."blk_blocks_1"(app_builder.uid(), s."seller")))) or (s."seller" = app_builder.uid()) or (app_builder.has_role('bazaar', 'mod')))) then
       raise exception using errcode = 'P0001', message = 'source_not_readable';
     end if;
     new."seller" := "bazaar"."cpy_listings_1"(new."listing");
@@ -305,6 +370,9 @@ begin
     new."seller" := null;
   end if;
   if current_user operator(pg_catalog.=) 'app_bazaar_owner'::pg_catalog.name then
+    if app_builder.uid() is not null and new."buyer" is not null and new."buyer" is distinct from app_builder.uid() then
+      raise exception using errcode = 'P0001', message = 'owner_column_not_caller';
+    end if;
     new."buyer" := coalesce(new."buyer", app_builder.uid());
   else
     new."buyer" := app_builder.uid();
@@ -324,6 +392,22 @@ declare
   v_allowed pg_catalog.text[] := array[]::pg_catalog.text[];
 begin
   if current_user operator(pg_catalog.=) 'app_bazaar_owner'::pg_catalog.name then
+    if app_builder.uid() is not null and new."buyer" is distinct from old."buyer" then
+      raise exception using errcode = 'P0001', message = 'owner_column_not_caller';
+    end if;
+    if app_builder.uid() is not null then
+      new."created_at" := old."created_at";
+    end if;
+    if new."listing" is distinct from old."listing" or new."seller" is distinct from old."seller" then
+      if new."listing" is not null then
+    if app_builder.uid() is not null and not exists (select 1 from public."bazaar__listings" s where s."id" = new."listing" and (((s."status" in ('판매중', '예약중', '거래완료') and (not "bazaar"."blk_blocks_1"(app_builder.uid(), s."seller")))) or (s."seller" = app_builder.uid()) or (app_builder.has_role('bazaar', 'mod')))) then
+      raise exception using errcode = 'P0001', message = 'source_not_readable';
+    end if;
+    new."seller" := "bazaar"."cpy_listings_1"(new."listing");
+      else
+        new."seller" := null;
+      end if;
+    end if;
     return new;
   end if;
   if old."seller" = app_builder.uid() then
@@ -334,7 +418,7 @@ begin
   end if;
   if new."listing" is distinct from old."listing" then
     if new."listing" is not null then
-    if not exists (select 1 from public."bazaar__listings" s where s."id" = new."listing") then
+    if app_builder.uid() is not null and not exists (select 1 from public."bazaar__listings" s where s."id" = new."listing" and (((s."status" in ('판매중', '예약중', '거래완료') and (not "bazaar"."blk_blocks_1"(app_builder.uid(), s."seller")))) or (s."seller" = app_builder.uid()) or (app_builder.has_role('bazaar', 'mod')))) then
       raise exception using errcode = 'P0001', message = 'source_not_readable';
     end if;
     new."seller" := "bazaar"."cpy_listings_1"(new."listing");
@@ -354,10 +438,13 @@ create trigger "trg_bu" before update on public."bazaar__chats" for each row exe
 
 create function "bazaar"."trg_messages_bi"() returns trigger language plpgsql security invoker set search_path = pg_catalog, pg_temp as $f$
 begin
-  if not (current_user operator(pg_catalog.=) 'app_bazaar_owner'::pg_catalog.name) then
+  if not (current_user operator(pg_catalog.=) 'app_bazaar_owner'::pg_catalog.name) or app_builder.uid() is not null then
     new."created_at" := pg_catalog.now();
   end if;
   if current_user operator(pg_catalog.=) 'app_bazaar_owner'::pg_catalog.name then
+    if app_builder.uid() is not null and new."sender" is not null and new."sender" is distinct from app_builder.uid() then
+      raise exception using errcode = 'P0001', message = 'owner_column_not_caller';
+    end if;
     new."sender" := coalesce(new."sender", app_builder.uid());
   else
     new."sender" := app_builder.uid();
@@ -372,15 +459,52 @@ revoke all on function "bazaar"."trg_messages_bi"() from public, anon, authentic
 
 create trigger "trg_bi" before insert on public."bazaar__messages" for each row execute function "bazaar"."trg_messages_bi"();
 
+create function "bazaar"."trg_messages_bu"() returns trigger language plpgsql security invoker set search_path = pg_catalog, pg_temp as $f$
+declare
+  v_allowed pg_catalog.text[] := array[]::pg_catalog.text[];
+begin
+  if current_user operator(pg_catalog.=) 'app_bazaar_owner'::pg_catalog.name then
+    if app_builder.uid() is not null and new."sender" is distinct from old."sender" then
+      raise exception using errcode = 'P0001', message = 'owner_column_not_caller';
+    end if;
+    if app_builder.uid() is not null then
+      new."created_at" := old."created_at";
+    end if;
+    return new;
+  end if;
+  if (pg_catalog.to_jsonb(new) operator(pg_catalog.-) v_allowed) is distinct from (pg_catalog.to_jsonb(old) operator(pg_catalog.-) v_allowed) then
+    raise exception using errcode = 'P0001', message = 'field_not_allowed';
+  end if;
+  return new;
+end
+$f$;
+
+alter function "bazaar"."trg_messages_bu"() owner to "app_bazaar_owner";
+
+revoke all on function "bazaar"."trg_messages_bu"() from public, anon, authenticated, service_role;
+
+create trigger "trg_bu" before update on public."bazaar__messages" for each row execute function "bazaar"."trg_messages_bu"();
+
 create function "bazaar"."trg_ratings_bi"() returns trigger language plpgsql security invoker set search_path = pg_catalog, pg_temp as $f$
 begin
-  if not (current_user operator(pg_catalog.=) 'app_bazaar_owner'::pg_catalog.name) then
+  if not (current_user operator(pg_catalog.=) 'app_bazaar_owner'::pg_catalog.name) or app_builder.uid() is not null then
     new."created_at" := pg_catalog.now();
   end if;
   if current_user operator(pg_catalog.=) 'app_bazaar_owner'::pg_catalog.name then
+    if app_builder.uid() is not null and new."rater" is not null and new."rater" is distinct from app_builder.uid() then
+      raise exception using errcode = 'P0001', message = 'owner_column_not_caller';
+    end if;
     new."rater" := coalesce(new."rater", app_builder.uid());
   else
     new."rater" := app_builder.uid();
+  end if;
+  if new."chat" is not null then
+    if app_builder.uid() is not null and not exists (select 1 from public."bazaar__chats" s where s."id" = new."chat" and (((s."seller" = app_builder.uid() or s."buyer" = app_builder.uid())))) then
+      raise exception using errcode = 'P0001', message = 'source_not_readable';
+    end if;
+    new."ratee" := "bazaar"."cpy_chats_2"(new."chat");
+  else
+    new."ratee" := null;
   end if;
   return new;
 end
@@ -392,7 +516,59 @@ revoke all on function "bazaar"."trg_ratings_bi"() from public, anon, authentica
 
 create trigger "trg_bi" before insert on public."bazaar__ratings" for each row execute function "bazaar"."trg_ratings_bi"();
 
+create function "bazaar"."trg_ratings_bu"() returns trigger language plpgsql security invoker set search_path = pg_catalog, pg_temp as $f$
+declare
+  v_allowed pg_catalog.text[] := array[]::pg_catalog.text[];
+begin
+  if current_user operator(pg_catalog.=) 'app_bazaar_owner'::pg_catalog.name then
+    if app_builder.uid() is not null and new."rater" is distinct from old."rater" then
+      raise exception using errcode = 'P0001', message = 'owner_column_not_caller';
+    end if;
+    if app_builder.uid() is not null then
+      new."created_at" := old."created_at";
+    end if;
+    if new."chat" is distinct from old."chat" or new."ratee" is distinct from old."ratee" then
+      if new."chat" is not null then
+    if app_builder.uid() is not null and not exists (select 1 from public."bazaar__chats" s where s."id" = new."chat" and (((s."seller" = app_builder.uid() or s."buyer" = app_builder.uid())))) then
+      raise exception using errcode = 'P0001', message = 'source_not_readable';
+    end if;
+    new."ratee" := "bazaar"."cpy_chats_2"(new."chat");
+      else
+        new."ratee" := null;
+      end if;
+    end if;
+    return new;
+  end if;
+  if (pg_catalog.to_jsonb(new) operator(pg_catalog.-) v_allowed) is distinct from (pg_catalog.to_jsonb(old) operator(pg_catalog.-) v_allowed) then
+    raise exception using errcode = 'P0001', message = 'field_not_allowed';
+  end if;
+  if new."chat" is distinct from old."chat" then
+    if new."chat" is not null then
+    if app_builder.uid() is not null and not exists (select 1 from public."bazaar__chats" s where s."id" = new."chat" and (((s."seller" = app_builder.uid() or s."buyer" = app_builder.uid())))) then
+      raise exception using errcode = 'P0001', message = 'source_not_readable';
+    end if;
+    new."ratee" := "bazaar"."cpy_chats_2"(new."chat");
+    else
+      new."ratee" := null;
+    end if;
+  end if;
+  return new;
+end
+$f$;
+
+alter function "bazaar"."trg_ratings_bu"() owner to "app_bazaar_owner";
+
+revoke all on function "bazaar"."trg_ratings_bu"() from public, anon, authenticated, service_role;
+
+create trigger "trg_bu" before update on public."bazaar__ratings" for each row execute function "bazaar"."trg_ratings_bu"();
+
 create policy "app_builder_wall" on public."bazaar__listings" as restrictive for all to authenticated using ((select app_builder.in_app('bazaar'))) with check ((select app_builder.in_app('bazaar')));
+
+create policy "app_builder_serial_i" on public."bazaar__listings" as restrictive for insert to public with check ((select app_builder.is_serializable()));
+
+create policy "app_builder_serial_u" on public."bazaar__listings" as restrictive for update to public using ((select app_builder.is_serializable())) with check ((select app_builder.is_serializable()));
+
+create policy "app_builder_serial_d" on public."bazaar__listings" as restrictive for delete to public using ((select app_builder.is_serializable()));
 
 create policy "listings_sel_1" on public."bazaar__listings" as permissive for select to authenticated using (("status" in ('판매중', '예약중', '거래완료') and (not "bazaar"."blk_blocks_1"((select app_builder.uid()), "seller"))));
 
@@ -410,6 +586,12 @@ create policy "listings_del_2" on public."bazaar__listings" as permissive for de
 
 create policy "app_builder_wall" on public."bazaar__blocks" as restrictive for all to authenticated using ((select app_builder.in_app('bazaar'))) with check ((select app_builder.in_app('bazaar')));
 
+create policy "app_builder_serial_i" on public."bazaar__blocks" as restrictive for insert to public with check ((select app_builder.is_serializable()));
+
+create policy "app_builder_serial_u" on public."bazaar__blocks" as restrictive for update to public using ((select app_builder.is_serializable())) with check ((select app_builder.is_serializable()));
+
+create policy "app_builder_serial_d" on public."bazaar__blocks" as restrictive for delete to public using ((select app_builder.is_serializable()));
+
 create policy "blocks_sel_1" on public."bazaar__blocks" as permissive for select to authenticated using ("blocker" = (select app_builder.uid()));
 
 create policy "blocks_ins_1" on public."bazaar__blocks" as permissive for insert to authenticated with check ("blocker" = (select app_builder.uid()));
@@ -417,6 +599,12 @@ create policy "blocks_ins_1" on public."bazaar__blocks" as permissive for insert
 create policy "blocks_del_1" on public."bazaar__blocks" as permissive for delete to authenticated using ("blocker" = (select app_builder.uid()));
 
 create policy "app_builder_wall" on public."bazaar__chats" as restrictive for all to authenticated using ((select app_builder.in_app('bazaar'))) with check ((select app_builder.in_app('bazaar')));
+
+create policy "app_builder_serial_i" on public."bazaar__chats" as restrictive for insert to public with check ((select app_builder.is_serializable()));
+
+create policy "app_builder_serial_u" on public."bazaar__chats" as restrictive for update to public using ((select app_builder.is_serializable())) with check ((select app_builder.is_serializable()));
+
+create policy "app_builder_serial_d" on public."bazaar__chats" as restrictive for delete to public using ((select app_builder.is_serializable()));
 
 create policy "chats_sel_1" on public."bazaar__chats" as permissive for select to authenticated using (("seller" = (select app_builder.uid()) or "buyer" = (select app_builder.uid())));
 
@@ -426,11 +614,23 @@ create policy "chats_upd_1" on public."bazaar__chats" as permissive for update t
 
 create policy "app_builder_wall" on public."bazaar__messages" as restrictive for all to authenticated using ((select app_builder.in_app('bazaar'))) with check ((select app_builder.in_app('bazaar')));
 
+create policy "app_builder_serial_i" on public."bazaar__messages" as restrictive for insert to public with check ((select app_builder.is_serializable()));
+
+create policy "app_builder_serial_u" on public."bazaar__messages" as restrictive for update to public using ((select app_builder.is_serializable())) with check ((select app_builder.is_serializable()));
+
+create policy "app_builder_serial_d" on public."bazaar__messages" as restrictive for delete to public using ((select app_builder.is_serializable()));
+
 create policy "messages_sel_1" on public."bazaar__messages" as permissive for select to authenticated using ("bazaar"."chk_chats_2"("chat"));
 
 create policy "messages_ins_1" on public."bazaar__messages" as permissive for insert to authenticated with check (("sender" = (select app_builder.uid()) and "bazaar"."chk_chats_2"("chat")));
 
 create policy "app_builder_wall" on public."bazaar__ratings" as restrictive for all to authenticated using ((select app_builder.in_app('bazaar'))) with check ((select app_builder.in_app('bazaar')));
+
+create policy "app_builder_serial_i" on public."bazaar__ratings" as restrictive for insert to public with check ((select app_builder.is_serializable()));
+
+create policy "app_builder_serial_u" on public."bazaar__ratings" as restrictive for update to public using ((select app_builder.is_serializable())) with check ((select app_builder.is_serializable()));
+
+create policy "app_builder_serial_d" on public."bazaar__ratings" as restrictive for delete to public using ((select app_builder.is_serializable()));
 
 create policy "ratings_sel_1" on public."bazaar__ratings" as permissive for select to authenticated using ("bazaar"."chk_chats_2"("chat"));
 

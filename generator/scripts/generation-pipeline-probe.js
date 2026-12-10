@@ -397,7 +397,7 @@ Module._load = function (request, parent, isMain) {
       const child = spawn(process.execPath, [script, ...args], {
         cwd: GENERATOR,
         detached,
-        env: { ...process.env, ...baseEnv, ...env },
+        env: { ...process.env, APP_BUILDER_SHARED_DATA: 'off', ...baseEnv, ...env },  // the shared-data path has its own probe (scripts/shared-data-local.js)
         stdio: ['ignore', 'pipe', 'pipe'],
       });
       let out = '';

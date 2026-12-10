@@ -50,7 +50,7 @@ function tokensOf(fn) {
   for (const m of text.matchAll(/\bcolor=["'](\w+)["']/g)) set.add(`color.${m[1]}`);
   for (const m of text.matchAll(/\bt\.s\.(\w+)/g)) set.add(`space.${m[1]}`);
   for (const m of text.matchAll(/\bt\.r\.(\w+)/g)) set.add(`radius.${m[1]}`);
-  for (const m of text.matchAll(/\bt\.type\.(\w+)|variant=["'](display|title|body|label|caption)["']/g)) set.add(`type.${m[1] ?? m[2]}`);
+  for (const m of text.matchAll(/\bt\.type\.(\w+)|variant=["'](display|title|headline|body|sub|label|caption)["']/g)) set.add(`type.${m[1] ?? m[2]}`);
   if (/\bt\.elev|cardElev/.test(text)) set.add('elevation');
   if (/\bt\.minTouch/.test(text)) set.add('minTouch');
   if (/\bt\.bw\b/.test(text)) set.add('borderWidth');

@@ -42,7 +42,7 @@ function bazaar(app = 'bazaar') {
         columns: [
           { name: 'chat', label: '대화', type: 'ref', required: true, ref: { table: 'chats', onDelete: 'cascade' } },
           { name: 'rater', label: '평가한 사람', type: 'user', required: true, serverSet: { kind: 'uid' } },
-          { name: 'ratee', label: '평가받은 사람', type: 'user', required: true },
+          { name: 'ratee', label: '평가받은 사람', type: 'user', required: true, serverSet: { kind: 'copy', from: { table: 'chats', via: 'chat', column: 'seller' } } },
           { name: 'score', label: '점수', type: 'int', required: true },
         ] },
     ],
@@ -60,7 +60,7 @@ function bazaar(app = 'bazaar') {
       line('member', ['read'], 'messages', { parent: 'chats', via: 'chat', which: { participant: ['seller', 'buyer'] } }, '메시지는 그 대화의 두 사람만 본다'),
       line('member', ['create'], 'messages', { and: [{ own: true }, { parent: 'chats', via: 'chat', which: { participant: ['seller', 'buyer'] } }] }, '두 사람만 메시지를 보낸다'),
       line('member', ['read'], 'ratings', { parent: 'chats', via: 'chat', which: { participant: ['seller', 'buyer'] } }, '평가는 그 대화의 두 사람이 본다'),
-      line('member', ['create'], 'ratings', { and: [{ own: true }, { parent: 'chats', via: 'chat', which: { and: [{ participant: ['seller', 'buyer'] }, { field: 'done', equals: true }] } }] }, '거래가 끝난 대화의 두 사람만 서로 평가한다'),
+      line('member', ['create'], 'ratings', { and: [{ own: true }, { parent: 'chats', via: 'chat', which: { and: [{ participant: ['seller', 'buyer'] }, { field: 'buyer', equals: '$me' }, { field: 'done', equals: true }] } }] }, '거래가 끝난 대화의 구매자만 판매자를 평가한다 (평가받는 사람은 서버가 대화의 판매자로 채운다)'),
     ],
     transitions: [
       { table: 'listings', column: 'status', from: '판매중', to: '예약중', who: ['member'] },

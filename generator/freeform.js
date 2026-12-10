@@ -49,6 +49,11 @@ const {
 } = require('./lib/scaffold');
 const { validateContract, deviceFeedPromptSection } = require('./lib/device-feed');
 const { userRequestSection, statedAppName } = require('./lib/user-request');
+const { validateSheet } = require('./lib/design-sheet');
+const { sheetPromptSection } = require('./lib/sheet-prompt');
+const { NOTE_RULE, plainNote } = require('./lib/user-note');
+// The platform UI kit (app-template/src/ui) and the one place a chosen look is pinned (lib/ui-kit.js).
+const { uiKitPromptSection, uiDesignSection } = require('./lib/ui-kit');
 const { assertValidSlug } = require('./lib/slug');
 const { assertSafeGeneratedSql, applyStatementsIdempotently, assertSafeWithExistingPolicies } = require('./lib/sql-guard');
 const { tablesNotYetCreated, dropTablesCreatedByRun } = require('./lib/schema-rollback');
@@ -60,6 +65,10 @@ const { ENV_CONSTRAINTS } = require('./lib/env-constraints');
 const { availablePackagesLine } = require('./lib/capabilities');
 const { appLanguageRules } = require('./lib/app-language');
 const { DB_RULES, perUserTableExample } = require('./lib/db-rules');
+// Shared-data apps (several accounts act on the same data): lib/shared-data.
+const sharedData = require('./lib/shared-data');
+let sharedState = null;
+let sharedApplied = false;
 const { validateBuild, publishPreview } = require('./lib/build-validate');
 const { validateWithRepair, buildRepairPrompt, filesNamedInErrors } = require('./lib/auto-repair');
 const { createBuildStream } = require('./lib/file-stream');
@@ -106,7 +115,7 @@ function copyBareSkeleton(destDir) {
 //   system         the platform rules - the same bytes for the whole build
 //   cachedPrefix   what the app is: the user's own words and the decisions
 //   task           this call's job: the output format and what to write now
-function buildPrompts(projectId, description, tablePrefix, deviceContract = null, userRequest = null, token) {
+function buildPrompts(projectId, description, tablePrefix, deviceContract = null, userRequest = null, token, sheet = null, design = null) {
   // With the user's own messages (freeform-analyze.js): those are the
   // specification, the discovery DESCRIPTION the decisions on top of it.
   const section = userRequestSection(userRequest);
@@ -118,14 +127,14 @@ DECISIONS from the requirements conversation (platform mappings, answers the use
 ${description}
 ---END DECISIONS---`
     : `User's app request: "${description}"`;
-  const cachedPrefix = `You are building a complete, working mobile app from scratch - a React Native (Expo, Expo Router, TypeScript) app with a Supabase backend. You have full creative freedom over the app's structure: how many screens, what navigation pattern, what data model(s), what UI - whatever best fits the user's idea. This is NOT a single-list-screen template; design whatever shape genuinely fits.
+  const cachedPrefix = `You are building a complete, working mobile app from scratch - a React Native (Expo, Expo Router, TypeScript) app with a Supabase backend. You decide the app's structure: how many screens, what navigation pattern, what data model(s) - whatever best fits the user's idea. This is NOT a single-list-screen template; design whatever shape genuinely fits. The look is not invented per app: every screen is composed from the platform's UI kit in one mood (see UI KIT in the rules).
 
-${request}`;
+${request}${sheet ? `\n\n${sheetPromptSection(sheet)}` : ''}${uiDesignSection(design) ? `\n\n${uiDesignSection(design)}` : ''}${sharedState ? `\n\nThe platform's data files of this app (read only):\n${sharedData.promptFilesSection(sharedState)}` : ''}`;
   const system = `Hard requirements (non-negotiable infrastructure conventions - everything else, INCLUDING whether this app needs accounts/login at all, is your creative call driven by the user's request in the first message):
 
-1. ${DB_RULES.replaceAll('<PREFIX>', tablePrefix)}
+1. ${sharedState ? sharedData.promptRules(sharedState) : DB_RULES.replaceAll('<PREFIX>', tablePrefix)}
 
-2. If the app uses Supabase Auth at all, the client (wherever you create it, e.g. src/lib/supabase.ts) MUST use this exact pattern so each app's login session doesn't leak into other apps sharing this origin:
+${sharedState ? "2. This app has no Supabase client of its own: accounts go through auth from '@/lib/data/db' (rule 1). src/lib/supabase.ts is an empty platform stub - do not write it, import it or list it in the manifest." : `2. If the app uses Supabase Auth at all, the client (wherever you create it, e.g. src/lib/supabase.ts) MUST use this exact pattern so each app's login session doesn't leak into other apps sharing this origin:
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
@@ -135,20 +144,22 @@ export const supabase = createClient(
   process.env.EXPO_PUBLIC_SUPABASE_URL!,
   process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY!,
   { auth: { storage: AsyncStorage, storageKey: 'sb-${projectId}-auth-token', autoRefreshToken: true, persistSession: true, detectSessionInUrl: false } }
-);
+);`}
 
 3. Only add real signup/login (Supabase Auth) if the user's request actually calls for user accounts, personalized/private data, or multi-user ownership of content. If it doesn't need any of that (e.g. a single-player game, a public read-only tool, a personal utility with no sharing), do NOT add any signup/login screens or flows at all - keep it simple and skip auth entirely. Follow whatever the request and its decisions explicitly resolved about this; don't second-guess it.
 
-4. Only use packages that are already installed in this project (${availablePackagesLine()}). Do not import anything else - if you need an icon, use @expo/vector-icons; do not invent dependencies that aren't in this list.
+4. Only use packages that are already installed in this project (${availablePackagesLine()}). Do not import anything else - icons come from lucide-react-native (the kit's icon set); do not invent dependencies that aren't in this list.
 
 5. Use Expo Router (file-based routing under src/app/). Root layout at src/app/_layout.tsx.
 
-6. The required shape for a per-user table:
-${perUserTableExample(tablePrefix)}
+${sharedState ? '6. Accounts are required in this app (shared data needs them): sign-up and log-in screens, then membership.join() as described in rule 1.' : `6. The required shape for a per-user table:
+${perUserTableExample(tablePrefix)}`}
 
 ${appLanguageRules()}
 
 ${ENV_CONSTRAINTS}
+
+${uiKitPromptSection()}
 ${deviceContract ? `\n${deviceFeedPromptSection(deviceContract)}\nsrc/lib/device.ts, src/lib/device-config.ts and src/lib/supabase.ts are installed by the platform - do not include them in the manifest or write them.\n` : ''}`;
   const task = `${outputFormat(token)}
 
@@ -172,11 +183,11 @@ const outputFormat = (token) => `OUTPUT FORMAT - answer with ONLY these blocks, 
 <the full content of the file>
 ===${token}:END src/lib/types.ts===
 ===${token}:NOTE===
-<a sentence or two, in the same language as the request, explaining what you built and any notable design decisions>
+<the note the user reads when the app is ready. ${NOTE_RULE}>
 ===${token}:END===
 
 About the manifest and the files:
-- The manifest lists EVERY file you will write, before you write any, in the order you will write them: shared types, theme, data layer and helpers first, then components, then the screens, with src/app/_layout.tsx among them. Each entry has "path", "exports" (what other files import from it) and "size": S (under 150 lines), M (under 400) or L (under 900). No file may be longer than 900 lines - split a bigger one into several files.
+- The manifest lists EVERY file you will write, before you write any, in the order you will write them: shared types, data layer and helpers first, then components, then the screens, with src/app/_layout.tsx among them. Each entry has "path", "exports" (what other files import from it) and "size": S (under 150 lines), M (under 400) or L (under 900). No file may be longer than 900 lines - split a bigger one into several files.
 - Then one FILE block for each manifest entry, in manifest order, each with the COMPLETE content (never "rest unchanged", never elided code). A file's end line names that file: ===${token}:END path===. A file without its own end line is discarded, so finish every file you start.
 - Write every file the app actually needs (screens, components, lib/services, types), all under src/. Do not include package.json, tsconfig.json, app.json, or anything outside src/ - those already exist.`;
 
@@ -344,6 +355,7 @@ let finished = false;
 let exiting = null;
 function exitFailed() {
   exiting ??= (async () => {
+    if (sharedApplied && !finished) await sharedData.teardown(sharedState).catch((e) => console.error(`  shared data teardown failed: ${e.message}`));
     if (createdThisRun.prefix && !finished) {
       await dropTablesCreatedByRun(process.env.APPS_DATABASE_URL, createdThisRun.tables, createdThisRun.prefix);
     }
@@ -395,6 +407,8 @@ function writeModelFiles(destDir, files, deviceContract, { log = false } = {}) {
   // Platform-owned files (lib/scaffold.js): web stand-ins, root error
   // boundary, phone helpers, the template's dependencies.
   syncPlatformSetup(destDir, SCAFFOLD_DIR);
+  // The shared-data files (data spec client, sign-in client) are the platform's.
+  if (sharedState) sharedData.writeFiles(destDir, sharedState);
 }
 
 async function main() {
@@ -409,6 +423,9 @@ async function main() {
   // --user-request-file=<path>: the user's own messages (freeform-analyze.js,
   // lib/user-request.js), JSON { turns, omittedTurns }.
   const requestArg = options.find((a) => a.startsWith('--user-request-file='));
+  // --sheet-file=<path>: the creator's design sheet (freeform-analyze.js
+  // --build, lib/design-sheet.js), checked again before it reaches the prompt.
+  const sheetArg = options.find((a) => a.startsWith('--sheet-file='));
 
   if (!projectId || !description) {
     console.error('Usage: node freeform.js <projectId> "<app description>" [--device-feed=<contract json>] [--json]');
@@ -441,6 +458,29 @@ async function main() {
       process.exit(1);
     }
   }
+  let sheet = null;
+  if (sheetArg) {
+    try {
+      const { sheet: checked, errors } = validateSheet(JSON.parse(fs.readFileSync(sheetArg.slice('--sheet-file='.length), 'utf8')));
+      if (!checked) throw new Error(errors.join('; '));
+      sheet = checked;
+    } catch (err) {
+      console.error(`--sheet-file is not usable: ${err.message}`);
+      process.exit(1);
+    }
+  }
+  // --ui-design=<json>: a look the user chose ({ mood, scheme?, accent?, layout? },
+  // lib/ui-kit.js uiDesignSection); invalid values are dropped there.
+  const designArg = options.find((a) => a.startsWith('--ui-design='));
+  let design = null;
+  if (designArg) {
+    try {
+      design = JSON.parse(designArg.slice('--ui-design='.length));
+    } catch {
+      console.error('--ui-design is not valid JSON');
+      process.exit(1);
+    }
+  }
   // projectId becomes a directory that is rmSync'd recursively below and the
   // SQL table prefix, so it must match the platform's slug shape first.
   try {
@@ -455,10 +495,26 @@ async function main() {
   const tablePrefix = projectId.replace(/-/g, '_');
   const destDir = path.join(OUT_BASE, projectId);
 
+  // Shared data (lib/shared-data): --shared-data=on|off forces it, otherwise a
+  // small model decides; the data spec is written and compiled before the app.
+  const sharedFlag = (options.find((a) => a.startsWith('--shared-data=')) || '').slice('--shared-data='.length) || undefined;
+  const specFileArg = (options.find((a) => a.startsWith('--data-spec-file=')) || '').slice('--data-spec-file='.length) || null;
+  const sharedDecision = await sharedData.decide({ description, userRequest, flag: specFileArg ? 'on' : sharedFlag });
+  console.log(`  shared data: ${sharedDecision.needsSharedData ? 'yes' : 'no'} (${sharedDecision.reason})`);
+  if (sharedDecision.needsSharedData) {
+    await setProgress(projectId, '함께 쓰는 데이터를 설계하고 있어요...');
+    try {
+      sharedState = await sharedData.prepare({ slug: projectId, prefix: tablePrefix, description, userRequest, specFile: specFileArg, log: (m) => console.log(m) });
+    } catch (err) {
+      console.error(`SHARED DATA SPEC FAILED: ${err.message}${err.specErrors ? `\n${err.specErrors.slice(0, 10).map((e) => `  ${e.path} ${e.code} ${e.message || ''}`).join('\n')}` : ''}`);
+      await exitFailed();
+    }
+  }
+
   console.log(`[1/5] Calling ${model.displayName} for full freeform generation: "${description}"...`);
   await setProgress(projectId, "앱 구조를 설계하고 있어요...");
   const token = require('crypto').randomBytes(5).toString('hex');
-  const { system, cachedPrefix: requestText, task } = buildPrompts(projectId, description, tablePrefix, deviceContract, userRequest, token);
+  const { system, cachedPrefix: requestText, task } = buildPrompts(projectId, description, tablePrefix, deviceContract, userRequest, token, sheet, design);
   // The first call can run 15+ minutes, longer than the 5-minute cache life, so the rules and the
   // request - read again by every continuation and repair - are cached for an hour.
   const cachedPrefix = { text: requestText, ttl: '1h' };
@@ -520,7 +576,7 @@ async function main() {
 
   const result = {
     appName: build.state.appName || projectId,
-    note: build.state.note || '요청하신 앱을 만들었어요.',
+    note: plainNote(build.state.note, '요청하신 앱을 만들었어요.'),
     files: build.filesObject(),
     schemaSql: build.state.schemaSql,
   };
@@ -545,18 +601,33 @@ async function main() {
   // generate.js's copyScaffold reads it directly from there rather than
   // from generator's own process.env.
   const scaffoldEnv = fs.readFileSync(path.join(SCAFFOLD_DIR, '.env'), 'utf8');
-  const supabaseUrl = scaffoldEnv.match(/^EXPO_PUBLIC_SUPABASE_URL=(.*)$/m)?.[1];
-  const supabaseAnonKey = scaffoldEnv.match(/^EXPO_PUBLIC_SUPABASE_ANON_KEY=(.*)$/m)?.[1];
+  // Shared data: APPS_SUPABASE_URL / APPS_SUPABASE_ANON_KEY when set (as scripts/device-admin.js), and the
+  // tables, relay URL and app credential exist before the env is written (the export bakes them in).
+  const supabaseUrl = (sharedState && process.env.APPS_SUPABASE_URL) || scaffoldEnv.match(/^EXPO_PUBLIC_SUPABASE_URL=(.*)$/m)?.[1];
+  const supabaseAnonKey = (sharedState && process.env.APPS_SUPABASE_ANON_KEY) || scaffoldEnv.match(/^EXPO_PUBLIC_SUPABASE_ANON_KEY=(.*)$/m)?.[1];
+  if (sharedState) {
+    console.log(`[3/5] Applying the shared data spec (prefix: ${tablePrefix}__)...`);
+    await setProgress(projectId, '데이터베이스를 준비하고 있어요...');
+    try {
+      await sharedData.apply(sharedState, { log: (m) => console.log(m) });
+      sharedApplied = true;
+    } catch (err) {
+      console.error('SHARED DATA APPLY FAILED:', err.message);
+      await exitFailed();
+    }
+  }
   fs.writeFileSync(
     path.join(destDir, '.env'),
     `EXPO_PUBLIC_SUPABASE_URL=${supabaseUrl}\n` +
       `EXPO_PUBLIC_SUPABASE_ANON_KEY=${supabaseAnonKey}\n` +
-      `EXPO_PUBLIC_PROJECT_SLUG=${projectId}\n`
+      `EXPO_PUBLIC_PROJECT_SLUG=${projectId}\n` +
+      (sharedState ? sharedData.envLines(sharedState) : '')
   );
 
   console.log(`[3/5] Applying schema to Supabase (prefix: ${tablePrefix}__)...`);
   await setProgress(projectId, "데이터베이스를 준비하고 있어요...");
-  try {
+  // Shared data: the compiled spec was applied above; model SQL is never run.
+  if (!sharedState) try {
     // The model wrote this SQL and it runs on a privileged connection, so it
     // is checked against an allow-list of statement shapes first - see
     // lib/sql-guard.js.
@@ -652,6 +723,7 @@ async function main() {
           note: result.note,
           // The platform provisions the device and shows the guide from this.
           deviceFeed: deviceContract ? { contract: deviceContract } : null,
+          sharedData: sharedState ? { app: tablePrefix, tables: sharedState.spec.tables.map((t) => t.name), roles: (sharedState.spec.roles || []).map((r) => r.name) } : null,
           loadCheck: repairOutcome.loadCheck || 'not run',
           llmUsage: llmUsage(),
         })

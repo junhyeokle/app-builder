@@ -386,6 +386,9 @@ function filterPlatformFiles(destDir, files, { deviceFeed = false } = {}) {
     // The phone helpers (src/lib/platform/) are the platform's: no file in
     // that folder may be written by a model, including .web/.native shadows.
     if (norm.toLowerCase().startsWith(`${PHONE_HELPERS_DIR.toLowerCase()}/`)) platform = true;
+    // The UI kit (src/ui/) is the platform's too: the model imports it, never writes into it.
+    // A file next to the folder (src/ui.tsx, src/ui.web.ts) would shadow it for '@/ui'.
+    if (norm.toLowerCase().startsWith(`${UI_KIT_DIR.toLowerCase()}/`) || /^src\/ui(?:\.(?:web|native|ios|android))?\.[cm]?[jt]sx?$/i.test(norm)) platform = true;
     if (!platform) {
       try {
         const onDisk = fs.readFileSync(path.join(destDir, norm), 'utf8');
@@ -531,6 +534,11 @@ const PLATFORM_ROOT_DIRS = ['platform-stubs'];
 // tell the model to use instead of the raw APIs. filterPlatformFiles keeps
 // the model out of this folder.
 const PHONE_HELPERS_DIR = 'src/lib/platform';
+// Platform-owned UI kit: parts, moods, font loading (src/ui, imported as '@/ui') and
+// its font files and sample photos (assets/ui). Both folders are flat.
+const UI_KIT_DIR = 'src/ui';
+const UI_ASSETS_DIR = 'assets/ui';
+const PLATFORM_DIRS = [...PLATFORM_ROOT_DIRS, PHONE_HELPERS_DIR, UI_KIT_DIR, UI_ASSETS_DIR];
 
 function copyIfChanged(from, to) {
   const next = fs.readFileSync(from);
@@ -546,20 +554,20 @@ function copyIfChanged(from, to) {
 
 /**
  * Puts the platform's own files into the project: dependencies and lock
- * (syncTemplateDependencies), the root files and folders above, and the
- * phone helpers (a stale or shadowing file in the helpers folder is
- * removed). Run after every model write and before an APK build. Returns the
+ * (syncTemplateDependencies), the root files and folders above, the
+ * phone helpers and the UI kit (a stale or shadowing file in those folders
+ * is removed). Run after every model write and before an APK build. Returns the
  * project-relative paths it changed.
  */
 function syncPlatformSetup(destDir, scaffoldDir) {
   const changed = [];
   if (syncTemplateDependencies(destDir, scaffoldDir)) changed.push('package.json', 'package-lock.json');
   const files = [...PLATFORM_ROOT_FILES];
-  for (const dir of [...PLATFORM_ROOT_DIRS, PHONE_HELPERS_DIR]) {
+  for (const dir of PLATFORM_DIRS) {
     for (const name of fs.readdirSync(path.join(scaffoldDir, dir))) files.push(`${dir}/${name}`);
   }
   for (const rel of files) if (copyIfChanged(path.join(scaffoldDir, rel), resolveInside(destDir, rel))) changed.push(rel);
-  for (const dir of [...PLATFORM_ROOT_DIRS, PHONE_HELPERS_DIR]) {
+  for (const dir of PLATFORM_DIRS) {
     const own = new Set(fs.readdirSync(path.join(scaffoldDir, dir)));
     for (const name of fs.readdirSync(path.join(destDir, dir))) {
       if (!own.has(name)) {
@@ -633,6 +641,7 @@ module.exports = {
   syncPlatformSetup,
   syncTemplateDependencies,
   PHONE_HELPERS_DIR,
+  UI_KIT_DIR,
   importsPackage,
   listSourceFiles,
   linkNodeModules,

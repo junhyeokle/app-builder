@@ -135,10 +135,13 @@ grant execute on function "ledger"."chk_accounts_3"(pg_catalog.uuid) to authenti
 
 create function "ledger"."trg_books_bi"() returns trigger language plpgsql security invoker set search_path = pg_catalog, pg_temp as $f$
 begin
-  if not (current_user operator(pg_catalog.=) 'app_ledger_owner'::pg_catalog.name) then
+  if not (current_user operator(pg_catalog.=) 'app_ledger_owner'::pg_catalog.name) or app_builder.uid() is not null then
     new."created_at" := pg_catalog.now();
   end if;
   if current_user operator(pg_catalog.=) 'app_ledger_owner'::pg_catalog.name then
+    if app_builder.uid() is not null and new."created_by" is not null and new."created_by" is distinct from app_builder.uid() then
+      raise exception using errcode = 'P0001', message = 'owner_column_not_caller';
+    end if;
     new."created_by" := coalesce(new."created_by", app_builder.uid());
   else
     new."created_by" := app_builder.uid();
@@ -158,6 +161,12 @@ declare
   v_allowed pg_catalog.text[] := array[]::pg_catalog.text[];
 begin
   if current_user operator(pg_catalog.=) 'app_ledger_owner'::pg_catalog.name then
+    if app_builder.uid() is not null and new."created_by" is distinct from old."created_by" then
+      raise exception using errcode = 'P0001', message = 'owner_column_not_caller';
+    end if;
+    if app_builder.uid() is not null then
+      new."created_at" := old."created_at";
+    end if;
     return new;
   end if;
   if old."created_by" = app_builder.uid() then
@@ -178,7 +187,7 @@ create trigger "trg_bu" before update on public."ledger__books" for each row exe
 
 create function "ledger"."trg_book_members_bi"() returns trigger language plpgsql security invoker set search_path = pg_catalog, pg_temp as $f$
 begin
-  if not (current_user operator(pg_catalog.=) 'app_ledger_owner'::pg_catalog.name) then
+  if not (current_user operator(pg_catalog.=) 'app_ledger_owner'::pg_catalog.name) or app_builder.uid() is not null then
     new."created_at" := pg_catalog.now();
   end if;
   return new;
@@ -191,12 +200,38 @@ revoke all on function "ledger"."trg_book_members_bi"() from public, anon, authe
 
 create trigger "trg_bi" before insert on public."ledger__book_members" for each row execute function "ledger"."trg_book_members_bi"();
 
+create function "ledger"."trg_book_members_bu"() returns trigger language plpgsql security invoker set search_path = pg_catalog, pg_temp as $f$
+declare
+  v_allowed pg_catalog.text[] := array[]::pg_catalog.text[];
+begin
+  if current_user operator(pg_catalog.=) 'app_ledger_owner'::pg_catalog.name then
+    if app_builder.uid() is not null then
+      new."created_at" := old."created_at";
+    end if;
+    return new;
+  end if;
+  if (pg_catalog.to_jsonb(new) operator(pg_catalog.-) v_allowed) is distinct from (pg_catalog.to_jsonb(old) operator(pg_catalog.-) v_allowed) then
+    raise exception using errcode = 'P0001', message = 'field_not_allowed';
+  end if;
+  return new;
+end
+$f$;
+
+alter function "ledger"."trg_book_members_bu"() owner to "app_ledger_owner";
+
+revoke all on function "ledger"."trg_book_members_bu"() from public, anon, authenticated, service_role;
+
+create trigger "trg_bu" before update on public."ledger__book_members" for each row execute function "ledger"."trg_book_members_bu"();
+
 create function "ledger"."trg_accounts_bi"() returns trigger language plpgsql security invoker set search_path = pg_catalog, pg_temp as $f$
 begin
-  if not (current_user operator(pg_catalog.=) 'app_ledger_owner'::pg_catalog.name) then
+  if not (current_user operator(pg_catalog.=) 'app_ledger_owner'::pg_catalog.name) or app_builder.uid() is not null then
     new."created_at" := pg_catalog.now();
   end if;
   if current_user operator(pg_catalog.=) 'app_ledger_owner'::pg_catalog.name then
+    if app_builder.uid() is not null and new."created_by" is not null and new."created_by" is distinct from app_builder.uid() then
+      raise exception using errcode = 'P0001', message = 'owner_column_not_caller';
+    end if;
     new."created_by" := coalesce(new."created_by", app_builder.uid());
   else
     new."created_by" := app_builder.uid();
@@ -216,6 +251,12 @@ declare
   v_allowed pg_catalog.text[] := array[]::pg_catalog.text[];
 begin
   if current_user operator(pg_catalog.=) 'app_ledger_owner'::pg_catalog.name then
+    if app_builder.uid() is not null and new."created_by" is distinct from old."created_by" then
+      raise exception using errcode = 'P0001', message = 'owner_column_not_caller';
+    end if;
+    if app_builder.uid() is not null then
+      new."created_at" := old."created_at";
+    end if;
     return new;
   end if;
   if ("ledger"."mem_book_members_1"(old."book") and (old."private" = false or old."created_by" = app_builder.uid())) then
@@ -236,10 +277,13 @@ create trigger "trg_bu" before update on public."ledger__accounts" for each row 
 
 create function "ledger"."trg_entries_bi"() returns trigger language plpgsql security invoker set search_path = pg_catalog, pg_temp as $f$
 begin
-  if not (current_user operator(pg_catalog.=) 'app_ledger_owner'::pg_catalog.name) then
+  if not (current_user operator(pg_catalog.=) 'app_ledger_owner'::pg_catalog.name) or app_builder.uid() is not null then
     new."created_at" := pg_catalog.now();
   end if;
   if current_user operator(pg_catalog.=) 'app_ledger_owner'::pg_catalog.name then
+    if app_builder.uid() is not null and new."created_by" is not null and new."created_by" is distinct from app_builder.uid() then
+      raise exception using errcode = 'P0001', message = 'owner_column_not_caller';
+    end if;
     new."created_by" := coalesce(new."created_by", app_builder.uid());
   else
     new."created_by" := app_builder.uid();
@@ -259,6 +303,12 @@ declare
   v_allowed pg_catalog.text[] := array[]::pg_catalog.text[];
 begin
   if current_user operator(pg_catalog.=) 'app_ledger_owner'::pg_catalog.name then
+    if app_builder.uid() is not null and new."created_by" is distinct from old."created_by" then
+      raise exception using errcode = 'P0001', message = 'owner_column_not_caller';
+    end if;
+    if app_builder.uid() is not null then
+      new."created_at" := old."created_at";
+    end if;
     return new;
   end if;
   if ("ledger"."mem_book_members_1"(old."book") and "ledger"."chk_accounts_2"(old."account") and "ledger"."chk_accounts_3"(old."account")) then
@@ -279,6 +329,12 @@ create trigger "trg_bu" before update on public."ledger__entries" for each row e
 
 create policy "app_builder_wall" on public."ledger__books" as restrictive for all to authenticated using ((select app_builder.in_app('ledger'))) with check ((select app_builder.in_app('ledger')));
 
+create policy "app_builder_serial_i" on public."ledger__books" as restrictive for insert to public with check ((select app_builder.is_serializable()));
+
+create policy "app_builder_serial_u" on public."ledger__books" as restrictive for update to public using ((select app_builder.is_serializable())) with check ((select app_builder.is_serializable()));
+
+create policy "app_builder_serial_d" on public."ledger__books" as restrictive for delete to public using ((select app_builder.is_serializable()));
+
 create policy "books_sel_1" on public."ledger__books" as permissive for select to authenticated using ("ledger"."mem_book_members_1"("id"));
 
 create policy "books_ins_1" on public."ledger__books" as permissive for insert to authenticated with check ("created_by" = (select app_builder.uid()));
@@ -289,6 +345,12 @@ create policy "books_del_1" on public."ledger__books" as permissive for delete t
 
 create policy "app_builder_wall" on public."ledger__book_members" as restrictive for all to authenticated using ((select app_builder.in_app('ledger'))) with check ((select app_builder.in_app('ledger')));
 
+create policy "app_builder_serial_i" on public."ledger__book_members" as restrictive for insert to public with check ((select app_builder.is_serializable()));
+
+create policy "app_builder_serial_u" on public."ledger__book_members" as restrictive for update to public using ((select app_builder.is_serializable())) with check ((select app_builder.is_serializable()));
+
+create policy "app_builder_serial_d" on public."ledger__book_members" as restrictive for delete to public using ((select app_builder.is_serializable()));
+
 create policy "book_members_sel_1" on public."ledger__book_members" as permissive for select to authenticated using ("ledger"."mem_book_members_1"("book"));
 
 create policy "book_members_ins_1" on public."ledger__book_members" as permissive for insert to authenticated with check ("ledger"."chk_books_1"("book"));
@@ -296,6 +358,12 @@ create policy "book_members_ins_1" on public."ledger__book_members" as permissiv
 create policy "book_members_del_1" on public."ledger__book_members" as permissive for delete to authenticated using (("ledger"."chk_books_1"("book") or "member" = (select app_builder.uid())));
 
 create policy "app_builder_wall" on public."ledger__accounts" as restrictive for all to authenticated using ((select app_builder.in_app('ledger'))) with check ((select app_builder.in_app('ledger')));
+
+create policy "app_builder_serial_i" on public."ledger__accounts" as restrictive for insert to public with check ((select app_builder.is_serializable()));
+
+create policy "app_builder_serial_u" on public."ledger__accounts" as restrictive for update to public using ((select app_builder.is_serializable())) with check ((select app_builder.is_serializable()));
+
+create policy "app_builder_serial_d" on public."ledger__accounts" as restrictive for delete to public using ((select app_builder.is_serializable()));
 
 create policy "accounts_sel_1" on public."ledger__accounts" as permissive for select to authenticated using (("ledger"."mem_book_members_1"("book") and ("private" = false or "created_by" = (select app_builder.uid()))));
 
@@ -306,6 +374,12 @@ create policy "accounts_upd_1" on public."ledger__accounts" as permissive for up
 create policy "accounts_del_1" on public."ledger__accounts" as permissive for delete to authenticated using (("ledger"."mem_book_members_1"("book") and ("private" = false or "created_by" = (select app_builder.uid()))));
 
 create policy "app_builder_wall" on public."ledger__entries" as restrictive for all to authenticated using ((select app_builder.in_app('ledger'))) with check ((select app_builder.in_app('ledger')));
+
+create policy "app_builder_serial_i" on public."ledger__entries" as restrictive for insert to public with check ((select app_builder.is_serializable()));
+
+create policy "app_builder_serial_u" on public."ledger__entries" as restrictive for update to public using ((select app_builder.is_serializable())) with check ((select app_builder.is_serializable()));
+
+create policy "app_builder_serial_d" on public."ledger__entries" as restrictive for delete to public using ((select app_builder.is_serializable()));
 
 create policy "entries_sel_1" on public."ledger__entries" as permissive for select to authenticated using (("ledger"."mem_book_members_1"("book") and "ledger"."chk_accounts_2"("account") and "ledger"."chk_accounts_3"("account")));
 
@@ -328,7 +402,9 @@ grant select on table public."ledger__balance" to authenticated;
 
 create function public."ledger__create_book"(p_title pg_catalog.text) returns pg_catalog.uuid language sql security definer set search_path = pg_catalog, pg_temp
 begin atomic
-  select app_builder.require(app_builder.in_app('ledger') and app_builder.app_writable('ledger') and app_builder.lock_actor('ledger', 'actor') and (true), 'not_allowed');
+  select pg_catalog.set_config('app_builder.action', 'create_book', true);
+  select app_builder.require(app_builder.is_serializable(), 'not_serializable');
+  select app_builder.require(app_builder.in_app('ledger') and app_builder.app_writable('ledger') and (true), 'not_allowed');
 
   with b as (insert into public.ledger__books (title) values (p_title) returning id),
        m as (insert into public.ledger__book_members (book, member) select b.id, app_builder.uid() from b)
@@ -343,7 +419,9 @@ grant execute on function public."ledger__create_book"(text) to authenticated;
 
 create function public."ledger__transfer"(p_from pg_catalog.uuid, p_to pg_catalog.uuid, p_amt pg_catalog.int8) returns void language sql security invoker set search_path = pg_catalog, pg_temp
 begin atomic
-  select app_builder.require(app_builder.in_app('ledger') and app_builder.app_writable('ledger') and app_builder.lock_actor('ledger', 'actor') and (true), 'not_allowed');
+  select pg_catalog.set_config('app_builder.action', 'transfer', true);
+  select app_builder.require(app_builder.is_serializable(), 'not_serializable');
+  select app_builder.require(app_builder.in_app('ledger') and app_builder.app_writable('ledger') and (true), 'not_allowed');
 
   select app_builder.require(p_amt > 0 and p_from <> p_to, 'bad_transfer');
   select app_builder.require((select count(*) from public.ledger__accounts a where a.id in (p_from, p_to)) = 2, 'account_not_visible');

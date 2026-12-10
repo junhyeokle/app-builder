@@ -110,18 +110,52 @@ async function startHarness({ log = () => {} } = {}) {
       authenticatorUrl: url('authenticator', authPw),
       roleUrl: (role, pw) => url(role, pw),
       stop,
-      async request(client, claims, fn) {
+      // Like PostgREST (verified against postgrest v12.2.12, see the round-5 isolation report): the isolation level comes from the impersonated
+      // role's own setting (ALTER ROLE ... SET default_transaction_isolation, read from pg_db_role_setting, cached until setIsolation), and a
+      // transaction that fails with 40001 (at a statement or at COMMIT) is run again. stats.retries / stats.maxRetries count the re-runs.
+      stats: { requests: 0, retries: 0, maxRetries: 0, gaveUp: 0 },
+      roleIsolation: {},
+      async setIsolation(level) {
+        const c = new Client({ connectionString: superUrl });
+        await c.connect();
+        try {
+          for (const r of ['anon', 'authenticated']) {
+            await c.query(level ? `alter role ${r} set default_transaction_isolation = '${level}'` : `alter role ${r} reset default_transaction_isolation`);
+          }
+        } finally { await c.end(); }
+        harness.roleIsolation = {};
+      },
+      // the isolation level PostgREST would give a request of this role (its ALTER ROLE ... SET value; '' = the connection's default)
+      async isolationOf(client, role) {
+        if (harness.roleIsolation[role] === undefined) {
+          const r = await client.query(`select (select split_part(c, '=', 2) from pg_catalog.pg_db_role_setting d, pg_catalog.unnest(d.setconfig) c where d.setrole = (select oid from pg_catalog.pg_roles where rolname = $1) and c like 'default_transaction_isolation=%' limit 1) as iso`, [role]);
+          harness.roleIsolation[role] = r.rows[0].iso || '';
+        }
+        return harness.roleIsolation[role];
+      },
+      async request(client, claims, fn, { maxRetries = 200 } = {}) {
         const role = claims && claims.role === 'authenticated' ? 'authenticated' : 'anon';
         const jwt = claims ? JSON.stringify(claims) : JSON.stringify({ role: 'anon' });
-        await client.query('begin');
-        try {
-          await client.query(`select set_config('role', $1, true), set_config('request.jwt.claims', $2, true)`, [role, jwt]);
-          const out = await fn((text, values) => client.query(text, values));
-          await client.query('commit');
-          return out;
-        } catch (err) {
-          await client.query('rollback').catch(() => {});
-          throw err;
+        const iso = await harness.isolationOf(client, role);
+        harness.stats.requests++;
+        for (let attempt = 0; ; attempt++) {
+          await client.query(iso ? `begin isolation level ${iso}` : 'begin');
+          try {
+            await client.query(`select set_config('role', $1, true), set_config('request.jwt.claims', $2, true)`, [role, jwt]);
+            const out = await fn((text, values) => client.query(text, values));
+            await client.query('commit');
+            harness.stats.maxRetries = Math.max(harness.stats.maxRetries, attempt);
+            return out;
+          } catch (err) {
+            await client.query('rollback').catch(() => {});
+            if (err.code === '40001') {
+              if (attempt >= maxRetries) { harness.stats.gaveUp++; throw err; }
+              harness.stats.retries++;
+              await new Promise((res) => setTimeout(res, Math.min(50, 1 + attempt)));
+              continue;
+            }
+            throw err;
+          }
         }
       },
       async rpc(client, claims, qualifiedName, args = {}) {

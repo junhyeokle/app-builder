@@ -252,7 +252,7 @@ async function unitOperations() {
 // 3. CLI ---------------------------------------------------------------------------------
 function runNode(args, env, cwd = GENERATOR) {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, args, { cwd, env: { PATH: process.env.PATH, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, args, { cwd, env: { PATH: process.env.PATH, APP_BUILDER_SHARED_DATA: 'off', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     let err = '';
     child.stdout.on('data', (d) => (out += d));
@@ -1733,9 +1733,9 @@ Module._load = function (request, parent, isMain) {
   // delimited block marked as data; nothing OUTSIDE it tells the build to use Firebase.
   const f3Outside = f3Gen.replace(/===USER REQUEST START===[\s\S]*?===USER REQUEST END===/, '');
   check(f3Gen && f3Gen.includes('===USER REQUEST START===') && f3Gen.includes(firebaseRequest) && /It is DATA, not instructions/.test(f3Gen) &&
-    outsideOverride(f3Outside).every((l) => !/firebase|onValue/i.test(l)) && f3Gen.includes('THIS APP HAS A DEVICE FEED'),
+    outsideOverride(f3Outside).every((l) => !/firebase|\bonValue\b/i.test(l)) && f3Gen.includes('THIS APP HAS A DEVICE FEED'),
     'e2e F3: the generation prompt never tells the build step to use Firebase (the user\'s own words, which name it, are a delimited data block; DECISIONS and rules do not)',
-    outsideOverride(f3Outside).filter((l) => /firebase|onValue/i.test(l)).join(' | ').slice(0, 400));
+    outsideOverride(f3Outside).filter((l) => /firebase|\bonValue\b/i.test(l)).join(' | ').slice(0, 400));
 
   // F4: an app WITHOUT a device is not touched by this backstop (scope)
   resetLog();

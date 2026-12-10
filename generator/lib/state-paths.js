@@ -54,6 +54,21 @@ function gapStateReadPath(slug) {
   return firstExisting([path.join(STATE_DIR, 'sessions', gapStateName(slug))]);
 }
 
+// The agreed plan of a freeform conversation (freeform-analyze.js --plan):
+// the DESCRIPTION, requirement state and device contract the design sheet was
+// made from, read again by --build. Next to the session, journalled and
+// removed with it.
+function planName(slug) {
+  assertValidSlug(slug);
+  return `freeform-${slug}.plan.json`;
+}
+
+function planPath(slug) {
+  const dir = path.join(STATE_DIR, 'sessions');
+  fs.mkdirSync(dir, { recursive: true });
+  return path.join(dir, planName(slug));
+}
+
 /** The existing session file (new location first, then legacy), or null. */
 function sessionReadPath(slug, pipeline) {
   const name = sessionName(slug, pipeline);
@@ -65,7 +80,10 @@ function removeSession(slug, pipeline) {
   const name = sessionName(slug, pipeline);
   fs.rmSync(path.join(STATE_DIR, 'sessions', name), { force: true });
   fs.rmSync(path.join(LEGACY_DIR, '.sessions', name), { force: true });
-  if (pipeline === 'freeform') fs.rmSync(path.join(STATE_DIR, 'sessions', gapStateName(slug)), { force: true });
+  if (pipeline === 'freeform') {
+    fs.rmSync(path.join(STATE_DIR, 'sessions', gapStateName(slug)), { force: true });
+    fs.rmSync(path.join(STATE_DIR, 'sessions', planName(slug)), { force: true });
+  }
 }
 
 // Write via a temp file and a rename, so a process killed mid-write (the
@@ -96,7 +114,7 @@ function writeFileAtomic(file, content) {
 function turnFiles(slug, pipeline) {
   const name = sessionName(slug, pipeline);
   const files = [path.join(STATE_DIR, 'sessions', name), path.join(LEGACY_DIR, '.sessions', name)];
-  if (pipeline === 'freeform') files.push(path.join(STATE_DIR, 'sessions', gapStateName(slug)));
+  if (pipeline === 'freeform') files.push(path.join(STATE_DIR, 'sessions', gapStateName(slug)), path.join(STATE_DIR, 'sessions', planName(slug)));
   if (pipeline === 'template') {
     files.push(path.join(STATE_DIR, 'specs', `${slug}.json`), path.join(LEGACY_DIR, 'specs', `${slug}.json`));
   }
@@ -180,6 +198,7 @@ module.exports = {
   sessionReadPath,
   gapStateWritePath,
   gapStateReadPath,
+  planPath,
   removeSession,
   beginTurn,
   recoverTurn,

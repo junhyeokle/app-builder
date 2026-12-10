@@ -126,7 +126,7 @@ const rejects = (label, mutate, code) => {
   // ==========================================================================
   section('2. action allow-list validator (libpg-query, parse-tree allow-lists)');
   {
-    const v = (body, args = [], returns) => validateActionBody({ app: 'club', tables: ['posts', 'comments'], args, body, returns });
+    const v = (body, args = [], returns) => validateActionBody({ app: 'club', tables: ['posts', 'comments'], args, body, returns, refColumns: ['post_id'] });
     const good = (label, body, args, returns) => { const r = v(body, args, returns); check(r.ok, `action body accepted: ${label}`, r.ok ? '' : JSON.stringify(r.errors)); };
     const bad = (label, body, code, args) => { const r = v(body, args); check(!r.ok && (!code || r.errors.some((e) => e.code === code)), `action body rejected: ${label}`, r.ok ? 'ACCEPTED' : r.errors.map((e) => e.code).join(',')); };
     const post = [{ name: 'p_post', type: 'ref' }];
@@ -312,7 +312,7 @@ const rejects = (label, mutate, code) => {
       let e = null; try { compileFor(s); } catch (x) { e = x; }
       check(e && e.code === 'not_compiled_yet', `compile refuses a later-milestone feature explicitly: ${label}`, e && e.message);
     };
-    notYet('transition "set"', (s) => { s.tables[0].columns.push({ name: 'st', label: 'st', type: 'enum', values: ['a', 'b'], default: 'a' }); s.transitions = [{ table: 'posts', column: 'st', from: 'a', to: 'b', who: ['member'], set: { x: { kind: 'now' } } }]; });
+    notYet('transition "set"', (s) => { s.tables[0].columns.push({ name: 'st', label: 'st', type: 'enum', values: ['a', 'b'], default: 'a', required: true }); s.transitions = [{ table: 'posts', column: 'st', from: 'a', to: 'b', who: ['member'], set: { x: { kind: 'now' } } }]; });
     notYet('limit "scope"', (s) => { s.limits = [{ table: 'posts', op: 'create', who: 'member', max: 1, per: 'day', scope: 'x' }]; });
     notYet('derived min of a date', (s) => { s.tables[0].columns.push({ name: 'dd', label: 'dd', type: 'date' }); s.derived = [{ name: 'n', kind: 'min', of: 'posts.dd', groupBy: 'author', visibleTo: ['member'] }]; });
     notYet('automations', (s) => { s.automations = [{ on: { table: 'posts', event: 'create' }, do: { push: {} }, text: 'x' }]; });

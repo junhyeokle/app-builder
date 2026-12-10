@@ -35,6 +35,15 @@ class SpecError extends Error {
 
 const TYPE_SQL = { int: 'pg_catalog.int4', money: 'pg_catalog.int8', numeric: 'pg_catalog.numeric', bool: 'pg_catalog.bool', date: 'pg_catalog.date',
   timestamp: 'pg_catalog.timestamptz', text: 'pg_catalog.text', enum: 'pg_catalog.text', user: 'pg_catalog.uuid', ref: 'pg_catalog.uuid' };
+// R13-1: what each type accepts that a declared rule would not expect, closed at the type level by ONE helper (a column check and the action-argument prologue both use it).
+// numeric: NaN, Infinity, -Infinity. date / timestamptz: 'infinity', '-infinity'. int, money (int4/int8): bounded, overflow raises. bool, uuid: nothing extra.
+// text: length capped per column, NUL bytes refused by the type. geo (float8): the lat/lng range check refuses NaN and +-Infinity. enum: IN list.
+const finiteCond = (expr, type) => {
+  const T = TYPE_SQL[type];
+  if (type === 'numeric') return `${expr} <> 'NaN'::${T} and ${expr} <> 'Infinity'::${T} and ${expr} <> '-Infinity'::${T}`;
+  if (type === 'date' || type === 'timestamp') return `${expr} <> 'infinity'::${T} and ${expr} <> '-infinity'::${T}`;
+  return null;
+};
 const CMD = { read: 'select', create: 'insert', update: 'update', delete: 'delete' };
 const CMD_TAG = { read: 'sel', create: 'ins', update: 'upd', delete: 'del' };
 const ON_DELETE_SQL = { cascade: 'cascade', set_null: 'set null', restrict: 'restrict' };
@@ -44,7 +53,7 @@ const EVERY_SECONDS = { second: 1, minute: 60, hour: 3600, day: 86400 };
 const SIG_TYPES = { 'pg_catalog.uuid': 'uuid', 'pg_catalog.int4': 'int4', 'pg_catalog.int8': 'int8', 'pg_catalog.numeric': 'numeric', 'pg_catalog.bool': 'bool',
   'pg_catalog.date': 'date', 'pg_catalog.timestamptz': 'timestamptz', 'pg_catalog.text': 'text' };
 // what a compiled action may depend on (assert_function): the platform names the guard and the body use
-const ACTION_FUNCS = ['app_builder.uid', 'app_builder.has_role', 'app_builder.in_app', 'app_builder.app_writable', 'app_builder.require', 'app_builder.lock_actor'];
+const ACTION_FUNCS = ['app_builder.uid', 'app_builder.has_role', 'app_builder.in_app', 'app_builder.app_writable', 'app_builder.require', 'app_builder.is_serializable'];
 
 const everySeconds = (every) => { const m = /^(\d+) (second|minute|hour|day)s?$/.exec(every); return Number(m[1]) * EVERY_SECONDS[m[2]]; };
 
@@ -70,8 +79,8 @@ function assertCompilable(spec) {
 // Physical column names of a spec column (geo -> two).
 const physical = (c) => (c.type === 'geo' ? [`${c.name}_lat`, `${c.name}_lng`] : [c.name]);
 
-function columnDdl(app, t, c) {
-  const nn = c.required ? ' not null' : '';
+function columnDdl(app, t, c, notNull = false) {
+  const nn = c.required || notNull ? ' not null' : '';
   if (c.type === 'geo') {
     return [`${q(`${c.name}_lat`)} pg_catalog.float8${nn} check (${q(`${c.name}_lat`)} between -90 and 90)`,
             `${q(`${c.name}_lng`)} pg_catalog.float8${nn} check (${q(`${c.name}_lng`)} between -180 and 180)`];
@@ -80,6 +89,7 @@ function columnDdl(app, t, c) {
   if (c.default !== undefined) {
     s += ` default ${lit(c.default)}${['date', 'timestamp'].includes(c.type) ? `::${TYPE_SQL[c.type]}` : ''}`;
   }
+  if (finiteCond(q(c.name), c.type)) s += ` check (${finiteCond(q(c.name), c.type)})`;
   if (c.type === 'text') s += ` check (pg_catalog.char_length(${q(c.name)}) <= ${c.max || 2000})`;
   if (c.type === 'enum') s += ` check (${q(c.name)} in (${c.values.map(lit).join(', ')}))`;
   if (c.type === 'user') s += ` references auth.users (id) on delete ${c.userOnDelete === 'set_null' ? 'set null' : 'cascade'}`;
@@ -97,13 +107,13 @@ function tableChecks(tname, t) {
       const parts = [];
       if (c.min !== undefined) parts.push(`${colName(c.column)} >= ${lit(c.min)}`);
       if (c.max !== undefined) parts.push(`${colName(c.column)} <= ${lit(c.max)}`);
-      out.push(`constraint ${name()} check (${parts.join(' and ')})`);
-    } else if (c.kind === 'not_negative') out.push(`constraint ${name()} check (${colName(c.column)} >= 0)`);
+      out.push(`constraint ${name()} check (coalesce(${parts.join(' and ')}, false))`);       // R12-1: an empty value is refused, not waved through
+    } else if (c.kind === 'not_negative') out.push(`constraint ${name()} check (coalesce(${colName(c.column)} >= 0, false))`);
     else if (c.kind === 'compare') {
       const right = typeof c.right === 'string' && t.columns.some((x) => x.name === c.right) ? colName(c.right) : lit(c.right);
-      out.push(`constraint ${name()} check (${colName(c.left)} ${c.op} ${right})`);
+      out.push(`constraint ${name()} check (coalesce(${colName(c.left)} ${c.op} ${right}, false))`);
     } else if (c.kind === 'required_if') {
-      out.push(`constraint ${name()} check (${colName(c.when.column)} is distinct from ${lit(c.when.equals)} or ${colName(c.column)} is not null)`);
+      out.push(`constraint ${name()} check (coalesce(${colName(c.when.column)} is distinct from ${lit(c.when.equals)} or ${colName(c.column)} is not null, false))`);
     }
   });
   (t.unique || []).forEach((u, i) => out.push(`constraint ${q(`${tname}_uq${i + 1}`)} unique (${u.flatMap((n) => physical(t.columns.find((c) => c.name === n))).map(q).join(', ')})`));
@@ -137,7 +147,11 @@ const sortRefs = (tables) => {
 // (`prefix`, `projectId`), never from the spec. A spec that names another app
 // is rejected, and (shared) the script itself asserts the prefix belongs to
 // the project.
-function compile(spec, { target = 'shared', prefix, projectId } = {}) {
+// apiRole: the database role app requests run as. 'authenticated' (default, the probes) or 'app_builder_member' (the generator: shared-data
+// apps get their own API role, security review F1 - the relay signs it, only it runs SERIALIZABLE, and it holds no privilege on older apps' tables).
+function compile(spec, { target = 'shared', prefix, projectId, apiRole = 'authenticated' } = {}) {
+  if (!['authenticated', 'app_builder_member'].includes(apiRole)) throw new SpecError([{ path: '$', code: 'bad_api_role', message: 'apiRole must be authenticated or app_builder_member' }]);
+  const R = apiRole;
   if (typeof prefix !== 'string' || typeof projectId !== 'string' || !prefix || !projectId) {
     throw new SpecError([{ path: '$', code: 'app_not_bound', message: 'compile needs the provisioned prefix and project id (from the platform record)' }]);
   }
@@ -153,6 +167,10 @@ function compile(spec, { target = 'shared', prefix, projectId } = {}) {
   const app = prefix;
   const ownerRole = `app_${app}_owner`;
   const tables = new Map(spec.tables.map((t) => [t.name, t]));
+  // R12: a column an invariant reads (sum, times, where field, via, a cap) or a check covers is NOT NULL whatever the spec says (the validator requires it too)
+  const inputOf = (tname, cname) => (spec.invariants || []).some((inv) => (inv.of.table === tname && (inv.of.via === cname || inv.of.sum === cname || (inv.of.sum && (inv.of.sum.column === cname || inv.of.sum.times === cname)) || (inv.of.where && inv.of.where.field === cname)))
+    || (inv.table === tname && inv.column === cname && inv.op === '<='))
+    || (tables.get(tname).checks || []).some((k) => (k.kind !== 'required_if' && k.column === cname) || k.left === cname || k.right === cname || (k.when && k.when.column === cname));   // R13: a required_if TARGET stays optional (only its "when" column is forced)
   const tn = (t) => `${app}__${t.name}`;                       // physical table name
   const rel = (t) => `public.${q(tn(t))}`;
   const fn = (name) => `${q(app)}.${q(name)}`;                 // function in schema P
@@ -165,7 +183,7 @@ function compile(spec, { target = 'shared', prefix, projectId } = {}) {
   // Each answers one narrow question about other rows, so that a policy or trigger never reads another table through RLS (no
   // recursion, design B-4): chk_* parent row rule, mem_* group membership, blk_* block list, cpy_* copied column, cnt_* rows per person.
   // M5: the anonymous role may execute the read helpers only where some line lets anyone read (a policy for anon calls them)
-  const helperRoles = spec.access.some((a) => a.who === 'anyone') ? 'anon, authenticated' : 'authenticated';
+  const helperRoles = spec.access.some((a) => a.who === 'anyone') ? `anon, ${R}` : R;
   const helpers = [];
   const helperByKey = new Map();
   const kindCount = {};
@@ -197,12 +215,20 @@ function compile(spec, { target = 'shared', prefix, projectId } = {}) {
     const f = c.serverSet.from;
     const src = tables.get(f.table).columns.find((x) => x.name === f.column);
     return addHelper(`cpy|${f.table}|${f.column}`, 'cpy', f.table, [['pid', 'pg_catalog.uuid']], TYPE_SQL[src.type],
-      () => `select x.${q(f.column)} from ${rel(tables.get(f.table))} x where x."id" = pid;`, 'authenticated', { invoker: true });
+      () => `select x.${q(f.column)} from ${rel(tables.get(f.table))} x where x."id" = pid;`, R, { invoker: true });
   };
   // H1: the copy is taken with the CALLER's rights (the helper is SECURITY INVOKER) and the trigger refuses a source the caller cannot read
+  const readableBy = (tableName) => {
+    const st = tables.get(tableName);
+    const lines = spec.access.filter((a) => a.what === tableName && a.who !== 'nobody' && a.can.includes('read'));
+    const ctx = whichCtx(st, 's', 'app_builder.uid()');
+    return lines.length ? lines.map((a) => `(${cond([whoSql(a.who, 'trigger'), whichSql(a.which, ctx)])})`).join(' or ') : 'false';
+  };
   const copySql = (c, t, varName) => {
     const f = c.serverSet.from;
-    return `    if not exists (select 1 from ${rel(tables.get(f.table))} s where s."id" = ${varName}.${q(f.via)}) then\n      raise exception using errcode = 'P0001', message = 'source_not_readable';\n    end if;\n`
+    // N-A: the read right is evaluated for the ACTING user (app_builder.uid()) with the source table's own read lines, not through RLS (no acting user, i.e. a platform-side write such as seeding, is not checked): inside an
+    // elevated action current_user is the app owner role and RLS does not restrict it
+    return `    if app_builder.uid() is not null and not exists (select 1 from ${rel(tables.get(f.table))} s where s."id" = ${varName}.${q(f.via)} and (${readableBy(f.table)})) then\n      raise exception using errcode = 'P0001', message = 'source_not_readable';\n    end if;\n`
       + `    new.${q(c.name)} := ${copyFn(c, t)}(${varName}.${q(f.via)});`;
   };
   // M1: a limit counts rows CREATED (an append-only log the client cannot touch), not rows that still exist, so deleting a row gives no slot back.
@@ -240,7 +266,7 @@ function compile(spec, { target = 'shared', prefix, projectId } = {}) {
     emit(`create table ${logRel} (\n  "tbl" pg_catalog.text not null,\n  "owner" pg_catalog.uuid not null,\n  "at" pg_catalog.timestamptz not null\n);`);
     emit(`create index ${q('limit_log_idx')} on ${logRel} ("tbl", "owner", "at");`);
     emit(`alter table ${logRel} owner to ${q(ownerRole)};`);
-    emit(`revoke all on table ${logRel} from public, anon, authenticated, service_role;`);
+    emit(`revoke all on table ${logRel} from public, anon, authenticated, service_role${R === 'authenticated' ? '' : `, ${R}`};`);
   }
 
   // ---- tables ------------------------------------------------------------
@@ -248,7 +274,7 @@ function compile(spec, { target = 'shared', prefix, projectId } = {}) {
   for (const t of ordered) {
     const cols = [`"id" pg_catalog.uuid primary key default pg_catalog.gen_random_uuid()`,
       `"created_at" pg_catalog.timestamptz not null default pg_catalog.now()`];
-    t.columns.forEach((c) => cols.push(...columnDdl(app, t, c)));
+    t.columns.forEach((c) => cols.push(...columnDdl(app, t, c, (spec.transitions || []).some((x) => x.table === t.name && x.column === c.name) || inputOf(t.name, c.name))));   // R11-2: a governed column can never be empty (NULL would match no transition)
     cols.push(...tableChecks(tn(t), t));
     emit(`create table ${rel(t)} (\n  ${cols.join(',\n  ')}\n);`);
     emit(`alter table ${rel(t)} owner to ${q(ownerRole)};`);
@@ -272,6 +298,9 @@ function compile(spec, { target = 'shared', prefix, projectId } = {}) {
     return parts.some((x) => x === null) ? 'true' : parts.map((x) => `(${x})`).join(' or ');
   };
   const cond = (parts) => { const p = parts.filter((x) => x && x !== 'true'); return p.length ? p.join(' and ') : 'true'; };
+  // R11: every emitted condition fails CLOSED. SQL's three-valued logic makes `if not (A or B)` pass when the condition is NULL; a check that refuses unless
+  // something holds goes through this one helper, which turns NULL into false.
+  const closed = (expr) => `coalesce((${expr}), false)`;
   const defaultLit = (c) => (c.default !== undefined ? lit(c.default) : 'null');
 
   const policySql = [];
@@ -282,7 +311,11 @@ function compile(spec, { target = 'shared', prefix, projectId } = {}) {
     const pol = expected.policies[tn(t)];
     // wall (design B-2): restrictive, so it AND-s with every statement line. Shared target only: a dedicated project is its own wall.
     const wall = [
-      ['app_builder_wall', 'all', 'authenticated', `(select app_builder.in_app(${lit(app)}))`, `(select app_builder.in_app(${lit(app)}))`],
+      ['app_builder_wall', 'all', R, `(select app_builder.in_app(${lit(app)}))`, `(select app_builder.in_app(${lit(app)}))`],
+      // R7-3: every write fails closed when the request does not run SERIALIZABLE (a plain client write on a table with no limit or invariant included)
+      ['app_builder_serial_i', 'insert', 'public', null, '(select app_builder.is_serializable())'],
+      ['app_builder_serial_u', 'update', 'public', '(select app_builder.is_serializable())', '(select app_builder.is_serializable())'],
+      ['app_builder_serial_d', 'delete', 'public', '(select app_builder.is_serializable())', null],
       ...(!shared ? [] : [['app_builder_open', 'select', 'public', `(select app_builder.app_open(${lit(app)}))`, null],
       ['app_builder_frozen_i', 'insert', 'public', null, `(select app_builder.app_writable(${lit(app)}))`],
       ['app_builder_frozen_u', 'update', 'public', `(select app_builder.app_writable(${lit(app)}))`, `(select app_builder.app_writable(${lit(app)}))`],
@@ -299,7 +332,7 @@ function compile(spec, { target = 'shared', prefix, projectId } = {}) {
     const policyWhich = (w) => whichSql(w, whichCtx(t, '', uidP));
     lines.forEach((a) => {
       if (a.who === 'nobody') return;
-      const to = a.who === 'anyone' ? 'anon, authenticated' : 'authenticated';
+      const to = a.who === 'anyone' ? `anon, ${R}` : R;
       const expr = cond([whoSql(a.who, 'policy'), policyWhich(a.which)]);
       a.can.forEach((c) => {
         const name = `${t.name}_${CMD_TAG[c]}_${++counters[c]}`;
@@ -316,11 +349,14 @@ function compile(spec, { target = 'shared', prefix, projectId } = {}) {
     // ---- platform trigger templates -------------------------------------
     const governed = [...new Set((spec.transitions || []).filter((x) => x.table === t.name).map((x) => x.column))];
     const limit = (spec.limits || []).find((l) => l.table === t.name);
-    const stmts = [`  if not (${ownerCheck}) then\n    new."created_at" := pg_catalog.now();\n  end if;`];       // a client never chooses when a row was made (limits and ordering depend on it)
+    const stmts = [`  if not (${ownerCheck}) or app_builder.uid() is not null then\n    new."created_at" := pg_catalog.now();\n  end if;`];       // a client never chooses when a row was made (limits and ordering depend on it)
     for (const c of t.columns.filter((x) => x.serverSet)) {
       const k = c.serverSet.kind;
       if (k === 'uid') {
-        stmts.push(`  if ${ownerCheck} then\n    new.${q(c.name)} := coalesce(new.${q(c.name)}, app_builder.uid());\n  else\n    new.${q(c.name)} := app_builder.uid();\n  end if;`);
+        // R9-1: the owner role (an action) may set another member only on a column declared forOthers; otherwise it is the caller (no acting member: a platform-side write, left as given)
+        const ownerPart = c.serverSet.forOthers === true ? `    new.${q(c.name)} := coalesce(new.${q(c.name)}, app_builder.uid());`
+          : `    if app_builder.uid() is not null and new.${q(c.name)} is not null and new.${q(c.name)} is distinct from app_builder.uid() then\n      raise exception using errcode = 'P0001', message = 'owner_column_not_caller';\n    end if;\n    new.${q(c.name)} := coalesce(new.${q(c.name)}, app_builder.uid());`;
+        stmts.push(`  if ${ownerCheck} then\n${ownerPart}\n  else\n    new.${q(c.name)} := app_builder.uid();\n  end if;`);
       } else if (k === 'now' || k === 'now_on_update') stmts.push(`  new.${q(c.name)} := pg_catalog.now();`);
       else if (k === 'action_only') stmts.push(`  if not (${ownerCheck}) then\n    new.${q(c.name)} := ${defaultLit(c)};\n  end if;`);
       else if (k === 'copy') stmts.push(`  if new.${q(c.serverSet.from.via)} is not null then\n${copySql(c, t, 'new')}\n  else\n    new.${q(c.name)} := null;\n  end if;`);
@@ -328,13 +364,13 @@ function compile(spec, { target = 'shared', prefix, projectId } = {}) {
     // a column that only transitions may change starts every client-made row in its default state
     for (const cn of governed) {
       const c = t.columns.find((x) => x.name === cn);
-      stmts.push(`  if not (${ownerCheck}) then\n    new.${q(cn)} := ${defaultLit(c)};\n  end if;`);
+      stmts.push(`  if not (${ownerCheck}) then\n    new.${q(cn)} := ${defaultLit(c)};\n  elsif app_builder.uid() is not null and new.${q(cn)} is distinct from ${defaultLit(c)} then\n    raise exception using errcode = 'P0001', message = 'transition_not_allowed';\n  end if;`);
     }
     let limStmt = null;
     if (limit) {
       const per = limit.per === 'ever' ? `'-infinity'::pg_catalog.timestamptz` : `pg_catalog.now() operator(pg_catalog.-) ${PER_SQL[limit.per]}`;
-      limStmt = `  if ${whoAnySql([limit.who])} then\n    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(${lit(`${app}.${t.name}.limit`)} operator(pg_catalog.||) coalesce(new.${q(t.owner)}::pg_catalog.text, ''), 0));\n`
-        + `    if ${countFn(t)}(new.${q(t.owner)}, ${per}) >= ${limit.max} then\n      raise exception using errcode = 'P0001', message = 'limit_reached';\n    end if;\n    perform ${recordFn(t)}(new.${q(t.owner)}, new."created_at");\n  end if;`;
+      limStmt = `  if coalesce((${whoAnySql([limit.who])}), true) then\n    if not app_builder.is_serializable() then\n      raise exception using errcode = 'P0001', message = 'not_serializable';\n    end if;\n`
+        + `    if ${countFn(t)}(coalesce(app_builder.uid(), new.${q(t.owner)}), ${per}) >= ${limit.max} then\n      raise exception using errcode = 'P0001', message = 'limit_reached';\n    end if;\n    perform ${recordFn(t)}(coalesce(app_builder.uid(), new.${q(t.owner)}), case when app_builder.uid() is null then new."created_at" else pg_catalog.now() end);\n  end if;`;
     }
     const biName = `trg_${t.name}_bi`;
     triggerSql.push(`create function ${fn(biName)}() returns trigger language plpgsql security invoker set search_path = pg_catalog, pg_temp as ${dollarQuote(`begin\n${stmts.join('\n')}\n  return new;\nend`)};`);
@@ -354,7 +390,30 @@ function compile(spec, { target = 'shared', prefix, projectId } = {}) {
     }
 
     const updLines = lines.filter((a) => a.can.includes('update') && a.who !== 'nobody');
-    if (updLines.length) {
+    // R8-A1: the rules that belong to the ROW (copy columns, now_on_update) run for every writer, the app owner role (elevated actions) included.
+    // Only the client-facing checks (field list, transitions) are skipped for the owner role: an action's own `who` is its permission.
+    const copyCols = t.columns.filter((c) => c.serverSet && c.serverSet.kind === 'copy');
+    // R9: the same rules, for the acting member, when the owner role writes (an action). No acting member (uid() null: seeding, platform-side) is left as given.
+    const ownerRules = [
+      ...t.columns.filter((c) => c.serverSet && c.serverSet.kind === 'uid' && c.serverSet.forOthers !== true).map((c) => `    if app_builder.uid() is not null and new.${q(c.name)} is distinct from old.${q(c.name)} then\n      raise exception using errcode = 'P0001', message = 'owner_column_not_caller';\n    end if;`),
+      `    if app_builder.uid() is not null then\n      new."created_at" := old."created_at";\n    end if;`,
+      ...governed.map((cn) => {
+        // R10-1: a `by` move needs the marker of one of the named actions; a who-based move needs the acting member's who AND the row scope of an update line that lets them change this column (what the table API would have asked)
+        const scopeLines = lines.filter((a) => a.can.includes('update') && a.who !== 'nobody' && (!a.fields || a.fields.includes(cn)));
+        const rowScope = scopeLines.length ? scopeLines.map((a) => `(${cond([whoSql(a.who, 'trigger'), whichSql(a.which, whichCtx(t, 'old', 'app_builder.uid()'))])})`).join(' or ') : 'false';
+        const terms = (spec.transitions || []).filter((x) => x.table === t.name && x.column === cn).map((x) => {
+          const byTerm = Array.isArray(x.by) && x.by.length ? `coalesce(pg_catalog.current_setting('app_builder.action', true), '') operator(pg_catalog.=) any (array[${x.by.map(lit).join(', ')}]::pg_catalog.text[])` : 'false';
+          const whoTerm = x.who ? `(${whoAnySql(x.who)}) and (${rowScope})` : 'false';
+          return `        (${x.from === '*' ? '' : `old.${q(cn)} = ${lit(x.from)} and `}new.${q(cn)} = ${lit(x.to)} and (${byTerm} or ${whoTerm}))`;
+        });
+        return `    if app_builder.uid() is not null and new.${q(cn)} is distinct from old.${q(cn)} then\n      if not ${closed(`\n${terms.join(' or\n')}\n      `)} then\n        raise exception using errcode = 'P0001', message = 'transition_not_allowed';\n      end if;\n    end if;`;
+      }),
+    ];
+    const rowRules = [
+      ...copyCols.map((c) => `    if new.${q(c.serverSet.from.via)} is distinct from old.${q(c.serverSet.from.via)} or new.${q(c.name)} is distinct from old.${q(c.name)} then\n      if new.${q(c.serverSet.from.via)} is not null then\n${copySql(c, t, 'new')}\n      else\n        new.${q(c.name)} := null;\n      end if;\n    end if;`),
+      ...t.columns.filter((c) => c.serverSet && c.serverSet.kind === 'now_on_update').map((c) => `    new.${q(c.name)} := pg_catalog.now();`),
+    ];
+    if (updLines.length || rowRules.length || ownerRules.length) {
       const writable = t.columns.filter((c) => !c.serverSet).flatMap(physical);
       const rowCtx = whichCtx(t, 'old', 'app_builder.uid()');
       const blocks = updLines.map((a) => {
@@ -366,15 +425,15 @@ function compile(spec, { target = 'shared', prefix, projectId } = {}) {
       const trans = governed.map((cn) => {
         const terms = (spec.transitions || []).filter((x) => x.table === t.name && x.column === cn).map((x) => {
           const from = x.from === '*' ? '' : `old.${q(cn)} = ${lit(x.from)} and `;
-          return `      (${from}new.${q(cn)} = ${lit(x.to)} and (${whoAnySql(x.who)}))`;
+          return `      (${from}new.${q(cn)} = ${lit(x.to)} and (${x.who ? whoAnySql(x.who) : 'false'}))`;
         });
-        return `  if new.${q(cn)} is distinct from old.${q(cn)} then\n    if not (\n${terms.join(' or\n')}\n    ) then\n      raise exception using errcode = 'P0001', message = 'transition_not_allowed';\n    end if;\n  end if;`;
+        return `  if new.${q(cn)} is distinct from old.${q(cn)} then\n    if not ${closed(`\n${terms.join(' or\n')}\n    `)} then\n      raise exception using errcode = 'P0001', message = 'transition_not_allowed';\n    end if;\n  end if;`;
       });
       const nou = t.columns.filter((c) => c.serverSet && c.serverSet.kind === 'now_on_update').map((c) => `  new.${q(c.name)} := pg_catalog.now();`);
       const cpy = t.columns.filter((c) => c.serverSet && c.serverSet.kind === 'copy' && writable.includes(c.serverSet.from.via))
         .map((c) => `  if new.${q(c.serverSet.from.via)} is distinct from old.${q(c.serverSet.from.via)} then\n    if new.${q(c.serverSet.from.via)} is not null then\n${copySql(c, t, 'new')}\n    else\n      new.${q(c.name)} := null;\n    end if;\n  end if;`);
       const fname = `trg_${t.name}_bu`;
-      const buBody = ['declare', '  v_allowed pg_catalog.text[] := array[]::pg_catalog.text[];', 'begin', `  if ${ownerCheck} then`, '    return new;', '  end if;', ...blocks,
+      const buBody = ['declare', '  v_allowed pg_catalog.text[] := array[]::pg_catalog.text[];', 'begin', `  if ${ownerCheck} then`, ...ownerRules, ...rowRules, '    return new;', '  end if;', ...blocks,
         '  if (pg_catalog.to_jsonb(new) operator(pg_catalog.-) v_allowed) is distinct from (pg_catalog.to_jsonb(old) operator(pg_catalog.-) v_allowed) then',
         "    raise exception using errcode = 'P0001', message = 'field_not_allowed';", '  end if;', ...trans, ...nou, ...cpy, '  return new;', 'end'].join('\n');
       triggerSql.push(`create function ${fn(fname)}() returns trigger language plpgsql security invoker set search_path = pg_catalog, pg_temp as ${dollarQuote(buBody)};`);
@@ -385,12 +444,49 @@ function compile(spec, { target = 'shared', prefix, projectId } = {}) {
     }
   }
 
+  // ---- invariants (R5): one check function per invariant, run by DEFERRED constraint triggers on both tables ---------------------------
+  // The check runs at commit, as the app owner role (so row level security never hides rows from it), in the transaction's own snapshot; under
+  // SERIALIZABLE two transactions that each pass on their snapshot but would break the condition together make one of them fail with 40001 (retried).
+  for (const inv of spec.invariants || []) {
+    const pt = tables.get(inv.table);
+    const ct = tables.get(inv.of.table);
+    const sumExpr = inv.of.sum === undefined ? 'pg_catalog.count(*)'
+      : `pg_catalog.sum(c.${q(typeof inv.of.sum === 'string' ? inv.of.sum : inv.of.sum.column)}${inv.of.sum.times !== undefined ? ` * c.${q(inv.of.sum.times)}` : ''})`;
+    const agg = `(select ${sumExpr} from ${rel(ct)} c where c.${q(inv.of.via)} = p."id"${inv.of.where ? ` and c.${q(inv.of.where.field)} = ${lit(inv.of.where.equals)}` : ''})`;
+    const rhs = inv.column !== undefined ? `p.${q(inv.column)}` : lit(inv.value);
+    const holds = `coalesce(${agg}, 0) ${inv.op} ${rhs}`;
+    // R12-1/R12-2: a child row whose input is empty is a violation (sum() would skip it); an empty cap makes `holds` NULL, which is a violation too
+    const emptyIn = [inv.of.via, ...(inv.of.sum === undefined ? [] : [typeof inv.of.sum === 'string' ? inv.of.sum : inv.of.sum.column, ...(inv.of.sum.times !== undefined ? [inv.of.sum.times] : [])]), ...(inv.of.where ? [inv.of.where.field] : [])]
+      .map((cn) => `c.${q(cn)} is null`).join(' or ');
+    const viol = `((exists (select 1 from ${rel(ct)} c where c.${q(inv.of.via)} = p."id" and (${emptyIn}))) or not coalesce(${holds}, false))`;
+    const test = inv.column !== undefined && inv.op === '=' ? `p.${q(inv.column)} is not null and ${viol}` : viol;
+    const check = addHelper(`inv|${inv.name}`, 'inv', inv.name, [['pid', 'pg_catalog.uuid']], 'pg_catalog.bool',
+      () => `select not exists (select 1 from ${rel(pt)} p where p."id" = pid and ${test});`, null, { volatile: true });
+    const raise = `      raise exception using errcode = 'P0001', message = 'invariant_violated', detail = ${lit(inv.name)};`;
+    const addTrigger = (table, suffix, when, body) => {
+      const fname = `trg_${table.name}_inv_${inv.name}_${suffix}`;
+      const tname = `trg_inv_${inv.name}_${suffix}`;
+      triggerSql.push(`create function ${fn(fname)}() returns trigger language plpgsql security definer set search_path = pg_catalog, pg_temp as ${dollarQuote(body)};`);
+      triggerSql.push(`create constraint trigger ${q(tname)} after ${when} on ${rel(table)} deferrable initially deferred for each row execute function ${fn(fname)}();`);
+      parts.triggers.push({ table: table.name, name: tname, sql: triggerSql[triggerSql.length - 1], invariant: inv.name });
+      expected.functions.push(`${app}.${fname}`);
+      expected.triggers[tn(table)].push(tname);
+    };
+    addTrigger(pt, 'p', inv.column !== undefined ? `insert or update of ${q(inv.column)}` : 'insert',
+      `begin\n    if not app_builder.is_serializable() then\n      raise exception using errcode = 'P0001', message = 'not_serializable';\n    end if;\n    if not ${closed(`${check}(new."id")`)} then\n${raise}\n    end if;\n  return null;\nend`);
+    const watched = [...new Set([inv.of.via, ...(inv.of.sum === undefined ? [] : [typeof inv.of.sum === 'string' ? inv.of.sum : inv.of.sum.column, ...(inv.of.sum.times !== undefined ? [inv.of.sum.times] : [])]),
+      ...(inv.of.where ? [inv.of.where.field] : [])])];
+    addTrigger(ct, 'c', `insert or update of ${watched.map(q).join(', ')} or delete`,
+      `declare\n  v_new pg_catalog.uuid;\n  v_old pg_catalog.uuid;\nbegin\n  if not app_builder.is_serializable() then\n    raise exception using errcode = 'P0001', message = 'not_serializable';\n  end if;\n  if tg_op = 'DELETE' then\n    v_old := old.${q(inv.of.via)};\n  elsif tg_op = 'INSERT' then\n    v_new := new.${q(inv.of.via)};\n  else\n    v_new := new.${q(inv.of.via)};\n    v_old := old.${q(inv.of.via)};\n  end if;\n`
+      + `  if v_new is not null and not ${closed(`${check}(v_new)`)} then\n${raise}\n  end if;\n  if v_old is not null and v_old is distinct from v_new and not ${closed(`${check}(v_old)`)} then\n${raise}\n  end if;\n  return null;\nend`);
+  }
+
   // ---- privileges, RLS ---------------------------------------------------
   for (const t of ordered) {
     const lines = linesByTable.get(t.name).filter((a) => a.who !== 'nobody');
     const authCmds = new Set(lines.flatMap((a) => a.can.map((c) => CMD[c])));
-    emit(`revoke all on table ${rel(t)} from public, anon, authenticated, service_role;`);
-    if (authCmds.size) emit(`grant ${['select', 'insert', 'update', 'delete'].filter((c) => authCmds.has(c)).join(', ')} on table ${rel(t)} to authenticated;`);
+    emit(`revoke all on table ${rel(t)} from public, anon, authenticated, service_role${R === 'authenticated' ? '' : `, ${R}`};`);
+    if (authCmds.size) emit(`grant ${['select', 'insert', 'update', 'delete'].filter((c) => authCmds.has(c)).join(', ')} on table ${rel(t)} to ${R};`);
     if (lines.some((a) => a.who === 'anyone')) emit(`grant select on table ${rel(t)} to anon;`);
     emit(`alter table ${rel(t)} enable row level security;`);
   }
@@ -418,8 +514,8 @@ function compile(spec, { target = 'shared', prefix, projectId } = {}) {
       select = `select ${grp} as "grp", ${agg} as "val"\n  from ${rel(t)} x where (${where}) and (${whoAnySql(d.visibleTo)})\n  group by 1`;
     }
     const sql = `create view public.${q(vname)} with (security_invoker = true) as\n${select};`;
-    viewSql.push(sql, `alter view public.${q(vname)} owner to ${q(ownerRole)};`, `revoke all on table public.${q(vname)} from public, anon, authenticated, service_role;`,
-      `grant select on table public.${q(vname)} to authenticated;`);
+    viewSql.push(sql, `alter view public.${q(vname)} owner to ${q(ownerRole)};`, `revoke all on table public.${q(vname)} from public, anon, authenticated, service_role${R === 'authenticated' ? '' : `, ${R}`};`,
+      `grant select on table public.${q(vname)} to ${R};`);
     parts.views.push({ name: d.name, view: vname, sql });
     expected.relations.push(vname);
   }
@@ -435,15 +531,19 @@ function compile(spec, { target = 'shared', prefix, projectId } = {}) {
     const args = (a.args || []).map((x) => `${x.name} ${ARG_TYPES[x.type]}`);
     const sigTypes = (a.args || []).map((x) => SIG_TYPES[ARG_TYPES[x.type]]);
     const ret = a.returns === undefined ? 'void' : (a.returns === 'void' ? 'void' : ARG_TYPES[a.returns]);
-    // M2: one caller's calls (or, with serialize 'app', every call of the app) run one after another, so a body that reads and then writes
-    // cannot be raced; the lock is taken by the guard, before the body's first statement reads anything
-    const guard = `select app_builder.require(app_builder.in_app(${lit(app)}) and app_builder.app_writable(${lit(app)}) and app_builder.lock_actor(${lit(app)}, ${lit(a.serialize === 'app' ? 'app' : 'actor')}) and (${whoAnySql(a.who)}), 'not_allowed');`;
+    // R6: refuses a transaction that is not SERIALIZABLE (fail closed). R5: no lock. Calls that read and then write cannot race because the API roles run SERIALIZABLE (apps-db: alter role ... set
+    // default_transaction_isolation) and a conflict is retried by PostgREST; a calculated value is checked at commit by its declared invariant.
+    // R10-1: the running action's name, as a transaction-local setting only this prologue sets (an action body cannot call set_config: the allow-list has no such function; a client has no SQL path)
+    // R13-1: a numeric / date / timestamp argument that is not finite is refused before anything else runs (NULL is left to the body, as before)
+    const finiteArgs = (a.args || []).filter((x) => finiteCond(x.name, x.type)).map((x) => `select app_builder.require(coalesce((${finiteCond(x.name, x.type)}), true), 'bad_value');`).join('\n  ');
+    const guard = `select pg_catalog.set_config('app_builder.action', ${lit(a.name)}, true);\n  select app_builder.require(app_builder.is_serializable(), 'not_serializable');`
+      + `${finiteArgs ? `\n  ${finiteArgs}` : ''}\n  select app_builder.require(app_builder.in_app(${lit(app)}) and app_builder.app_writable(${lit(app)}) and (${whoAnySql(a.who)}), 'not_allowed');`;
     const modelBody = a.body.trim().replace(/;\s*$/, '');
     const body = modelBody.replace(/^begin\s+atomic/i, `begin atomic\n  ${guard}\n`);
     const sql = `create function public.${q(fname)}(${args.join(', ')}) returns ${ret === 'void' ? 'void' : ret} language sql ${a.elevated ? 'security definer' : 'security invoker'} set search_path = pg_catalog, pg_temp\n${body};`;
     const sig = `public.${q(fname)}(${sigTypes.join(', ')})`;
-    actionSql.push(sql, `alter function ${sig} owner to ${q(ownerRole)};`, `revoke all on function ${sig} from public, anon, authenticated, service_role;`,
-      `grant execute on function ${sig} to authenticated;`);
+    actionSql.push(sql, `alter function ${sig} owner to ${q(ownerRole)};`, `revoke all on function ${sig} from public, anon, authenticated, service_role${R === 'authenticated' ? '' : `, ${R}`};`,
+      `grant execute on function ${sig} to ${R};`);
     if (shared) actionSql.push(`select app_builder.assert_function(${lit(app)}, ${lit(sig)}::pg_catalog.regprocedure, array[${ACTION_FUNCS.map(lit).join(', ')}]::pg_catalog.text[]);`);
     actionSigs.push({ name: a.name, fname, sig, text: `public.${fname}(${sigTypes.join(', ')})`, args: a.args || [] });
     parts.actions.push({ name: a.name, fname, sql, guard, who: a.who, elevated: a.elevated });
@@ -456,7 +556,7 @@ function compile(spec, { target = 'shared', prefix, projectId } = {}) {
     const sql = `create function ${fn(h.name)}(${h.args.map((x) => `${x[0]} ${x[1]}`).join(', ')}) returns ${h.ret} language sql ${h.volatile ? 'volatile' : 'stable'} security ${h.invoker ? 'invoker' : 'definer'} set search_path = pg_catalog, pg_temp\nbegin atomic\n  ${h.body}\nend;`;
     emit(sql);
     emit(`alter function ${fn(h.name)}(${sigArgs}) owner to ${q(ownerRole)};`);
-    emit(`revoke all on function ${fn(h.name)}(${sigArgs}) from public, anon, authenticated, service_role;`);
+    emit(`revoke all on function ${fn(h.name)}(${sigArgs}) from public, anon, authenticated, service_role${R === 'authenticated' ? '' : `, ${R}`};`);
     if (h.grantTo) emit(`grant execute on function ${fn(h.name)}(${sigArgs}) to ${h.grantTo};`);
     expected.functions.push(`${app}.${h.name}`);
     parts.helpers.push({ kind: h.kind, name: h.name, args: h.args, ret: h.ret, body: h.body, sql, invoker: h.invoker, grantTo: h.grantTo, volatile: h.volatile });
@@ -466,7 +566,7 @@ function compile(spec, { target = 'shared', prefix, projectId } = {}) {
     const m = /^create function ("[^"]+"\."[^"]+")\(\)/.exec(s);
     if (m) {
       emit(`alter function ${m[1]}() owner to ${q(ownerRole)};`);
-      emit(`revoke all on function ${m[1]}() from public, anon, authenticated, service_role;`);
+      emit(`revoke all on function ${m[1]}() from public, anon, authenticated, service_role${R === 'authenticated' ? '' : `, ${R}`};`);
     }
   }
   policySql.forEach(emit);
