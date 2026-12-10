@@ -23,7 +23,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ slu
   const dashboard = ensured.dashboard;
   if (!dashboard) return NextResponse.json({ spec: null, layout: null, sections: [] }, { headers: NO_STORE });
 
-  const res = await appDataAdmin(['widgets', checked.ctx.slug, JSON.stringify({ version: dashboard.version, source: dashboard.source, sections: dashboard.sections })]);
+  const res = await appDataAdmin(['widgets', checked.ctx.slug, JSON.stringify({ version: dashboard.version, source: dashboard.source, labels: dashboard.labels, fields: dashboard.fields, sections: dashboard.sections })]);
   if (!res.ok) {
     const { status, message } = appDataError(res.code);
     return NextResponse.json({ error: message }, { status, headers: NO_STORE });

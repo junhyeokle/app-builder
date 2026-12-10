@@ -32,6 +32,8 @@ export type StoredDashboard = {
   sections: Record<string, unknown>[];
   /** Plain Korean names of the app's kinds of data, by table key. */
   labels?: Record<string, string>;
+  /** Plain Korean names of the app's columns, by table key and column. */
+  fields?: Record<string, Record<string, string>>;
   forVersion: number | null;
   madeAt: string;
   layout?: DashboardLayout;
@@ -54,6 +56,7 @@ function storedOf(spec: Record<string, unknown> | null): StoredDashboard | null 
     source: d.source === 'ai' ? 'ai' : 'fallback',
     sections: d.sections as Record<string, unknown>[],
     ...(d.labels && typeof d.labels === 'object' ? { labels: d.labels as Record<string, string> } : {}),
+    ...(d.fields && typeof d.fields === 'object' ? { fields: d.fields as Record<string, Record<string, string>> } : {}),
     forVersion: typeof d.forVersion === 'number' ? d.forVersion : null,
     madeAt: d.madeAt,
     ...(cleanLayout(d.layout) ? { layout: cleanLayout(d.layout)! } : {}),
@@ -77,12 +80,24 @@ async function readRow(writer: SupabaseClient, userId: string, slug: string): Pr
   return row;
 }
 
-/** Merge `dashboard` into the stored spec, unless a turn holds the project or the sheet moved on. */
+/**
+ * Merge `dashboard` into the stored spec, unless a turn holds the project or
+ * the sheet moved on since `row` was read. The spec is read again right
+ * before the write and only `dashboard` is changed in it, so a device feed
+ * saved meanwhile (saveDeviceFeed in lib/device-link.ts, which leaves
+ * updated_at alone) is kept; the write is refused if the feed changes between
+ * that read and the write.
+ */
 async function writeDashboard(writer: SupabaseClient, userId: string, slug: string, row: Row, dashboard: StoredDashboard): Promise<boolean> {
-  const spec = { ...(row.spec ?? {}), dashboard };
+  const { data: fresh, error: readError } = await writer.from('platform_projects').select('spec').eq('slug', slug).eq('user_id', userId).maybeSingle();
+  if (readError || !fresh) return false;
+  const current = fresh.spec && typeof fresh.spec === 'object' ? (fresh.spec as Record<string, unknown>) : {};
+  const spec = { ...current, dashboard };
   let q = writer.from('platform_projects').update({ spec }).eq('slug', slug).eq('user_id', userId).is('progress_stage', null);
   const sv = row.spec?.sheetVersion;
   q = typeof sv === 'number' ? q.eq('spec->>sheetVersion', String(sv)) : q.is('spec->>sheetVersion', null);
+  const feed = current.deviceFeed;
+  q = feed === undefined || feed === null ? q.is('spec->deviceFeed', null) : q.eq('spec->deviceFeed', JSON.stringify(feed));
   const { data, error } = await q.select('slug');
   if (error) console.error(`[platform] dashboard spec of ${slug} not saved: ${error.code ?? 'error'}`);
   return !error && Array.isArray(data) && data.length === 1;
@@ -109,13 +124,13 @@ export function ensureDashboardSpec(writer: SupabaseClient, userId: string, slug
     if (!row) return { ok: false as const, code: 'project_missing' };
     const stored = storedOf(row.spec);
     const version = typeof row.preview_version === 'number' ? row.preview_version : null;
-    // A spec from before names were kept (no `labels`) is proposed once more.
-    if (stored && stored.forVersion === version && stored.labels) return { ok: true as const, dashboard: stored };
+    // A spec from before names were kept (no `labels`, or no Korean column names `fields`) is proposed once more.
+    if (stored && stored.forVersion === version && stored.labels && stored.fields) return { ok: true as const, dashboard: stored };
 
     const sheet = row.spec?.sheet;
     const context = {
       // The arrangement the creator made keeps working when the new proposal reuses its ids.
-      ...(stored ? { previous: stored.sections.map((x) => ({ id: x.id, type: x.type, title: x.title, table: x.table })), labels: stored.labels ?? {} } : {}),
+      ...(stored ? { previous: stored.sections.map((x) => ({ id: x.id, type: x.type, title: x.title, table: x.table })), labels: stored.labels ?? {}, fields: stored.fields ?? {} } : {}),
       appName: typeof row.spec?.appName === 'string' ? row.spec.appName : undefined,
       description: typeof row.spec?.description === 'string' ? row.spec.description : undefined,
       ...(sheet && typeof sheet === 'object' ? { sheet } : {}),
@@ -128,26 +143,30 @@ export function ensureDashboardSpec(writer: SupabaseClient, userId: string, slug
       // Only a Claude model the project already builds with; the script falls back to the platform's Claude default.
       const model = row.generation_model && row.generation_model.startsWith('claude-') ? [`--model=${row.generation_model}`] : [];
       const once = proposedFor.has(slug) && proposedFor.get(slug) === version ? ['--fallback-only'] : [];
-      proposedFor.set(slug, version);
-      if (proposedFor.size > 2000) proposedFor.delete(proposedFor.keys().next().value as string);
       res = await dashboardPropose([slug, ...model, ...once, `--context-file=${file}`]);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
     if (!res.ok) return { ok: false as const, code: res.code };
-    const spec = res.data.spec as { version?: number; source?: string; labels?: Record<string, string>; sections?: Record<string, unknown>[] } | null;
+    const spec = res.data.spec as { version?: number; source?: string; labels?: Record<string, string>; fields?: Record<string, Record<string, string>>; sections?: Record<string, unknown>[] } | null;
     if (!spec || !Array.isArray(spec.sections)) return { ok: true as const, dashboard: null };
     const dashboard: StoredDashboard = {
       version: spec.version ?? 1,
       source: spec.source === 'ai' ? 'ai' : 'fallback',
       sections: spec.sections,
       ...(spec.labels ? { labels: spec.labels } : {}),
+      ...(spec.fields ? { fields: spec.fields } : {}),
       forVersion: version,
       madeAt: new Date().toISOString(),
       ...(stored?.layout ? { layout: stored.layout } : {}),
     };
     // Not saved while a turn runs (its final write replaces spec); shown anyway.
     if (row.progress_stage === null) await writeDashboard(writer, userId, slug, row, dashboard);
+    // Only a proposal the model made is recorded: a failed one (the fallback) is tried again on the next open.
+    if (dashboard.source === 'ai') {
+      proposedFor.set(slug, version);
+      if (proposedFor.size > 2000) proposedFor.delete(proposedFor.keys().next().value as string);
+    }
     return { ok: true as const, dashboard };
   })().finally(() => inFlight.delete(slug));
   inFlight.set(slug, run);

@@ -26,7 +26,7 @@ const EDITABLE_STATUSES = ['planned', 'failed'];
 
 export async function POST(request: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  if (!isValidSlug(slug)) return NextResponse.json({ error: 'Invalid project slug' }, { status: 400 });
+  if (!isValidSlug(slug)) return NextResponse.json({ error: '잘못된 프로젝트 주소예요.' }, { status: 400 });
   const body = await request.json().catch(() => null);
   const baseVersion = body?.baseVersion;
   if (!Number.isInteger(baseVersion) || baseVersion < 1) return NextResponse.json({ error: '설계서를 저장하지 못했어요. 페이지를 새로고침해 주세요.' }, { status: 400 });
@@ -52,7 +52,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   if (!spec || !stored) return NextResponse.json({ error: '설계서를 찾지 못했어요. 페이지를 새로고침해 주세요.' }, { status: 409 });
 
   const edited = body?.sheet && typeof body.sheet === 'object' ? (body.sheet as Record<string, unknown>) : null;
-  const { sheet, errors } = validateSheet(edited ? { ...edited, limits: stored.limits, answered: stored.answered, changed: [] } : null, { moods });
+  // "바뀜" marks: the client clears the one it edited; it can only drop marks, never add one.
+  const changed = Array.isArray(edited?.changed) ? edited.changed.filter((c) => typeof c === 'string' && stored.changed.includes(c)) : [];
+  const { sheet, errors } = validateSheet(edited ? { ...edited, limits: stored.limits, answered: stored.answered, changed } : null, { moods });
   if (!sheet) {
     console.info(`[platform] sheet save refused for ${slug}: ${errors.join('; ')}`);
     return NextResponse.json({ error: '설계서에 비어 있는 곳이 있어요. 앱 이름, 기능 하나, 화면 하나는 꼭 있어야 해요.' }, { status: 400 });

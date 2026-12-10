@@ -48,12 +48,13 @@ const BUILD_REQUEST_TEXT = '설계서대로 만들어 주세요.';
 const CANCELLED_RESPONSE = { type: 'cancelled' as const };
 const NO_SHEET_MESSAGE = '만들 설계서를 찾지 못했어요. 대화에서 만들고 싶은 앱을 다시 말해 주세요.';
 const OPEN_CHOICE_MESSAGE = '아직 골라야 할 것이 있어요. 대화에 있는 버튼으로 먼저 골라 주세요.';
+const NO_FEATURE_ON_MESSAGE = '켜 둔 기능이 없어요. 만들 기능을 하나 이상 켜 주세요.';
 
-type ProjectRow = { status: string; mode: string; app_name: string | null; messages: ChatMsg[] | null };
+type ProjectRow = { status: string; mode: string; app_name: string | null; messages: ChatMsg[] | null; preview_version: number | null };
 
 export async function POST(request: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  if (!isValidSlug(slug)) return NextResponse.json({ error: 'Invalid project slug' }, { status: 400 });
+  if (!isValidSlug(slug)) return NextResponse.json({ error: '잘못된 프로젝트 주소예요.' }, { status: 400 });
   const body = await request.json().catch(() => null);
 
   const supabase = await createClient();
@@ -95,7 +96,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
       .eq('user_id', userId)
       .in('status', BUILDABLE_STATUSES)
       .or(chatLockFreeFilter())
-      .select('status, mode, app_name, messages');
+      .select('status, mode, app_name, messages, preview_version');
     if (lockError) {
       console.error(`build lock for ${slug} failed:`, lockError.message);
       return NextResponse.json({ error: '만들기를 시작하지 못했어요. 잠시 후 다시 시도해 주세요.' }, { status: 500 });
@@ -118,6 +119,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
       if (sheet.limits.some((g) => g.productChange === 'different_product' && !g.confirmedByUser)) {
         return NextResponse.json({ error: OPEN_CHOICE_MESSAGE }, { status: 409 });
       }
+      if (!sheet.features.some((f) => f.on)) return NextResponse.json({ error: NO_FEATURE_ON_MESSAGE }, { status: 409 });
 
       if (explicitModel && generationModel) await saveProjectModel(writer, slug, userId, generationModel);
       const generation = await claimUsage(user, 'generation', slug);
@@ -239,9 +241,11 @@ async function runBuild({ db, userId, slug, lockedAt, project, existingMessages,
   const note = (result.note as string) || '앱이 생성됐습니다.';
   messages.push(aiMessage(note, builtGaps.length > 0 ? { coreGaps: builtGaps } : {}));
   const appName = project.app_name || (result.appName as string) || sheet.appName;
+  // A new preview_version: the preview's cache token and the dashboard's forVersion follow the new build.
+  const previewVersion = (project.preview_version ?? 0) + 1;
   await db
     .from('platform_projects')
-    .update({ app_name: appName, status: 'ready', messages, progress_stage: null, last_error: null, spec: freeformSpec })
+    .update({ app_name: appName, status: 'ready', messages, progress_stage: null, last_error: null, spec: freeformSpec, preview_version: previewVersion })
     .eq('slug', slug).eq('user_id', userId).eq('updated_at', lockedAt);
   // The app's dashboard for this build, proposed now (once per build, not
   // counted against daily limits) so it is ready when the creator opens it.
@@ -252,6 +256,7 @@ async function runBuild({ db, userId, slug, lockedAt, project, existingMessages,
       appName,
       note,
       generateOk: true,
+      previewVersion,
       model: servedModel,
       ...(builtGaps.length > 0 ? { coreGaps: builtGaps } : {}),
       ...(deviceFeed ? { deviceFeed: publicFeed(deviceFeed), device } : {}),

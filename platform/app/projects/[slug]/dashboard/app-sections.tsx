@@ -22,6 +22,8 @@ type Section = {
   unit?: string;
   days?: number;
   filter?: Filter;
+  /** Korean names of the columns this section shows (generator/lib/dashboard-spec.js). */
+  columnLabels?: Record<string, string>;
 };
 type Cell = string | number | boolean | null | { text: string; truncated: true };
 type ItemRow = { id: string | null; values: Record<string, Cell> };
@@ -44,6 +46,7 @@ type LogEntry = { at: string; text: string };
 
 const num = (n: number) => n.toLocaleString('ko-KR', { maximumFractionDigits: 1 });
 const show = (v: Cell | unknown): string => formatValue(v);
+const colName = (s: Section, c: string) => s.columnLabels?.[c] ?? fieldName(c);
 const dayLabel = (d: string) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일`;
 
 function arrange(sections: Section[], layout: Payload['layout']): Section[] {
@@ -293,7 +296,7 @@ function SectionBody({ section: s, data: d, onChange }: { section: Section; data
   }
   if (s.type === 'breakdown' && d.items) {
     const max = Math.max(1, ...d.items.map((x) => x.count));
-    if (d.items.length === 0) return <p className="dash-note">아직 항목이 없어요. 앱에서 저장하면 {fieldName(s.column ?? '')}별로 나눠 보여 줘요.</p>;
+    if (d.items.length === 0) return <p className="dash-note">아직 항목이 없어요. 앱에서 저장하면 {colName(s, s.column ?? '')}별로 나눠 보여 줘요.</p>;
     return (
       <ul className="dash-bars">
         {d.items.map((x, i) => (
@@ -328,7 +331,7 @@ function SectionBody({ section: s, data: d, onChange }: { section: Section; data
               <span className="dash-itemCells">
                 {cols.map((c) => (
                   <span className="dash-cell" key={c}>
-                    <small>{fieldName(c)}</small>
+                    <small>{colName(s, c)}</small>
                     <span>
                       <CellValue value={row.values[c]} />
                     </span>
@@ -336,13 +339,13 @@ function SectionBody({ section: s, data: d, onChange }: { section: Section; data
                 ))}
                 {s.type === 'action' && (
                   <span className="dash-cell">
-                    <small>{fieldName(s.column ?? '')}</small>
+                    <small>{colName(s, s.column ?? '')}</small>
                     <span><b>{show(row.values[s.column ?? ''])}</b></span>
                   </span>
                 )}
               </span>
               {s.type === 'action' && !d.readOnly && row.id && d.choices && (
-                <ActionPicker current={row.values[s.column ?? '']} choices={d.choices} label={`${fieldName(s.column ?? '')} 바꾸기`} onPick={(to) => onChange(row, to)} />
+                <ActionPicker current={row.values[s.column ?? '']} choices={d.choices} label={`${colName(s, s.column ?? '')} 바꾸기`} onPick={(to) => onChange(row, to)} />
               )}
             </li>
           ))}
@@ -357,8 +360,10 @@ function ActionPicker({ current, choices, label, onPick }: { current: Cell; choi
   const options = choices.filter((c) => c !== current);
   const [to, setTo] = useState<string>(options.length ? String(options[0]) : '');
   if (options.length === 0) return null;
+  // After the value changes the options change too: a pick no longer offered falls back to the first option.
+  const value = options.some((c) => String(c) === to) ? to : String(options[0]);
   const pick = () => {
-    const chosen = options.find((c) => String(c) === to);
+    const chosen = options.find((c) => String(c) === value);
     if (chosen !== undefined) onPick(chosen);
   };
   if (typeof choices[0] === 'boolean') {
@@ -370,7 +375,7 @@ function ActionPicker({ current, choices, label, onPick }: { current: Cell; choi
   }
   return (
     <span className="dash-actions">
-      <select className="dash-input dash-select" aria-label={label} value={to} onChange={(e) => setTo(e.target.value)}>
+      <select className="dash-input dash-select" aria-label={label} value={value} onChange={(e) => setTo(e.target.value)}>
         {options.map((c) => (
           <option key={String(c)} value={String(c)}>
             {show(c)}
@@ -420,7 +425,7 @@ function ChangeDialog({
       <ul className="dash-changes">
         <li>
           {itemName ? `‘${itemName}’ 항목의 ` : '이 항목의 '}
-          {fieldName(column)}: “{show(from)}” → “{show(to)}”
+          {colName(s, column)}: “{show(from)}” → “{show(to)}”
         </li>
       </ul>
       <p className="dash-note">앱에서 이 항목을 다시 불러오면 바뀐 값이 보여요. 저장하면 되돌리는 기능은 없어요. 그 사이에 이 항목이 바뀌었다면 아무것도 바꾸지 않아요.</p>

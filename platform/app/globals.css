@@ -3133,3 +3133,142 @@ button.rail-avatar:hover {
 .split-chat .message-content > .chat-list {
   font-size: 13px;
 }
+
+/* ---------------------------------------------------------------------------
+   Phone width (<= 720px): the sidebar is a drawer behind the menu button, and
+   chat / preview / 설계서 show one at a time through .sheet-tabs. All of this
+   sits in one block so the desktop rules above stay untouched.
+   --------------------------------------------------------------------------- */
+.mobile-nav-button,
+.mobile-nav-backdrop {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .workspace-shell {
+    height: 100vh;
+    height: 100dvh;
+  }
+
+  .sidebar,
+  .sidebar.rail {
+    display: none;
+  }
+
+  .workspace-shell.nav-open .sidebar {
+    position: fixed;
+    z-index: 60;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    overflow-y: auto;
+    width: min(300px, 86vw);
+    flex: none;
+    box-shadow: 0 0 40px rgba(0, 0, 0, 0.18);
+  }
+
+  .mobile-nav-backdrop {
+    position: fixed;
+    z-index: 55;
+    inset: 0;
+    display: block;
+    border: 0;
+    background: rgba(40, 42, 48, 0.4);
+  }
+
+  .mobile-nav-button {
+    display: grid;
+    width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
+    place-items: center;
+    border: 0;
+    border-radius: 10px;
+    color: var(--foreground);
+    background: transparent;
+  }
+
+  .mobile-nav-button.floating {
+    position: absolute;
+    z-index: 10;
+    top: 8px;
+    left: 8px;
+  }
+
+  .workspace-topbar {
+    height: auto;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    padding: 6px 10px;
+    gap: 4px 8px;
+  }
+
+  .project-identity {
+    flex: 1 1 0;
+  }
+
+  .project-identity .project-mini-icon {
+    display: none;
+  }
+
+  .topbar-actions {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+
+  .topbar-actions .panel-toggle,
+  .topbar-divider {
+    display: none;
+  }
+
+  .apk-button,
+  .icon-button {
+    min-height: 44px;
+  }
+
+  .icon-button {
+    min-width: 44px;
+  }
+
+  .split-workspace .split-chat {
+    width: 100% !important;
+    min-width: 0;
+    flex: 1 1 auto !important;
+    border-right: 0 !important;
+  }
+
+  .split-workspace[data-tab='chat'] .work-panels,
+  .split-workspace[data-tab='chat'] .drag-handle,
+  .split-workspace[data-tab='work'] .split-chat {
+    display: none;
+  }
+
+  .work-panels {
+    width: 100%;
+  }
+
+  .preview-panel,
+  .code-panel {
+    border-right: 0;
+  }
+
+  .split-chat .chat-composer {
+    padding: 18px 12px 10px;
+  }
+
+  .send-button,
+  .composer-bar button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .empty-project {
+    padding: 64px 16px 24px;
+  }
+
+  .empty-content {
+    width: 100%;
+  }
+}

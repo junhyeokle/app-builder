@@ -228,6 +228,10 @@ export function ProjectWorkspace({
   const [sheetState, setSheetState] = useState(initialSheet);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [mobileTab, setMobileTab] = useState<'chat' | 'sheet'>('sheet');
+  // Phone width only (CSS hides the tabs and the menu button above 720px):
+  // the sidebar is a drawer, and chat / work panels show one at a time.
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [workTab, setWorkTab] = useState<'chat' | 'work'>('chat');
   const sideOpen = codeOpen || (deviceOpen && hasDevicePanel) || (sheetOpen && !!sheetState);
   // Cancelling a sent message. `cancelling` only covers the moment between
   // the click and the server confirming - the button has to stop looking
@@ -568,6 +572,7 @@ export function ProjectWorkspace({
         ...p,
         app_name: result.appName ?? p.app_name,
         status: result.generateOk ? 'ready' : 'failed',
+        ...(typeof result.previewVersion === 'number' ? { preview_version: result.previewVersion } : {}),
       }));
       if (result.deviceFeed) {
         setDeviceFeed(result.deviceFeed);
@@ -751,6 +756,28 @@ export function ProjectWorkspace({
     />
   );
 
+  const navButton = (floating: boolean) => (
+    <button
+      type="button"
+      className={`mobile-nav-button ${floating ? 'floating' : ''}`}
+      aria-label="프로젝트 메뉴 열기"
+      onClick={() => {
+        setSidebarCollapsed(false);
+        setMobileNavOpen(true);
+      }}
+    >
+      <Icon name="menu" size={20} />
+    </button>
+  );
+  const navOpen = mobileNavOpen && !sidebarCollapsed;
+  const closeNav = () => {
+    setMobileNavOpen(false);
+    setSidebarCollapsed(true);
+  };
+  const navBackdrop = navOpen && (
+    <button type="button" className="mobile-nav-backdrop" aria-label="메뉴 닫기" onClick={closeNav} />
+  );
+
   // `large`: the start screen's composer, whose menus open downwards (the
   // composer sits mid-screen); the chat composer's open upwards.
   const composer = (large: boolean) => (
@@ -887,9 +914,11 @@ export function ProjectWorkspace({
   // ---------------------------------------------------------------------
   if (isLanding) {
     return (
-      <div className="workspace-shell">
+      <div className={`workspace-shell ${navOpen ? 'nav-open' : ''}`}>
         {sidebar}
+        {navBackdrop}
         <div className="workspace">
+          {navButton(true)}
           {messages.length === 0 ? (
             <main className="empty-project">
               <div className="empty-content">
@@ -977,10 +1006,12 @@ export function ProjectWorkspace({
     );
 
   return (
-    <div className="workspace-shell">
+    <div className={`workspace-shell ${navOpen ? 'nav-open' : ''}`}>
       {sidebar}
+      {navBackdrop}
       <div className="workspace">
         <header className="workspace-topbar">
+          {navButton(false)}
           <div className="project-identity">
             <div className="project-mini-icon">
               <Icon name="album" size={17} />
@@ -1089,7 +1120,44 @@ export function ProjectWorkspace({
             </button>
           </div>
         )}
-        <div className={`split-workspace ${sheetMode ? 'sheet-split' : ''}`} data-tab={sheetMode ? mobileTab : undefined} ref={splitRef}>
+        {!sheetMode && (
+          <div className="sheet-tabs" role="tablist" aria-label="화면 전환">
+            <button type="button" role="tab" aria-selected={workTab === 'chat'} onClick={() => setWorkTab('chat')}>
+              대화
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={workTab === 'work' && !sheetOpen}
+              onClick={() => {
+                setWorkTab('work');
+                setPreviewOpen(true);
+                setCodeOpen(false);
+                setDeviceOpen(false);
+                setSheetOpen(false);
+              }}
+            >
+              미리보기
+            </button>
+            {sheetState && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={workTab === 'work' && sheetOpen}
+                onClick={() => {
+                  setWorkTab('work');
+                  setPreviewOpen(false);
+                  setCodeOpen(false);
+                  setDeviceOpen(false);
+                  setSheetOpen(true);
+                }}
+              >
+                설계서
+              </button>
+            )}
+          </div>
+        )}
+        <div className={`split-workspace ${sheetMode ? 'sheet-split' : ''}`} data-tab={sheetMode ? mobileTab : workTab} ref={splitRef}>
           <section
             className="chat-pane split-chat"
             // The dragged width applies ONLY while a work panel is open. With

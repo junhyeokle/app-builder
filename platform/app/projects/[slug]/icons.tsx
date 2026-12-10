@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 // dependency for it would ship far more.
 export type IconName =
   | 'album'
+  | 'menu'
   | 'arrow'
   | 'check'
   | 'chevron'
@@ -68,6 +69,13 @@ const iconPaths: Record<IconName, ReactNode> = {
       <path d="m3 3 6 6" />
       <path d="M16 21h5v-5" />
       <path d="m21 21-6-6" />
+    </>
+  ),
+  menu: (
+    <>
+      <path d="M4 7h16" />
+      <path d="M4 12h16" />
+      <path d="M4 17h16" />
     </>
   ),
   file: (

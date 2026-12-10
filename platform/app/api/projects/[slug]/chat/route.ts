@@ -108,7 +108,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   const { slug } = await params;
   // The slug goes on a generator command line and from there into a project
   // directory and a SQL table prefix - reject it before any DB or spawn.
-  if (!isValidSlug(slug)) return NextResponse.json({ error: 'Invalid project slug' }, { status: 400 });
+  if (!isValidSlug(slug)) return NextResponse.json({ error: '잘못된 프로젝트 주소예요.' }, { status: 400 });
 
   const body = await request.json().catch(() => null);
   const rawMessage: unknown = body?.message;
@@ -131,7 +131,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
 
   const supabase = await createClient();
   const { data: userData } = await supabase.auth.getUser();
-  if (!userData.user) return NextResponse.json({ error: 'Not signed in' }, { status: 401 });
+  if (!userData.user) return NextResponse.json({ error: '로그인이 필요해요.' }, { status: 401 });
 
   const userId = userData.user.id;
   const user: UsageUser = { id: userId, email: userData.user.email };
@@ -158,7 +158,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   // key is set), which RLS does not restrict, so each is also filtered on
   // user_id.
   const { data: current } = await supabase.from('platform_projects').select('status').eq('slug', slug).maybeSingle();
-  if (!current) return NextResponse.json({ error: 'Project not found' }, { status: 404 });
+  if (!current) return NextResponse.json({ error: '프로젝트를 찾지 못했어요.' }, { status: 404 });
   const writer = projectWriter(supabase);
   if (!writer) return NextResponse.json({ error: SERVICE_UNAVAILABLE_MESSAGE }, { status: 503 });
 

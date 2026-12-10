@@ -186,8 +186,9 @@ export function SheetPanel({ slug, sheet, version, moods, editable, busy, choice
     item?.querySelector<HTMLElement>('.sheet-why')?.focus({ preventScroll: true });
   };
   const openLimits = shown.limits.filter((g) => g.productChange === 'different_product' && !g.confirmedByUser);
-  const buildBlocked = choiceOpen || openLimits.length > 0;
+  const choiceBlocked = choiceOpen || openLimits.length > 0;
   const onCount = shown.features.filter((f) => f.on).length;
+  const buildBlocked = choiceBlocked || onCount === 0;
 
   const tags = (source: 'creator' | 'ai', ref: string) => (
     <>
@@ -571,12 +572,18 @@ export function SheetPanel({ slug, sheet, version, moods, editable, busy, choice
         <footer className="sheet-bar">
           <p className="sheet-bar-caption">이 설계서에 적힌 기능과 화면으로 만들어요. 꺼 둔 기능은 넣지 않아요.</p>
           {buildBlocked ? (
-            <div className="sheet-bar-row">
-              <span className="sheet-count sheet-open-note">대화에서 골라야 할 것이 있어요</span>
-              <button type="button" className="sheet-small-button" onClick={onGoToChat}>
-                대화로 가기
-              </button>
-            </div>
+            choiceBlocked ? (
+              <div className="sheet-bar-row">
+                <span className="sheet-count sheet-open-note">대화에서 골라야 할 것이 있어요</span>
+                <button type="button" className="sheet-small-button" onClick={onGoToChat}>
+                  대화로 가기
+                </button>
+              </div>
+            ) : (
+              <div className="sheet-bar-row">
+                <span className="sheet-count sheet-open-note">켜 둔 기능이 없어요. 만들 기능을 하나 이상 켜 주세요.</span>
+              </div>
+            )
           ) : confirming ? (
             <div className="sheet-bar-row">
               <span className="sheet-count">만들기를 시작하면 몇 분 걸려요. 시작할까요?</span>
