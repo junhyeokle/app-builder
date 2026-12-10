@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, FlatList, Image, Pressable, RefreshControl, View } from 'react-native';
-import { AlertCircle, AlertTriangle, ChevronRight, Image as ImageGlyph, Inbox, Info, WifiOff, X } from 'lucide-react-native';
+import { AlertCircle, AlertTriangle, ChevronRight, CakeSlice, Camera, Coffee, Croissant, CupSoda, Inbox, Info, Soup, User, WifiOff, X } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { useTokens } from './TokenProvider';
 import { useInteract } from './base';
@@ -12,8 +12,8 @@ import type { SpaceStep } from './tokens';
 // ---------- Card ----------
 type CardBase = {
   children: React.ReactNode;
-  /** raised = shadow (or a 2px outline in flat moods); outlined = thin edge; filled = tinted background. @default "raised" */
-  variant?: 'raised' | 'outlined' | 'filled';
+  /** raised = hairline edge + the lightest shadow (outlined drawing in flat moods); outlined = thin edge only; filled = tinted background; inverse = the one emphasis surface of a screen. @default "raised" */
+  variant?: 'raised' | 'outlined' | 'filled' | 'inverse';
   /** @default "lg" */
   padding?: SpaceStep;
 };
@@ -23,10 +23,11 @@ export function Card({ children, variant = 'raised', padding = 'lg', onPress, ac
   const t = useTokens();
   const x = useInteract();
   const flat = t.cardElev === 0;
+  const bg = variant === 'filled' ? t.c.surfaceAlt : variant === 'inverse' ? t.c.inverse : t.c.surface;
   const base = [
     {
-      backgroundColor: variant === 'filled' ? t.c.surfaceAlt : t.c.surface, borderRadius: t.r.lg, padding: t.s[padding],
-      borderWidth: variant === 'outlined' || (variant === 'raised' && flat) ? (flat ? t.bw : 1) : 0, borderColor: flat ? t.c.border : t.c.hairline,
+      backgroundColor: bg, borderRadius: t.r.lg, padding: t.s[padding],
+      borderWidth: variant === 'inverse' ? 0 : variant === 'filled' ? 0 : flat ? t.bw : 1, borderColor: flat ? t.c.border : t.c.hairline,
     },
     variant === 'raised' ? t.elev[t.cardElev] : null,
   ];
@@ -41,7 +42,15 @@ export function Card({ children, variant = 'raised', padding = 'lg', onPress, ac
 // ---------- ListRow ----------
 export type ListRowProps = {
   title: string;
+  /** Second line, muted. */
   subtitle?: string;
+  /** Tiny line above the title: a category or status. Use `overlineTone="primary"` for the one that matters. */
+  overline?: string;
+  overlineTone?: 'muted' | 'primary';
+  /** Small facts line under the title: "김민준 · 12월 8일". */
+  meta?: string;
+  /** Right end of the meta line: a count with its icon, e.g. replies. */
+  metaEnd?: { icon: LucideIcon; text: string; label: string };
   /** Left side: an <Avatar>, <ImageSlot> or icon. */
   leading?: React.ReactNode;
   /** Right side: a price, <Badge>, <Stepper> or switch. Stays visible however long the title is. */
@@ -55,20 +64,35 @@ export type ListRowProps = {
   subtitleLines?: number;
   /** Line under the row. @default true */
   divider?: boolean;
+  /** Side padding. Turn off when the row sits directly on the screen, which already has side padding. @default true */
+  padded?: boolean;
 };
 
-export function ListRow({ title, subtitle, leading, trailing, chevron, onPress, titleLines, subtitleLines, divider = true }: ListRowProps) {
+export function ListRow({ title, subtitle, overline, overlineTone = 'muted', meta, metaEnd, leading, trailing, chevron, onPress, titleLines, subtitleLines, divider = true, padded = true }: ListRowProps) {
   const t = useTokens();
   const x = useInteract();
+  const pad = padded ? t.s.lg : 0;
   const body = (pressed: boolean) => (
-    <View style={[{ minHeight: t.minTouch, flexDirection: 'row', alignItems: 'center', gap: t.s.md, paddingVertical: t.rowPad, paddingHorizontal: t.s.lg, backgroundColor: onPress && x.pressed(pressed) ? t.c.surfaceAlt : 'transparent' }, onPress ? x.ring : null]}>
+    <View style={[{ minHeight: t.minTouch, flexDirection: 'row', alignItems: 'center', gap: t.s.md, paddingVertical: t.rowPad, paddingHorizontal: pad, backgroundColor: onPress && x.pressed(pressed) ? t.c.surfaceAlt : 'transparent' }, onPress ? x.ring : null]}>
       {leading ? <View style={{ flexShrink: 0 }}>{leading}</View> : null}
-      <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
-        <Text variant="body" weight="semibold" lines={titleLines}>{title}</Text>
-        {subtitle ? <Text variant="caption" color="textMuted" lines={subtitleLines}>{subtitle}</Text> : null}
+      <View style={{ flex: 1, gap: 4, minWidth: 0 }}>
+        {overline ? <Text variant="caption" weight="semibold" color={overlineTone === 'primary' ? 'primary' : 'textMuted'}>{overline}</Text> : null}
+        <Text variant="headline" lines={titleLines}>{title}</Text>
+        {subtitle ? <Text variant="sub" color="textMuted" lines={subtitleLines}>{subtitle}</Text> : null}
+        {meta || metaEnd ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: t.s.md }}>
+            <View style={{ flex: 1, minWidth: 0 }}>{meta ? <Text variant="sub" color="textMuted" lines={1}>{meta}</Text> : null}</View>
+            {metaEnd ? (
+              <View accessibilityLabel={metaEnd.label} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <metaEnd.icon size={14} color={t.c.textMuted} />
+                <Text variant="caption" color="textMuted" numeric>{metaEnd.text}</Text>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
       </View>
       {trailing ? <View style={{ flexShrink: 0, maxWidth: '45%' }}>{trailing}</View> : null}
-      {chevron ? <ChevronRight size={20} color={t.c.textMuted} /> : null}
+      {chevron ? <ChevronRight size={18} color={t.c.textMuted} /> : null}
     </View>
   );
   return (
@@ -78,8 +102,110 @@ export function ListRow({ title, subtitle, leading, trailing, chevron, onPress, 
           {({ pressed }) => body(pressed)}
         </Pressable>
       ) : body(false)}
-      {divider ? <Divider inset /> : null}
+      {divider ? <Divider inset={padded ? undefined : false} /> : null}
     </View>
+  );
+}
+
+// ---------- ProductRow ----------
+export type ProductRowProps = {
+  /** Name of the thing. Takes the full width next to the picture, two lines at most. */
+  title: string;
+  /** One or two lines about it. */
+  description?: string;
+  /** Price or other key figure, already formatted: "5,800원". Shown bold, bottom left. */
+  price?: string;
+  /** Small word above the name: "인기", "하루 12개 한정". Coloured with the accent. */
+  badge?: string;
+  /** Left picture: an <ImageSlot width={72}>. */
+  media?: React.ReactNode;
+  /** Bottom right: a <Stepper> or a <Button>. It sits under the text, so a long title never loses width to it. */
+  action?: React.ReactNode;
+  /** Makes the picture and text one button (open details). */
+  onPress?: () => void;
+  /** Line under the row. @default true */
+  divider?: boolean;
+};
+
+export function ProductRow({ title, description, price, badge, media, action, onPress, divider = true }: ProductRowProps) {
+  const t = useTokens();
+  const x = useInteract();
+  const info = (
+    <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+      {badge ? <Text variant="caption" weight="semibold" color="primary">{badge}</Text> : null}
+      <Text variant="headline" lines={2}>{title}</Text>
+      {description ? <Text variant="sub" color="textMuted" lines={2}>{description}</Text> : null}
+    </View>
+  );
+  const top = (
+    <View style={[{ flexDirection: 'row', gap: t.s.md, alignItems: 'flex-start' }, onPress ? x.ring : null]}>
+      {media ? <View style={{ flexShrink: 0 }}>{media}</View> : null}
+      {info}
+    </View>
+  );
+  return (
+    <View>
+      <View style={{ paddingTop: t.rowPad + 2, paddingBottom: t.rowPad - 2 }}>
+        {onPress ? <Pressable accessibilityRole="button" accessibilityLabel={description ? `${title}, ${description}` : title} onPress={onPress} {...x.bind}>{top}</Pressable> : top}
+        {price || action ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: t.s.md, marginLeft: media ? 72 + t.s.md : 0, minHeight: t.minTouch, marginTop: -t.s.xs }}>
+            {price ? <Text variant="headline" weight="bold" numeric>{price}</Text> : <View />}
+            {action}
+          </View>
+        ) : null}
+      </View>
+      {divider ? <Divider inset={false} /> : null}
+    </View>
+  );
+}
+
+// ---------- FeatureCard ----------
+export type FeatureCardProps = {
+  /** Small word on top: "오늘의 추천". */
+  eyebrow?: string;
+  title: string;
+  description?: string;
+  /** Formatted price, shown next to the button. */
+  price?: string;
+  /** Which drawing to show beside the text when there is no photo. @default "coffee" */
+  kind?: MediaKind;
+  uri?: string;
+  action?: { label: string; onPress: () => void };
+};
+
+/** The one emphasis card of a screen: dark surface, big name, one action. Use once per screen. */
+export function FeatureCard({ eyebrow, title, description, price, kind = 'coffee', uri, action }: FeatureCardProps) {
+  const t = useTokens();
+  const x = useInteract();
+  const Glyph = GLYPH[kind];
+  return (
+    <Card variant="inverse" padding="lg">
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.s.md }}>
+        <View style={{ flex: 1, minWidth: 0, gap: t.s.xs }}>
+          {eyebrow ? <Text variant="caption" weight="semibold" color="onInverse">{eyebrow}</Text> : null}
+          <Text variant="title" heading color="onInverse">{title}</Text>
+          {description ? <Text variant="sub" color="onInverse">{description}</Text> : null}
+          {action || price ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.s.md, marginTop: t.s.xs }}>
+              {price ? <Text variant="headline" weight="bold" color="onInverse" numeric>{price}</Text> : null}
+              {action ? (
+                <Pressable accessibilityRole="button" accessibilityLabel={action.label} onPress={action.onPress} {...x.bind} style={{ minHeight: t.minTouch, justifyContent: 'center' }}>
+                  <View style={[{ height: 36, paddingHorizontal: t.s.lg, borderRadius: t.r.pill ? 18 : 0, backgroundColor: t.c.onInverse, justifyContent: 'center' }, x.ring]}>
+                    <Text variant="label" color="inverseSurface">{action.label}</Text>
+                  </View>
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
+        </View>
+        <View accessibilityRole="image" accessibilityLabel={`${title} 사진`} style={{ width: 96, height: 96, borderRadius: t.r.pill ? 48 : 0, borderWidth: 1, borderColor: t.c.onInverse, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', flexShrink: 0 }}>
+          <View style={{ position: 'absolute', width: 96, height: 96, backgroundColor: t.c.onInverse, opacity: 0.1 }} />
+          <View style={{ position: 'absolute', top: -30, right: -30, width: 72, height: 72, borderRadius: 36, backgroundColor: t.c.onInverse, opacity: 0.12 }} />
+          <Glyph size={42} color={t.c.onInverse} strokeWidth={1.5} />
+          {uri ? <Image source={{ uri }} accessibilityIgnoresInvertColors style={{ position: 'absolute', width: 96, height: 96 }} resizeMode="cover" /> : null}
+        </View>
+      </View>
+    </Card>
   );
 }
 
@@ -101,12 +227,14 @@ export function EmptyState({ title, description, actionLabel, onAction, tone = '
   const Icon = icon ?? (tone === 'error' ? WifiOff : Inbox);
   return (
     <View accessibilityRole={tone === 'error' ? 'alert' : undefined} style={{ alignItems: 'center', gap: t.s.md, paddingVertical: t.s.xxl, paddingHorizontal: t.s.lg }}>
-      <View style={{ width: 64, height: 64, borderRadius: t.r.pill ? 32 : 0, backgroundColor: t.c.surfaceAlt, alignItems: 'center', justifyContent: 'center' }}>
-        <Icon size={30} color={tone === 'error' ? t.c.danger : t.c.primary} />
+      <View style={{ width: 56, height: 56, borderRadius: t.r.pill ? 28 : 0, backgroundColor: tone === 'error' ? t.c.surfaceAlt : t.c.media[0].bg, alignItems: 'center', justifyContent: 'center' }}>
+        <Icon size={26} strokeWidth={1.75} color={tone === 'error' ? t.c.danger : t.c.media[0].fg} />
       </View>
-      <Text variant="title" align="center" heading>{title}</Text>
-      {description ? <Text variant="body" color="textMuted" align="center">{description}</Text> : null}
-      {actionLabel && onAction ? <Button label={actionLabel} onPress={onAction} variant={tone === 'error' ? 'secondary' : 'primary'} /> : null}
+      <View style={{ gap: t.s.xs, alignItems: 'center' }}>
+        <Text variant="headline" align="center" heading>{title}</Text>
+        {description ? <Text variant="sub" color="textMuted" align="center">{description}</Text> : null}
+      </View>
+      {actionLabel && onAction ? <Button label={actionLabel} onPress={onAction} variant="secondary" /> : null}
     </View>
   );
 }
@@ -139,13 +267,14 @@ export function List<T>({ data, loading, error, onRetry, empty, renderItem, keyE
   const t = useTokens();
   if (loading && data.length === 0) {
     return (
-      <View accessibilityLabel="불러오는 중이에요" accessibilityState={{ busy: true }} style={{ gap: t.s.xs }}>
+      <View accessibilityLabel="불러오는 중이에요" accessibilityState={{ busy: true }} style={{ gap: 0 }}>
         {Array.from({ length: skeletonRows }, (_, i) => (
-          <View key={i} aria-hidden style={{ flexDirection: 'row', alignItems: 'center', gap: t.s.md, paddingVertical: t.rowPad, paddingHorizontal: t.s.lg }}>
-            <View style={{ width: 48, height: 48, borderRadius: t.r.md, backgroundColor: t.c.surfaceAlt }} />
-            <View style={{ flex: 1, gap: t.s.sm }}>
-              <View style={{ height: 14, width: '60%', borderRadius: t.r.sm, backgroundColor: t.c.surfaceAlt }} />
-              <View style={{ height: 12, width: '35%', borderRadius: t.r.sm, backgroundColor: t.c.surfaceAlt }} />
+          <View key={i} aria-hidden style={{ flexDirection: 'row', gap: t.s.md, paddingVertical: t.rowPad + 2 }}>
+            <View style={{ width: 72, height: 72, borderRadius: t.r.md, backgroundColor: t.c.surfaceAlt }} />
+            <View style={{ flex: 1, gap: t.s.sm, paddingTop: 4 }}>
+              <View style={{ height: 14, width: '55%', borderRadius: t.r.sm, backgroundColor: t.c.surfaceAlt }} />
+              <View style={{ height: 12, width: '85%', borderRadius: t.r.sm, backgroundColor: t.c.surfaceAlt }} />
+              <View style={{ height: 12, width: '30%', borderRadius: t.r.sm, backgroundColor: t.c.surfaceAlt }} />
             </View>
           </View>
         ))}
@@ -179,18 +308,18 @@ export function List<T>({ data, loading, error, onRetry, empty, renderItem, keyE
 // ---------- Badge and Tag ----------
 export type BadgeProps = {
   label: string;
-  /** Status is always the word plus a colour, never colour alone. @default "neutral" */
+  /** Status is always the word plus a colour, never colour alone. primary = outlined in the accent, danger = filled. @default "neutral" */
   tone?: 'neutral' | 'primary' | 'danger' | 'success' | 'warning';
 };
 
 export function Badge({ label, tone = 'neutral' }: BadgeProps) {
   const t = useTokens();
-  const bg = tone === 'primary' ? t.c.primary : tone === 'danger' ? t.c.danger : t.c.surfaceAlt;
+  const bg = tone === 'danger' ? t.c.danger : tone === 'primary' ? 'transparent' : t.c.surfaceAlt;
   const dot = tone === 'success' ? t.c.success : tone === 'warning' ? t.c.warning : null;
   return (
-    <View accessibilityLabel={label} style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: t.s.xs, backgroundColor: bg, borderRadius: t.r.pill ? 999 : 0, paddingHorizontal: t.s.sm, paddingVertical: 2 }}>
-      {dot ? <View style={{ width: 8, height: 8, borderRadius: t.r.pill ? 4 : 0, backgroundColor: dot }} /> : null}
-      <Text variant="caption" weight="semibold" color={tone === 'primary' ? 'onPrimary' : tone === 'danger' ? 'onDanger' : 'text'}>{label}</Text>
+    <View accessibilityLabel={label} style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: t.s.xs, backgroundColor: bg, borderWidth: tone === 'primary' ? 1 : 0, borderColor: t.c.primary, borderRadius: t.r.pill ? 999 : 0, paddingHorizontal: t.s.sm, paddingVertical: 2 }}>
+      {dot ? <View style={{ width: 6, height: 6, borderRadius: t.r.pill ? 3 : 0, backgroundColor: dot }} /> : null}
+      <Text variant="caption" weight="semibold" color={tone === 'primary' ? 'primary' : tone === 'danger' ? 'onDanger' : 'text'}>{label}</Text>
     </View>
   );
 }
@@ -202,15 +331,16 @@ export type TagProps = {
   onPress?: () => void;
 };
 
-/** A tappable chip (filter, category). The visible pill is smaller than the 44 pt tap area around it. */
+/** A tappable chip (filter, category). The visible pill is 36 high, the tap area around it 44. Selected is the dark ink colour, not the accent. */
 export function Tag({ label, selected, onPress }: TagProps) {
   const t = useTokens();
   const x = useInteract();
+  const flat = t.cardElev === 0;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: !!selected }} onPress={onPress} {...x.bind} style={{ minHeight: t.minTouch, justifyContent: 'center', flexShrink: 1 }}>
       {({ pressed }) => (
-        <View style={[{ backgroundColor: selected ? t.c.primary : x.pressed(pressed) ? t.c.surfaceAlt : t.c.surface, borderWidth: t.bw, borderColor: selected ? t.c.primary : t.c.border, borderRadius: t.r.pill ? 999 : 0, paddingHorizontal: t.s.md, paddingVertical: t.s.xs }, x.ring]}>
-          <Text variant="label" color={selected ? 'onPrimary' : 'text'}>{label}</Text>
+        <View style={[{ height: 36, justifyContent: 'center', backgroundColor: selected ? t.c.text : x.pressed(pressed) ? t.c.surfaceAlt : t.c.surface, borderWidth: flat ? t.bw : 1, borderColor: selected ? t.c.text : flat ? t.c.border : t.c.hairline, borderRadius: t.r.pill ? 18 : 0, paddingHorizontal: t.s.lg }, x.ring]}>
+          <Text variant="label" color={selected ? 'inverse' : 'text'}>{label}</Text>
         </View>
       )}
     </Pressable>
@@ -218,6 +348,11 @@ export function Tag({ label, selected, onPress }: TagProps) {
 }
 
 // ---------- Avatar and ImageSlot ----------
+export type MediaKind = 'coffee' | 'drink' | 'dessert' | 'bread' | 'meal' | 'person' | 'photo';
+const GLYPH = { coffee: Coffee, drink: CupSoda, dessert: CakeSlice, bread: Croissant, meal: Soup, person: User, photo: Camera } as const;
+const KIND_TINT = { coffee: 0, drink: 3, dessert: 2, bread: 1, meal: 0, person: 1, photo: 0 } as const;
+const tintOf = (key: string) => { let h = 0; for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) % 997; return h % 4; };
+
 export type AvatarProps = {
   /** Used for the initial and the screen reader. */
   name: string;
@@ -233,9 +368,10 @@ export function Avatar({ name, uri, size = 'md' }: AvatarProps) {
   const [failed, setFailed] = useState(false);
   const d = AVATAR[size];
   const br = t.r.pill ? d / 2 : 0;
+  const tint = t.c.media[tintOf(name)];
   return (
-    <View accessibilityRole="image" accessibilityLabel={name} style={{ width: d, height: d, borderRadius: br, backgroundColor: t.c.surfaceAlt, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-      <Text variant={size === 'lg' ? 'title' : 'label'} weight="bold" color="textMuted">{name.trim().slice(0, 1)}</Text>
+    <View accessibilityRole="image" accessibilityLabel={name} style={{ width: d, height: d, borderRadius: br, backgroundColor: tint.bg, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+      <Text variant={size === 'lg' ? 'title' : 'label'} weight="bold" color="text">{name.trim().slice(0, 1)}</Text>
       {uri && !failed ? <Image source={{ uri }} onError={() => setFailed(true)} accessibilityIgnoresInvertColors style={{ position: 'absolute', width: d, height: d }} /> : null}
     </View>
   );
@@ -245,6 +381,10 @@ export type ImageSlotProps = {
   /** Describe the picture for screen readers: "아이스 라떼 사진". */
   alt: string;
   uri?: string;
+  /** Which line drawing shows while there is no photo. @default "photo" */
+  kind?: MediaKind;
+  /** Which of the four soft tints (0-3). Leave empty: the same alt always gets the same tint. */
+  tint?: 0 | 1 | 2 | 3;
   /** Width:height, fixed so the layout never jumps while loading. @default "4:3" */
   ratio?: '1:1' | '4:3' | '16:9' | '3:4';
   /** Fixed width in points. Leave empty to fill the parent. */
@@ -252,13 +392,27 @@ export type ImageSlotProps = {
 };
 const RATIO = { '1:1': 1, '4:3': 4 / 3, '16:9': 16 / 9, '3:4': 3 / 4 } as const;
 
-/** The placeholder is always there; a picture fades over it when it loads. A missing or broken picture never blocks anything. */
-export function ImageSlot({ alt, uri, ratio = '4:3', width }: ImageSlotProps) {
+/** Empty it is a soft tinted block with a line drawing; with `uri` the photo fades in over it. A missing or broken photo never blocks anything. */
+export function ImageSlot({ alt, uri, kind = 'photo', tint, ratio = '4:3', width }: ImageSlotProps) {
   const t = useTokens();
   const [loaded, setLoaded] = useState(false);
+  const [w, setW] = useState(width ?? 0);
+  const c = t.c.media[tint ?? (kind === 'photo' ? tintOf(alt) : KIND_TINT[kind])];
+  const Glyph = GLYPH[kind];
+  const ring = Math.round(w * 0.95);
   return (
-    <View accessibilityRole="image" accessibilityLabel={alt} style={{ width: width ?? '100%', aspectRatio: RATIO[ratio], borderRadius: t.r.md, backgroundColor: t.c.surfaceAlt, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-      <ImageGlyph size={28} color={t.c.textMuted} />
+    <View
+      accessibilityRole="image" accessibilityLabel={alt}
+      onLayout={width ? undefined : (e) => setW(e.nativeEvent.layout.width)}
+      style={{ width: width ?? '100%', aspectRatio: RATIO[ratio], borderRadius: t.r.md, backgroundColor: c.bg, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}
+    >
+      {w > 0 ? (
+        <>
+          <View style={{ position: 'absolute', top: -ring * 0.3, right: -ring * 0.3, width: ring, height: ring, borderRadius: ring / 2, backgroundColor: c.fg, opacity: 0.1 }} />
+          <View style={{ position: 'absolute', bottom: -ring * 0.45, left: -ring * 0.2, width: ring * 0.8, height: ring * 0.8, borderRadius: ring * 0.4, backgroundColor: c.fg, opacity: 0.06 }} />
+          <Glyph size={Math.max(18, Math.min(64, Math.round(w * 0.44)))} color={c.fg} strokeWidth={1.6} />
+        </>
+      ) : null}
       {uri ? <Image source={{ uri }} onLoad={() => setLoaded(true)} onError={() => setLoaded(false)} accessibilityIgnoresInvertColors style={{ position: 'absolute', width: '100%', height: '100%', opacity: loaded ? 1 : 0 }} resizeMode="cover" /> : null}
     </View>
   );
@@ -266,7 +420,7 @@ export function ImageSlot({ alt, uri, ratio = '4:3', width }: ImageSlotProps) {
 
 // ---------- Banner ----------
 export type BannerProps = {
-  /** @default "info" */
+  /** info is quiet (grey); warn and error colour only the icon. @default "info" */
   tone?: 'info' | 'warn' | 'error';
   message: string;
   title?: string;
@@ -277,15 +431,15 @@ export type BannerProps = {
 
 export function Banner({ tone = 'info', message, title, action, onDismiss }: BannerProps) {
   const t = useTokens();
-  const colour = tone === 'error' ? t.c.danger : tone === 'warn' ? t.c.warning : t.c.primary;
+  const colour = tone === 'error' ? t.c.danger : tone === 'warn' ? t.c.warning : t.c.textMuted;
   const Icon = tone === 'error' ? AlertCircle : tone === 'warn' ? AlertTriangle : Info;
   return (
-    <View accessibilityRole={tone === 'error' ? 'alert' : undefined} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: t.s.md, backgroundColor: t.c.surfaceAlt, borderRadius: t.r.md, borderLeftWidth: 4, borderLeftColor: colour, padding: t.s.md }}>
-      <Icon size={20} color={colour} style={{ marginTop: 2 }} />
-      <View style={{ flex: 1, gap: t.s.xs }}>
-        {title ? <Text variant="label" weight="bold">{title}</Text> : null}
-        <Text variant="body">{message}</Text>
-        {action ? <Button label={action.label} onPress={action.onPress} variant="secondary" size="sm" /> : null}
+    <View accessibilityRole={tone === 'error' ? 'alert' : undefined} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: t.s.md, backgroundColor: t.c.surfaceAlt, borderRadius: t.r.md, paddingVertical: t.s.md, paddingLeft: t.s.md, paddingRight: onDismiss ? t.s.xs : t.s.md, borderWidth: t.cardElev === 0 ? t.bw : 0, borderColor: t.c.border }}>
+      <Icon size={18} color={colour} style={{ marginTop: 2 }} />
+      <View style={{ flex: 1, gap: 2, paddingTop: 1 }}>
+        {title ? <Text variant="label">{title}</Text> : null}
+        <Text variant="sub">{message}</Text>
+        {action ? <View style={{ marginTop: t.s.xs }}><Button label={action.label} onPress={action.onPress} variant="secondary" size="sm" /></View> : null}
       </View>
       {onDismiss ? <IconButton icon={X} accessibilityLabel="알림 닫기" onPress={onDismiss} /> : null}
     </View>

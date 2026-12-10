@@ -11,7 +11,7 @@ export type ButtonProps = {
   onPress?: () => void;
   /** primary = the one main action; secondary = other actions; ghost = low emphasis; danger = destructive. @default "primary" */
   variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
-  /** Heights 44, 48, 56. @default "md" */
+  /** Heights 44, 48, 52. @default "md" */
   size?: 'sm' | 'md' | 'lg';
   /** Shows a spinner and ignores taps. Keep the label. @default false */
   loading?: boolean;
@@ -26,7 +26,7 @@ export type ButtonProps = {
   fullWidth?: boolean;
 };
 
-const HEIGHT = { sm: 44, md: 48, lg: 56 } as const;
+const HEIGHT = { sm: 44, md: 48, lg: 52 } as const;
 
 export function Button({ label, onPress, variant = 'primary', size = 'md', loading, disabled, disabledReason, icon: Icon, iconPosition = 'left', fullWidth }: ButtonProps) {
   const t = useTokens();
@@ -51,10 +51,9 @@ export function Button({ label, onPress, variant = 'primary', size = 'md', loadi
             minHeight, paddingHorizontal: size === 'lg' ? t.s.xl : t.s.lg, paddingVertical: t.s.xs, borderRadius: t.r.md,
             flexDirection: 'row', gap: t.s.sm, alignItems: 'center', justifyContent: 'center',
             backgroundColor: x.pressed(pressed) && (variant === 'ghost' || variant === 'secondary') ? t.c.surfaceAlt : bg,
-            borderWidth: variant === 'secondary' ? t.bw : 0, borderColor: t.c.border,
+            borderWidth: variant === 'secondary' ? t.bw : 0, borderColor: t.cardElev === 0 ? t.c.border : t.c.border,
             opacity: off && !loading ? 0.45 : x.pressed(pressed) ? 0.82 : 1,
           },
-          variant === 'primary' || variant === 'danger' ? t.elev[Math.min(t.cardElev, 1)] : null,
           x.ring,
         ]}
       >
@@ -78,10 +77,12 @@ export type IconButtonProps = {
   size?: 'md' | 'lg';
   /** Shows the on state for toggles (favourite, filter). */
   selected?: boolean;
+  /** Round instead of rounded-square. @default false */
+  round?: boolean;
   disabled?: boolean;
 };
 
-export function IconButton({ icon: Icon, accessibilityLabel, onPress, variant = 'ghost', size = 'md', selected, disabled }: IconButtonProps) {
+export function IconButton({ icon: Icon, accessibilityLabel, onPress, variant = 'ghost', size = 'md', selected, disabled, round }: IconButtonProps) {
   const t = useTokens();
   const x = useInteract();
   const box = size === 'lg' ? 52 : t.minTouch;
@@ -97,14 +98,25 @@ export function IconButton({ icon: Icon, accessibilityLabel, onPress, variant = 
       {...x.bind}
       style={({ pressed }) => [
         {
-          width: box, height: box, borderRadius: t.r.md, alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+          width: box, height: box, borderRadius: round ? (t.r.pill ? box / 2 : 0) : t.r.md, alignItems: 'center', justifyContent: 'center', flexShrink: 0,
           backgroundColor: on ? t.c.primary : variant === 'tonal' || x.pressed(pressed) ? t.c.surfaceAlt : 'transparent',
           opacity: disabled ? 0.45 : x.pressed(pressed) ? 0.8 : 1,
         },
         x.ring,
       ]}
     >
-      <Icon size={22} color={fg} strokeWidth={2.25} />
+      <Icon size={22} color={fg} strokeWidth={2} />
+    </Pressable>
+  );
+}
+
+/** A plain text button for a top bar ("임시 저장"). 44 high, accent colour. */
+export function TextAction({ label, onPress }: { label: string; onPress: () => void }) {
+  const t = useTokens();
+  const x = useInteract();
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} {...x.bind} style={({ pressed }) => [{ minHeight: t.minTouch, minWidth: t.minTouch, paddingHorizontal: t.s.md, justifyContent: 'center', opacity: x.pressed(pressed) ? 0.6 : 1 }, x.ring]}>
+      <Text variant="label" color="primary">{label}</Text>
     </Pressable>
   );
 }
@@ -113,7 +125,7 @@ export type BottomBarProps = {
   /** The one main action of the screen, as a verb: "주문하기". */
   label: string;
   onPress?: () => void;
-  /** What the action will do, so the number is visible before the tap: "3개 · 12,500원". */
+  /** What the action will do, so the number is visible before the tap: "3개 · 12,500원". Split at " · " into a small count over the big total. */
   summary?: string;
   loading?: boolean;
   disabled?: boolean;
@@ -123,12 +135,18 @@ export type BottomBarProps = {
 /** Pinned action area. Pass it to <Screen footer>; the screen adds the home-indicator space below it. */
 export function BottomBar({ label, onPress, summary, loading, disabled, disabledReason }: BottomBarProps) {
   const t = useTokens();
+  const [count, total] = summary?.includes(' · ') ? summary.split(' · ') : [undefined, summary];
   return (
-    <View style={[{ backgroundColor: t.c.surface, borderTopWidth: t.mood.elevation === 0 ? 2 : 1, borderTopColor: t.c.hairline, paddingHorizontal: t.s.lg, paddingVertical: t.s.md, gap: t.s.xs }, t.elev[Math.min(t.cardElev, 2)]]}>
-      {disabled && disabledReason ? <Text variant="caption" color="textMuted">{disabledReason}</Text> : null}
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.s.md }}>
-        {summary ? <View style={{ flex: 1 }}><Text variant="body" weight="bold" lines={2}>{summary}</Text></View> : null}
-        <View style={{ flex: summary ? 1 : undefined, flexGrow: 1 }}>
+    <View style={[{ backgroundColor: t.c.surface, borderTopWidth: 1, borderTopColor: t.cardElev === 0 ? t.c.border : t.c.hairline, paddingHorizontal: t.gutter, paddingTop: t.s.md, paddingBottom: t.s.md, gap: t.s.xs }, t.elev[2]]}>
+      {disabled && disabledReason ? <Text variant="caption" color="textMuted" align="center">{disabledReason}</Text> : null}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.s.lg }}>
+        {total ? (
+          <View style={{ flex: 4, minWidth: 0 }}>
+            {count ? <Text variant="caption" color="textMuted">{count}</Text> : null}
+            <Text variant="title" weight="bold" numeric>{total}</Text>
+          </View>
+        ) : null}
+        <View style={{ flex: total ? 5 : 1 }}>
           <Button label={label} onPress={onPress} loading={loading} disabled={disabled} fullWidth size="lg" />
         </View>
       </View>

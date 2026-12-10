@@ -62,7 +62,7 @@ async function run(W,H,tag){
    await open();
    ok(await b.ev('document.documentElement.lang==="ko"'),'lang ko');
    ok(await b.ev('document.querySelector(".tabs a[href=\\"../design-board/index.html\\"]").textContent==="설계서"&&document.querySelector(".tabs a[aria-current=page]").textContent==="대시보드"'),'tab pair 설계서 | 대시보드, 설계서 links to the sheet');
-   ok(await b.ev('/정상이에요/.test(__txt("#hero"))&&/12월 8일에 올린 것/.test(__txt("#hero"))&&/버전 3/.test(__txt("#hero"))&&/아직 앱에 안 올린 고친 점 2개/.test(__txt("#hero"))'),'hero: status line, live version, 2 unreleased changes (new wording)');
+   ok(await b.ev('/정상이에요/.test(__txt("#hero"))&&/12월 8일에 올린 것/.test(__txt("#hero"))&&!/버전/.test(__txt("#hero"))&&/아직 앱에 안 올린 고친 점 2개/.test(__txt("#hero"))'),'hero: status line, live version, 2 unreleased changes (new wording)');
    ok(await b.ev('!!document.querySelector("#share .qr svg")&&document.querySelector("#shareLink").value.length>3&&/손님에게 앱 보내기/.test(__txt("#share"))'),'share link and QR placeholder, in the app\'s own word');
    ok(await b.ev('[...document.querySelectorAll("#hero a")].some(a=>a.getAttribute("href")==="../design-board/index.html")'),'link back to the sheet from hero');
    ok(await b.ev('document.querySelectorAll("#todo li").length===3'),'cafe before connecting: 3 to-dos (no limit warning yet)');
@@ -97,7 +97,7 @@ async function run(W,H,tag){
    ok(await b.ev('/010-••••-/.test(__txt("#dlg"))&&!/010-\\d{4}-\\d{4}/.test(__txt("#dlg"))&&/기록이 남아요/.test(__txt("#dlg"))'),'phone masked by default, viewing says it is recorded');
    await shot('03-row-detail');await fit('row dialog');await con('row dialog');await hit('row dialog');
    await b.ev('__c("[data-d=reveal]")');
-   ok(await b.ev('/010-\\d{4}-\\d{4}/.test(__txt("#pii"))&&S.d.viewLog===1&&/본 기록 1건/.test(__txt("#data"))'),'보기 reveals once and the view is logged (1)');
+   ok(await b.ev('/010-\\d{4}-\\d{4}/.test(__txt("#pii"))&&S.d.viewLog.length===1&&/본 기록 1건/.test(__txt("#data"))'),'보기 reveals once and the view is logged (1)');
    ok(await b.ev('document.activeElement.id==="pii"'),'focus stays inside the dialog after reveal');
    await b.ev('__c("[data-d=ask]")');
    ok(await b.ev('/합계와 도장도 함께 바뀌어요/.test(__txt("#dlg"))&&/오늘 합계가 9,000원 줄어요/.test(__txt("#dlg"))&&/22건/.test(__txt("#dlg"))'),'confirm says what else changes (totals, order count)');
@@ -112,7 +112,7 @@ async function run(W,H,tag){
    ok(await b.ev('!document.querySelector("[data-fk=row-o0]")&&S.d.orders.length===22'),'row is gone');
    await agree('after delete');
    ok(await b.ev('/주문 22건/.test(__txt("#tiles a:nth-child(3)"))&&/전체 22건/.test(__txt("#dataList .dsum"))&&/접수 대기 주문 2건/.test(__txt("#todo"))&&/오늘 주문 12건/.test(__txt("#data .card-h"))'),'counts, summary tile, to-do and today total updated');
-   ok(await b.ev('/사장님이 주문 1건을 지웠어요/.test(__txt("#activity .feed li:first-child"))'),'activity feed records the delete');
+   ok(await b.ev('/사장님이 민지 님의 주문을 지웠어요/.test(__txt("#activity .feed li:first-child"))'),'activity feed records the delete');
    ok(await b.ev('!!document.querySelector("#undoSlot [data-act=undo]")&&/지웠어요/.test(__txt("#undoSlot"))&&document.getElementById("undoSlot").getAttribute("role")==="status"'),'undo bar (live region)');
    await shot('05-after-delete-toast');await fit('toast');await hit('toast');await con('toast');
    await b.ev('__c("#undoSlot [data-act=undo]")');
@@ -202,7 +202,7 @@ async function run(W,H,tag){
    await b.ev('__c("[data-fk=mem-m3]")');await b.ev('__set("#roleSel","손님")');await b.ev('__c("[data-d=save]")');
    ok(await b.ev('S.d.members.find(m=>m.id==="m3").role==="손님"'),'role change is reversible');
    await b.ev('__c("[data-fk=mem-m3]")');await b.ev('__set("#roleSel","직원")');await b.ev('__c("[data-d=save]")');
-   ok(await closed()&&await b.ev('S.d.members.find(m=>m.id==="m3").role==="직원"&&/직원 3명/.test(__txt(".rolesum"))&&/손님 8명/.test(__txt(".rolesum"))&&/민지 님을 직원으로 바꿨어요/.test(__txt("#toast"))&&/역할이 직원/.test(__txt("#activity"))'),'role change saved, counts and activity updated '+await b.ev('JSON.stringify([__txt(".rolesum"),__txt("#toast"),__txt("#activity").slice(0,120),document.getElementById("dlg").open])'));
+   ok(await closed()&&await b.ev('S.d.members.find(m=>m.id==="m3").role==="직원"&&/직원 3명/.test(__txt(".rolesum"))&&/손님 8명/.test(__txt(".rolesum"))&&/민지 님을 직원으로 바꿨어요/.test(__txt("#toast"))&&/사장님이 민지 님의 역할을 직원으로 바꿨어요/.test(__txt("#activity"))'),'role change saved, counts and activity updated '+await b.ev('JSON.stringify([__txt(".rolesum"),__txt("#toast"),__txt("#activity").slice(0,120),document.getElementById("dlg").open])'));
    await agree('after role change');
    await b.ev('__c("[data-fk=mem-m3]")');await b.ev('__c("[data-d=ask]")');
    ok(await b.ev('/앱에서 뺄까요/.test(__txt("#dlg"))&&/나간 손님/.test(__txt("#dlg"))&&/합계는 그대로/.test(__txt("#dlg"))&&/이전 기록은 이어지지 않아요/.test(__txt("#dlg"))&&!/돌아올 수/.test(__txt("#dlg"))'),'remove member: says what happens to their data, no promise that history returns');
@@ -211,27 +211,31 @@ async function run(W,H,tag){
    await b.ev('__c("[data-d=remove]")');
    ok(await closed()&&await b.ev('S.d.members.length===11&&!S.d.members.some(m=>m.id==="m3")&&!document.querySelector("[data-fk=mem-m3]")&&S.d.orders.every(o=>o.cust!=="민지")'),'member removed; their orders kept under 나간 손님');
    ok(await b.ev('!/민지/.test(S.d.activity.map(a=>a.text).join(" "))&&!/민지/.test(__txt("#activity"))&&!/민지/.test(__txt("#tiles"))&&!/민지/.test(__txt("#members"))'),'removed member\'s name is gone from feed, tiles and members');
+   await sleep(150);ok(await b.ev('document.activeElement.id==="memH"'),'right after removing a member, focus is on the members heading (not BODY)');
    await b.ev('__c("[data-fk=row-o0]")');
    ok(await b.ev('/나간 손님의 주문/.test(__txt("#dlg"))&&/볼 수 없어요/.test(__txt("#dlg"))&&!document.querySelector("[data-d=reveal]")&&!/민지/.test(__txt("#dlg"))'),'removed member\'s rows: contact not viewable, no name');await b.ev('__c("[data-d=close]")');
-   ok(await b.ev('document.activeElement.id==="memH"'),'right after removing a member, focus is on the members heading (not BODY)');
    await agree('after member removed');
    ok(await b.ev('/11명 \\/ 100명/.test(__txt("#usage"))'),'usage shows 11 / 100');
    /* to-do actions */
    await b.ev('__c("[data-fk=todo-connect]")');
    ok(await b.ev('/한 번 연결해야 해요/.test(__txt("#dlg"))&&!/1분이면/.test(__txt("#dlg"))'),'connect dialog');await b.ev('__c("[data-d=go]")');
    ok(await b.ev('S.d.connected&&!/알림 보내기 켜기/.test(__txt("#todo"))'),'connect clears its to-do');
-   ok(await b.ev('/412건 \\/ 500건/.test(__txt("#usage"))&&/한도의 82%/.test(__txt("#todo"))&&[...document.querySelectorAll("#activity .chips button")].some(x=>x.textContent==="알림")&&S.d.activity.some(a=>a.conn)&&/알림을 보냈어요/.test(feedAll())'),'after connecting: alerts, limit warning, sent-alert line and chip appear together');
+   ok(await b.ev('/^0건 \\/ 500건/.test(__txt("#usage .meter:nth-child(3) .top b"))&&!/한도/.test(__txt("#todo"))&&[...document.querySelectorAll("#activity .chips button")].some(x=>x.textContent==="알림")&&!/알림을 보냈어요/.test(feedAll())&&/알림 보내기를 연결했어요/.test(feedAll())'),'F14 after connecting: 0 alerts, no limit warning, no invented sent-alert line; the connect is logged');
+   await b.ev('S.d.alerts=412;renderAll();true');
+   ok(await b.ev('/412건 \\/ 500건/.test(__txt("#usage"))&&/한도의 82%/.test(__txt("#todo"))'),'limit warning appears when real usage reaches 82%');
    await b.ev('__c("[data-fk^=todo-plan]")');await b.ev('__c("[data-d=go]")');
-   ok(await b.ev('!/한도의/.test(__txt("#todo"))&&/기본 요금제/.test(__txt("#usage"))&&/412건 \\/ 5000건/.test(__txt("#usage"))'),'plan change clears the limit to-do and usage follows');
-   await b.ev('__c("[data-fk=todo-report]")');await b.ev('__c("[data-d=go]")');
-   ok(await b.ev('S.d.reports.length===0&&/접수 대기/.test(__txt("#todo"))'),'report acknowledged');
+   ok(await b.ev('!/한도의/.test(__txt("#todo"))&&/기본 요금제/.test(__txt("#usage"))&&/412건 \\/ 5,000건/.test(__txt("#usage"))'),'plan change clears the limit to-do and usage follows');
+   await b.ev('__c("[data-fk=todo-report]")');await sleep(100);
+   ok(await b.ev('document.activeElement.id==="workH"'),'신고 to-do 일거리 보기 jumps to the work area');
+   await b.ev('__c("[data-wk=r-ok]")');
+   ok(await b.ev('S.d.reports.length===0&&/접수 대기/.test(__txt("#todo"))&&!/확인 안 한 신고/.test(__txt("#todo"))'),'report acknowledged in the work area, to-do follows');
    /* a meter over its limit makes a to-do (the 2012-member case) */
    {await b.ev('window.__keep=S.d.members;S.d.members=Array.from({length:2012},(_,i)=>({id:"x"+i,name:"사람"+i,role:"손님",days:30,phone:"010-0000-0000"}));renderAll();true');
-    ok(await b.ev('/사용자 수가 한도를 넘었어요/.test(__txt("#todo"))&&/2012명 \\/ 100명/.test(__txt("#todo"))&&/2012명 \\/ 100명/.test(__txt("#usage"))&&/한도를 넘었어요/.test(__txt("#usage"))'),'2012 / 100 members: to-do and usage both say the limit is exceeded');
+    ok(await b.ev('/사용자 수가 한도를 넘었어요/.test(__txt("#todo"))&&/2,012명 \\/ 100명/.test(__txt("#todo"))&&/2,012명 \\/ 100명/.test(__txt("#usage"))&&/한도를 넘었어요/.test(__txt("#usage"))'),'2012 / 100 members: to-do and usage both say the limit is exceeded');
     await fit('2012 members');
     await b.ev('S.d.members=window.__keep;renderAll();true');}
    await b.ev('__c("[data-fk=todo-pend]")');
-   ok(await b.ev('S.st==="접수"&&__rows()===3'),'접수 대기 action jumps to the data filtered to 접수');
+   await sleep(100);ok(await b.ev('document.activeElement.id==="workH"&&document.querySelectorAll("#work [data-wk=o-next]").length===7'),'접수 대기 to-do 일거리 보기 leads to the work area with real actions (7 open orders)');
    await shot('11-after-todos');
    /* danger zone */
    await b.ev('document.querySelector("#zone summary").click()');
@@ -267,7 +271,7 @@ async function run(W,H,tag){
    ok(await b.ev('/회원에게 앱 보내기/.test(__txt("#share"))'),'club: share block says 회원');
    await shot('17-club-top');await full('18-club-full');await fit('club');await con('club');await hit('club');
    ok(await b.ev('(()=>{const n=S.d.members.length;return __txt("#memH")==="사람 "+n+"명"&&__txt("#tiles a:nth-child(1) .n")===n+"명"&&/^[0-9]+명 \\//.test(__txt("#usage .meter:nth-child(1) .top b"))})()'),'club: member counts agree');
-   ok(await b.ev('document.querySelectorAll("#todo li").length===2'),'club to-dos');
+   ok(await b.ev('document.querySelectorAll("#todo li").length===4&&/가입 신청 2건/.test(__txt("#todo"))&&/확인 안 한 신고 2건/.test(__txt("#todo"))'),'club to-dos');
    await b.ev('__c("[data-fk=mem-m2]")');await clubWords('member dialog');await b.ev('__c("[data-d=close]")');
    await b.ev('document.querySelector("#zone summary").click()');
    for(const k of ['z-pause','z-hand','z-wipe']){await b.ev(`__c("[data-fk=${k}]")`);await clubWords(k);await b.ev('__c("[data-d=close]")');}
@@ -319,6 +323,237 @@ async function run(W,H,tag){
    for(let i=0;i<40;i++){await key('Tab','Tab',9);const r=await b.ev('(()=>{const e=document.activeElement;const cs=getComputedStyle(e);return e.tagName+"|"+(e.dataset.fk||e.id||e.textContent.trim().slice(0,10))+"|"+(cs.outlineStyle!=="none"&&parseFloat(cs.outlineWidth)>=2)})()');seen.add(r.split('|')[1]);if(!r.endsWith('true'))ringOk=false}
    ok(seen.size>=25,`keyboard reaches many controls (${seen.size} distinct)`);
    ok(ringOk,'every focused control shows a visible focus ring');
+   const agree2=async()=>{ok(await T('(()=>{const n=S.d.members.length;return __txt("#memH")==="사람 "+n+"명"&&__txt("#tiles a:nth-child(1) .n")===n+"명"&&/^[0-9]+명 \\//.test(__txt("#usage .meter:nth-child(1) .top b"))&&(__txt(".rolesum").match(/\\d+(?=명)/g)||[]).map(Number).reduce((a,c)=>a+c,0)===n})()'),'club: member counts agree everywhere')};
+
+   /* ================= v4: A. 일거리 (work area) ================= */
+   const C=sel=>b.ev(`__c(${JSON.stringify(sel)})`);
+   const T=expr=>b.ev(expr);
+   await open();
+   ok(await T('!!document.querySelector("#work")&&/일거리/.test(__txt("#workH"))&&/설계서에서 정한 대로/.test(__txt("#work"))&&document.querySelector("#work a[href=\\"../design-board/index.html\\"]")!==null'),'A cafe: 일거리 area says where the setting comes from, with a link to the sheet');
+   ok(await T('(()=>{const m=id=>__txt(`#work [data-w=${id}] .mode`);return m("orders")==="앱과 대시보드 둘 다"&&m("reports")==="대시보드에서"&&m("stock")==="앱에서"})()'),'A cafe: three kinds of work show their setting (둘 다 / 대시보드에서 / 앱에서)');
+   ok(await T('document.querySelectorAll("#work [data-wk=o-next]").length===7&&!!document.querySelector("#work [data-wk=r-ok]")&&!!document.querySelector("#work [data-wk=r-hide]")'),'A cafe: dashboard/both kinds have real actions (7 open orders, report actions)');
+   ok(await T('/품절인 메뉴 1개가 있어요/.test(__txt("#work [data-w=stock]"))&&/앱의 ‘메뉴 관리’ 화면에서 처리해요/.test(__txt("#work [data-w=stock]"))&&!document.querySelector("#work [data-w=stock] button")'),'A cafe: 앱에서-only kind shows a count and where to do it, no actions');
+   ok(await T('(()=>{const t=document.querySelector("[data-fk=todo-pend]");return !!t&&t.textContent==="일거리 보기"})()'),'A cafe: the 접수 대기 주문 to-do leads to 일거리, not to a delete-only list');
+   await fit('work area');await con('work area');await hit('work area');await T('document.querySelector("#work").scrollIntoView();true');await shot('22-work');
+   /* an allowed step: 접수 -> 확정 */
+   await C('[data-fk=wk-o0]');
+   ok(await T('S.d.orders.find(o=>o.id==="o0").state==="확정"&&S.d.orders.filter(o=>o.state==="접수").length===2&&/접수 대기 주문 2건/.test(__txt("#todo"))&&/사장님이 민지 님의 주문 상태를 확정으로 바꿨어요/.test(__txt("#activity .feed li:first-child"))'),'A: moving an order 접수 -> 확정 updates data, to-do and recent activity (who changed what)');
+   ok(await T('document.activeElement.dataset.fk==="wk-o0"&&/준비완료로 바꾸기/.test(document.activeElement.textContent)'),'A: focus stays on the same order, now offering the next step');
+   await agree('after order step');
+   /* a step the rules do not allow */
+   ok(await T('(()=>{const bt=document.querySelector("[data-fk=wk-o5]");const id=bt.getAttribute("aria-describedby");return bt.getAttribute("aria-disabled")==="true"&&__vis(document.getElementById(id))&&/손님이 앱에서 받았다고 눌러야 끝나요/.test(document.getElementById(id).textContent)})()'),'A: 준비완료 -> 픽업 is visibly unavailable with its reason (same rule as the app)');
+   await C('[data-fk=wk-o5]');ok(await T('S.d.orders.find(o=>o.id==="o5").state==="준비완료"'),'A: pressing the unavailable step changes nothing');
+   /* B + A: sold-out is a plain edit, and it blocks taking an order with that item */
+   await C('[data-act=kind][data-v=menu]');await C('[data-fk=row-e1]');
+   ok(await T('!!document.querySelector("#dlg [data-d=sold]")&&/품절로 바꾸기/.test(__txt("#dlg"))'),'B: menu row offers 품절로 바꾸기 as a simple edit');
+   await C('[data-d=sold]');await sleep(150);
+   ok(await T('S.d.menu.find(m=>m.id==="e1").sale==="품절"&&S.d.menu.length===8&&/카페라테를 품절로 바꿨어요/.test(__txt("#activity .feed li:first-child"))&&document.activeElement.dataset.fk==="row-e1"'),'B: sold-out is an edit (row stays, 8 menus), recorded in activity, focus back on the row');
+   ok(await T('(()=>{const bt=document.querySelector("[data-fk=wk-o1]");const r=document.getElementById(bt.getAttribute("aria-describedby"));return bt.getAttribute("aria-disabled")==="true"&&/카페라테가 품절이라 받을 수 없어요/.test(r.textContent)})()'),'A: a sold-out item makes taking that order unavailable, with the reason');
+   await C('[data-fk=wk-o1]');ok(await T('S.d.orders.find(o=>o.id==="o1").state==="접수"'),'A: the blocked order is not moved');
+   ok(await T('/품절인 메뉴 2개가 있어요/.test(__txt("#work [data-w=stock]"))'),'A: app-only count follows (2 sold out)');
+   await C('[data-mock=work][data-w=stock][data-v=dash]');
+   ok(await T('document.querySelectorAll("#work [data-wk=s-sell]").length===2&&/대시보드에서/.test(__txt("#work [data-w=stock] .mode"))&&document.querySelector("[data-mock=work][data-w=stock][data-v=dash]").getAttribute("aria-pressed")==="true"'),'A: mock control flips 품절 풀기 to 대시보드에서 and the dashboard gets its actions');
+   await C('[data-fk=wk-s-e1]');
+   ok(await T('S.d.menu.find(m=>m.id==="e1").sale==="판매 중"&&document.querySelector("[data-fk=wk-o1]").getAttribute("aria-disabled")!=="true"'),'A: 다시 팔기 from the work area; the order is takeable again');
+   /* flipping the setting for orders */
+   await C('[data-mock=work][data-w=orders][data-v=app]');
+   ok(await T('!document.querySelector("#work [data-wk=o-next]")&&/진행 중인 주문 7건이 있어요 \\(접수 대기 2건\\)/.test(__txt("#work [data-w=orders]"))&&/앱의 ‘주문 관리’ 화면에서 처리해요/.test(__txt("#work [data-w=orders]"))&&/접수 대기 주문 2건/.test(__txt("#todo"))'),'A: 주문 접수 set to 앱에서: only a count and a pointer, no order actions; to-do count still agrees');
+   await fit('work app-only');await con('work app-only');
+   await C('[data-mock=work][data-w=orders][data-v=dash]');
+   ok(await T('document.querySelectorAll("#work [data-wk=o-next]").length===7&&/대시보드에서만/.test(__txt("#work [data-w=orders]"))'),'A: set to 대시보드에서: actions back, text says only here');
+   await C('[data-mock=work][data-w=orders][data-v=both]');ok(await T('/앱에서도 같은 일을 할 수 있어요/.test(__txt("#work [data-w=orders]"))'),'A: set to 둘 다: says the app can do it too, same rules');
+   /* report: hide content */
+   await C('[data-fk=wk-h-r0]');
+   ok(await T('document.getElementById("dlg").open&&/앱에서 보이지 않게 돼요/.test(__txt("#dlg"))'),'A: hiding reported content asks first and says what happens');
+   await C('[data-d=go]');await sleep(250);
+   ok(await T('S.d.reports.length===0&&S.d.orders.find(o=>o.id==="o0").noteHidden===true&&!/확인 안 한 신고/.test(__txt("#todo"))&&/요청사항을 가렸어요/.test(__txt("#activity"))'),'A: report -> content hidden, report closed, to-do and activity follow');
+   ok(await T('document.activeElement.id==="workH"'),'A: focus lands on the work heading after the hide dialog');
+   await C('[data-act=kind][data-v=orders]');await C('[data-fk=row-o0]');ok(await T('document.querySelector("#ed-noteHidden").value==="가려짐"&&!/얼음/.test(__txt("#dlg"))'),'A: hidden request note shows as hidden in the row (and can be shown again)');await C('[data-d=close]');
+   /* ================= B: editing under conditions ================= */
+   await C('[data-act=kind][data-v=menu]');await C('[data-fk=row-e0]');
+   ok(await T('!!document.querySelector("#ed-price")&&!!document.querySelector("#ed-sale")&&!!document.querySelector("#ed-desc")&&/잠김/.test(__txt("#dlg"))&&/설계서에서 정한 분류/.test(__txt("#dlg"))'),'B: menu price, sold-out flag and text are editable; 분류 is locked with its reason');
+   await shot('23-menu-edit');await fit('menu edit');await con('menu edit');await hit('menu edit');
+   await b.ev('__set("#ed-price","99999999")');await C('[data-d=save]');
+   ok(await T('/0원부터 100,000원 사이/.test(__txt("#dlg"))&&S.d.menu[0].price===4500&&document.getElementById("dlg").open&&document.querySelector("#ed-price").value==="99999999"'),'B: invalid price is refused with a reason, nothing saved, typed value kept');
+   /* undo from a delete disappears on an edit */
+   await T('(()=>{S.d.orders=S.d.orders;true})()');
+   await b.ev('__set("#ed-price","5000")');await C('[data-d=save]');await sleep(250);
+   ok(await T('S.d.menu[0].price===5000&&S.d.orders.find(o=>o.id==="o0").total===9000&&/사장님이 아메리카노의 가격을 4,500원에서 5,000원으로 바꿨어요/.test(__txt("#activity .feed li:first-child"))&&document.activeElement.dataset.fk==="row-e0"'),'B: price edit saved, past order totals untouched, activity says who changed what, focus on the row');
+   await C('[data-act=kind][data-v=orders]');await C('[data-fk=row-o6]');await C('[data-d=ask]');await C('[data-d=del]');
+   ok(await T('!!document.querySelector("#undoSlot [data-act=undo]")'),'B: delete shows undo');
+   await C('[data-act=kind][data-v=menu]');await C('[data-fk=row-e2]');await b.ev('__set("#ed-desc","새 설명")');await C('[data-d=save]');await sleep(200);
+   ok(await T('!document.querySelector("#undoSlot [data-act=undo]")&&S.undo===null&&S.d.menu[2].desc==="새 설명"'),'B: any edit makes the older undo disappear');
+   /* locked calculated values */
+   await C('[data-act=kind][data-v=orders]');await C('[data-fk=row-o1]');
+   ok(await T('!document.querySelector("#dlg [data-ed]")&&!document.querySelector("[data-d=save]")&&/잠김 · 메뉴 가격과 수량으로 자동 계산돼요/.test(__txt("#dlg"))&&/잠김 · 일거리에서 한 단계씩 바꿔요/.test(__txt("#dlg"))'),'B: order total is calculated: locked, with the reason (cafe)');
+   await C('[data-d=close]');
+   await C('[data-act=kind][data-v=stamps]');await C('[data-fk=row-s0]');
+   ok(await T('!document.querySelector("#dlg [data-ed]")&&/잠김 · 주문이 끝날 때마다 자동으로 쌓여요/.test(__txt("#dlg"))'),'B: stamp count is calculated: locked (cafe)');await C('[data-d=close]');
+   await C('[data-act=kind][data-v=orders]');await b.ev('__c("[data-fk=next]")');await b.ev('__c("[data-fk=next]")');await C('[data-fk=row-o21]');
+   ok(await T('/잠김 · 마감된 주문이라 합계가 정해져 있어요/.test(__txt("#dlg"))&&!document.querySelector("[data-d=save]")'),'B: a closed order is locked, with the reason');await C('[data-d=close]');
+   await open();
+   /* ================= C: personal data ================= */
+   await C('[data-fk=viewlog]');
+   ok(await T('/아직 본 기록이 없어요/.test(__txt("#dlg"))'),'C: the reveal record opens, and says so when empty');
+   await key('Escape','Escape',27);await sleep(400);ok(await T('document.activeElement.dataset.fk==="viewlog"'),'C: closing the record returns focus to its button');
+   await C('[data-fk=row-o0]');ok(await T('/010-••••-/.test(__txt("#dlg"))'),'C: masked by default');await C('[data-d=reveal]');await C('[data-d=close]');
+   await C('[data-fk=row-o1]');ok(await T('/010-••••-/.test(__txt("#dlg"))&&!/010-\\d{4}-\\d{4}/.test(__txt("#dlg"))'),'C: another person (and a reopened dialog) is masked again; reveal is per person');await C('[data-d=reveal]');await C('[data-d=close]');
+   ok(await T('S.d.viewLog.length===2&&S.d.viewLog[0].whose==="민지"&&S.d.viewLog[1].whose==="준서"'),'C: each reveal is recorded');
+   await C('[data-fk=viewlog]');
+   ok(await T('(()=>{const r=[...document.querySelectorAll("#dlg .vl tbody tr")].map(t=>t.innerText.replace(/\\s+/g," ").trim());return r.length===2&&/사장 지아 준서 님 방금 전/.test(r[0])&&/사장 지아 민지 님 방금 전/.test(r[1])&&/본 사람/.test(__txt("#dlg .vl thead"))&&/누구의 연락처/.test(__txt("#dlg .vl thead"))&&/언제/.test(__txt("#dlg .vl thead"))})()'),'C: the record can be read: who, whose, when (newest first)');
+   await shot('24-viewlog');await fit('viewlog');await con('viewlog');await hit('viewlog');await C('[data-d=close]');
+   /* removed user, cafe */
+   await C('[data-act=memall]');await C('[data-fk=mem-m3]');await C('[data-d=ask]');
+   ok(await T('/연락처는 지워지고 되돌릴 수 없어요/.test(__txt("#dlg"))&&/나간 손님/.test(__txt("#dlg"))&&/연락처를 본 기록/.test(__txt("#dlg"))'),'C: removal dialog says the contact is erased and the past stays as 나간 손님 (cafe)');
+   await C('[data-d=remove]');await sleep(200);
+   ok(await T('!S.d.members.some(m=>m.name==="민지"||m.phone===undefined)&&S.d.orders.filter(o=>o.cust==="나간 손님").length===3&&S.d.viewLog.every(x=>x.whose!=="민지")&&S.d.viewLog[0].whose==="나간 손님"&&!/민지/.test(S.d.reports.map(r=>r.text).join(""))'),'C: removed user: no contact kept, records stay as 나간 손님 (orders, reveal record, reports) (cafe)');
+   await C('[data-fk=viewlog]');ok(await T('/나간 손님 방금 전/.test(__txt("#dlg .vl tbody"))&&!/민지/.test(__txt("#dlg"))'),'C: the reveal record shows 나간 손님 instead of the name');await C('[data-d=close]');
+   await C('[data-fk=row-o0]');ok(await T('/볼 수 없어요 · 앱에서 나가서 지워졌어요/.test(__txt("#dlg"))&&!document.querySelector("[data-d=reveal]")'),'C: a removed user\'s contact cannot be revealed any more (cafe)');await C('[data-d=close]');
+   await fit('after removal');await con('after removal');await hit('after removal');
+   /* ================= club: same three decisions ================= */
+   await open('app=club');
+   ok(await T('(()=>{const m=id=>__txt(`#work [data-w=${id}] .mode`);return m("joins")==="앱과 대시보드 둘 다"&&m("reports")==="대시보드에서"&&/설계서에서 정한 대로/.test(__txt("#work"))})()'),'A club: work kinds 가입 승인 / 신고 처리 with their settings and the source line');
+   await clubWords('work area');await fit('club work');await con('club work');await hit('club work');await T('document.querySelector("#work").scrollIntoView();true');await shot('25-club-work');
+   ok(await T('(()=>{const bt=document.querySelector("[data-fk=wk-h-r1]");const r=document.getElementById(bt.getAttribute("aria-describedby"));return bt.getAttribute("aria-disabled")==="true"&&/회장이 쓴 글은 신고로 가릴 수 없어요/.test(r.textContent)})()'),'A club: hiding the 회장\'s own post is blocked with its reason');
+   await C('[data-fk=wk-h-r1]');ok(await T('S.d.posts.find(p=>p.id==="p1").hidden!==true&&!document.getElementById("dlg").open&&S.d.reports.length===2'),'A club: the blocked step changes nothing');
+   await C('[data-fk=wk-j-j0]');await sleep(100);
+   ok(await T('S.d.members.length===4&&S.d.members.some(m=>m.name==="라온"&&m.role==="회원")&&S.d.joinReqs.length===1&&/가입 신청 1건/.test(__txt("#todo"))&&/라온 님의 가입을 받아 줬어요/.test(__txt("#activity"))&&__txt("#memH")==="사람 4명"'),'A club: 가입 승인 adds a 회원 (never the owner role); counts, to-do and activity follow');
+   await agree2();
+   await C('[data-fk=wk-n-j1]');ok(await T('S.d.joinReqs.length===0&&S.d.members.length===4&&/신청 없|지금 처리할 일이 없어요/.test(__txt("#work [data-w=joins]"))'),'A club: 거절 removes the request without adding anyone; empty state');
+   await C('[data-fk=wk-h-r0]');await C('[data-d=go]');await sleep(250);
+   ok(await T('S.d.posts.find(p=>p.id==="p0").hidden===true&&S.d.reports.length===1&&document.activeElement.id==="workH"'),'A club: reported post hidden; report closed; focus on the work heading');
+   await T('S.d.members=Array.from({length:100},(_,i)=>({id:"x"+i,name:"사람"+i,role:"회원",days:30,phone:"010-0000-0000"}));S.d.members[0].role="회장";S.d.joinReqs=[{id:"j9",name:"새회원",min:5,phone:"010-1111-1111"}];renderAll();true');
+   ok(await T('(()=>{const bt=document.querySelector("[data-fk=wk-j-j9]");const r=document.getElementById(bt.getAttribute("aria-describedby"));return bt.getAttribute("aria-disabled")==="true"&&/한도\\(100명\\)/.test(r.textContent)})()'),'A club: 가입 승인 is unavailable at the user limit, with the reason');
+   await open('app=club');
+   await C('[data-mock=work][data-w=joins][data-v=app]');
+   ok(await T('!document.querySelector("#work [data-wk=j-ok]")&&/기다리는 가입 신청 2건이 있어요/.test(__txt("#work [data-w=joins]"))&&/앱의 ‘가입 신청’ 화면에서 처리해요/.test(__txt("#work [data-w=joins]"))'),'A club: 가입 승인 set to 앱에서: count and pointer only');
+   /* B, club */
+   await C('[data-act=kind][data-v=posts]');await C('[data-fk=row-p0]');
+   ok(await T('!document.querySelector("#ed-title")&&!!document.querySelector("#ed-pinned")&&/잠김 · 다른 사람이 쓴 글이라 고칠 수 없어요/.test(__txt("#dlg"))&&/잠김 · 달린 댓글 수에 따라 자동으로 정해져요/.test(__txt("#dlg"))'),'B club: someone else\'s post text and the calculated comment count are locked; pinning is allowed');
+   await b.ev('__set("#ed-pinned","고정됨")');await C('[data-d=save]');await sleep(200);
+   ok(await T('S.d.posts.find(p=>p.id==="p0").pinned===true&&/회장님이 “이번 주 모임 장소 투표” 글을 맨 위에 고정했어요/.test(__txt("#activity .feed li:first-child"))'),'B club: pin edit saved and recorded with who and what');
+   await C('[data-fk=row-p1]');ok(await T('!!document.querySelector("#ed-title")&&!!document.querySelector("#ed-body")'),'B club: the 회장\'s own post can be edited');
+   await b.ev('__set("#ed-title","")');await C('[data-d=save]');ok(await T('/제목을 적어 주세요/.test(__txt("#dlg"))&&S.d.posts.find(p=>p.id==="p1").title==="신입 환영해요"'),'B club: empty title refused');await C('[data-d=close]');
+   /* C, club */
+   await C('[data-fk=mem-m2]');await C('[data-d=reveal]');await C('[data-d=close]');
+   ok(await T('S.d.viewLog.length===1&&S.d.viewLog[0].who==="회장 하준"&&S.d.viewLog[0].whose==="다온"'),'C club: reveal recorded with the app\'s own role word (회장 하준 -> 다온)');
+   await C('[data-fk=mem-m2]');await C('[data-d=ask]');
+   ok(await T('/나간 회원/.test(__txt("#dlg"))&&!/나간 손님/.test(__txt("#dlg"))&&/연락처는 지워지고 되돌릴 수 없어요/.test(__txt("#dlg"))'),'C club: removal dialog says 나간 회원 and that the contact is erased');await clubWords('removal dialog');
+   await C('[data-d=remove]');await sleep(200);
+   ok(await T('!S.d.members.some(m=>m.name==="다온")&&S.d.comments[0].author==="나간 회원"&&S.d.viewLog[0].whose==="나간 회원"&&!/다온/.test(S.d.reports.map(r=>r.text).join("")+S.d.activity.map(a=>a.text).join(""))'),'C club: removed 회원: past comment, reveal record and reports stay as 나간 회원, name gone everywhere');
+   await C('[data-fk=viewlog]');ok(await T('/나간 회원 방금 전/.test(__txt("#dlg .vl tbody"))'),'C club: reveal record reads 나간 회원');await clubWords('viewlog dialog');await C('[data-d=close]');
+   await C('[data-act=kind][data-v=comments]');await C('[data-fk=row-c0]');ok(await T('/나간 회원 님의 댓글|나간 회원의 댓글/.test(__txt("#dlg"))||/나간 회원/.test(__txt("#dlg"))'),'C club: the old comment shows 나간 회원');await C('[data-d=close]');
+   await fit('club end');await con('club end');await hit('club end');
+
+   /* ================= v5: review fixes, one check each ================= */
+   await open();
+   ok(await T('document.querySelectorAll("h1").length===1&&document.querySelector("h1").textContent==="우리 카페"'),'F-h1: the page has one h1 (the app name)');
+   /* 1. one rule, every route: 품절 풀기 set to 앱에서 */
+   await C('[data-act=kind][data-v=menu]');await C('[data-fk=row-e7]');
+   ok(await T('!document.querySelector("#ed-sale")&&!document.querySelector("[data-d=sold]")&&/잠김 · 품절을 푸는 일은 앱의 ‘메뉴 관리’ 화면에서 해요/.test(__txt("#dlg"))'),'F1: with 품절 풀기 set to 앱에서, the menu dialog cannot un-sell (no 다시 팔기, reason shown)');
+   await C('[data-d=close]');
+   await C('[data-mock=work][data-w=stock][data-v=both]');await C('[data-fk=row-e7]');
+   ok(await T('!!document.querySelector("#ed-sale")&&/다시 팔기/.test(__txt("#dlg"))'),'F1: flipping the setting in the mock bar updates the menu dialog at once');await C('[data-d=close]');
+   await C('[data-mock=work][data-w=stock][data-v=app]');
+   /* 2. orders set to 앱에서: nothing points to the dashboard, to-do has no primary action, a read-only list exists */
+   await C('[data-mock=work][data-w=orders][data-v=app]');
+   ok(await T('(()=>{const t=document.querySelector("[data-fk=todo-pend]");return t.textContent==="목록 보기"&&!t.classList.contains("pri")})()'),'F2: app-only order work: the to-do offers 목록 보기, not a primary action');
+   ok(await T('!!document.querySelector("#work [data-w=orders] details.ro")&&!document.querySelector("#work [data-w=orders] button")'),'F2: app-only work offers a read-only list, no action buttons');
+   await T('document.querySelector("#work [data-w=orders] details.ro").open=true;true');
+   ok(await T('document.querySelectorAll("#work [data-w=orders] details.ro li").length===7&&/보기만 할 수 있어요/.test(__txt("#work [data-w=orders] summary"))'),'F2: the read-only list shows the 7 open orders');
+   await fit('read-only list');await hit('read-only list');await con('read-only list');
+   await C('[data-act=kind][data-v=orders]');await C('[data-fk=row-o1]');
+   ok(await T('/잠김 · 앱의 ‘주문 관리’ 화면에서 바꿔요/.test(__txt("#dlg"))&&!/일거리에서 한 단계씩/.test(__txt("#dlg"))'),'F3: order row lock reason follows the setting (app-only points to the app, not to 일거리)');await C('[data-d=close]');
+   await C('[data-mock=work][data-w=orders][data-v=both]');await C('[data-fk=row-o1]');
+   ok(await T('/일거리에서 한 단계씩 바꿔요/.test(__txt("#dlg"))'),'F3: flipping back to 둘 다 changes that reason too');await C('[data-d=close]');
+   /* 4/5. counts explained */
+   ok(await T('/진행 중인 주문 7건 · 접수 대기 3건/.test(__txt("#work [data-w=orders] .wn"))&&/접수 대기 주문 3건/.test(__txt("#todo"))'),'F4: 일거리 count explains the difference to the to-do (7 open, 3 waiting)');
+   /* 17. identity, not text */
+   await C('[data-act=kind][data-v=menu]');await C('[data-fk=row-e1]');await C('[data-d=sold]');await sleep(150);
+   await C('[data-fk=row-e1]');await b.ev('__set("#ed-name","핫라테")');await C('[data-d=save]');await sleep(150);
+   ok(await T('S.d.menu.find(m=>m.id==="e1").name==="핫라테"&&document.querySelector("[data-fk=wk-o1]").getAttribute("aria-disabled")==="true"&&/핫라테가 품절이라 받을 수 없어요/.test(__txt("#work"))'),'F17: renaming a sold-out menu does not unblock the order');
+   await C('[data-fk=wk-o1]');ok(await T('S.d.orders.find(o=>o.id==="o1").state==="접수"'),'F17: the order stays 접수');
+   await C('[data-fk=row-e0]');await b.ev('__set("#ed-name","핫라테")');await C('[data-d=save]');
+   ok(await T('/같은 이름의 메뉴가 이미 있어요/.test(__txt("#dlg"))&&S.d.menu[0].name==="아메리카노"'),'F17: a duplicate menu name is refused');await C('[data-d=close]');
+   /* 18. deleted menu */
+   await C('[data-fk=row-e2]');await C('[data-d=ask]');
+   ok(await T('/아직 받지 않은 주문 1건은 받을 수 없게 돼요/.test(__txt("#dlg"))'),'F18: deleting a menu says that waiting orders with it can no longer be taken');await C('[data-d=del]');
+   ok(await T('(()=>{const bt=document.querySelector("[data-fk=wk-o2]");return bt.getAttribute("aria-disabled")==="true"&&/‘바닐라라테’ 메뉴가 지워져서 받을 수 없어요/.test(document.getElementById(bt.getAttribute("aria-describedby")).textContent)})()'),'F18: an order whose menu was deleted is blocked, with the reason');
+   ok(await T('/사장님이 바닐라라테 메뉴를 지웠어요/.test(__txt("#activity"))&&(()=>{const a=S.d.activity.find(x=>/바닐라라테 메뉴를 지웠어요/.test(x.text));return a&&a.kind==="변경"})()'),'F9/F10: menu delete says which menu and is filed under 변경');
+   /* 12. sold-out keeps typed price */
+   await C('[data-fk=row-e3]');await b.ev('__set("#ed-price","6000")');await C('[data-d=sold]');await sleep(150);
+   ok(await T('S.d.menu.find(m=>m.id==="e3").price===6000&&S.d.menu.find(m=>m.id==="e3").sale==="품절"'),'F12: 품절로 바꾸기 also saves a price typed in the same dialog');
+   ok(await T('S.d.activity.filter(a=>/^사장님이 콜드브루/.test(a.text)).length===2'),'F12: both changes are logged');
+   /* 5. no "0개", pause wording */
+   await open();
+   await C('[data-mock=work][data-w=stock][data-v=dash]');await C('[data-fk=wk-s-e7]');
+   ok(await T('/품절인 메뉴가 없어요/.test(__txt("#work [data-w=stock] .wn"))&&!/0개/.test(__txt("#work [data-w=stock]"))'),'F5: no "품절인 메뉴 0개"');
+   await C('[data-mock=work][data-w=stock][data-v=app]');
+   ok(await T('/품절인 메뉴가 없어요/.test(__txt("#work [data-w=stock]"))&&!/0개가 있어요/.test(__txt("#work [data-w=stock]"))'),'F5: app-only with nothing to do says so plainly');
+   /* 4. platform actions are logged */
+   await b.ev('document.querySelector("#zone summary").click()');
+   await C('[data-fk=z-pause]');await C('[data-d=go]');
+   ok(await T('/방금 멈췄어요/.test(__txt("#hero"))&&!/12분 전/.test(__txt("#hero"))&&/사장님이 앱을 멈췄어요/.test(__txt("#activity"))'),'F13/F9: right after pausing: "방금 멈췄어요" and the pause is logged');
+   await C('[data-act=resume]');ok(await T('/사장님이 앱을 다시 시작했어요/.test(__txt("#activity"))'),'F9: resume is logged');
+   await C('[data-fk=todo-connect]');await C('[data-d=go]');
+   ok(await T('/사장님이 알림 보내기를 연결했어요/.test(__txt("#activity"))'),'F9: connect is logged');
+   await T('S.d.alerts=412;renderAll();true');await C('[data-fk^=todo-plan]');await C('[data-d=go]');
+   ok(await T('/사장님이 요금제를 기본으로 바꿨어요/.test(__txt("#activity"))'),'F9: plan change is logged');
+   await b.ev('document.querySelector("#zone summary").click()');await C('[data-fk=z-hand]');await b.ev('__set("#hoMail","a@b.kr")');await C('[data-d=go]');
+   ok(await T('/사장님이 앱을 넘기는 초대를 a@b.kr로 보냈어요/.test(__txt("#activity"))'),'F9: handover invitation is logged');
+   /* alert sent after connecting: counted and in the feed */
+   await C('[data-fk=wk-o3]');await sleep(100);
+   ok(await T('S.d.alerts===413&&/도윤 님에게 “준비됐어요” 알림을 보냈어요/.test(__txt("#activity"))'),'F14: after connecting, an order set to 준비완료 sends one counted alert and says so');
+   /* report: content next to it, hide, show again, own-post statement */
+   await open();
+   ok(await T('/신고된 내용: “얼음 적게 해 주세요”/.test(__txt("#work [data-w=reports]"))&&!/거친 말/.test(__txt("#work"))'),'F15: the report shows the reported content, and the report text matches it');
+   ok(await T('document.querySelector("[data-fk=wk-h-r0]").getAttribute("aria-label")==="민지 님의 주문 요청사항 가리기"'),'F15: report buttons are named by what they refer to');
+   await C('[data-fk=wk-h-r0]');ok(await T('/가릴 내용: “얼음 적게 해 주세요”/.test(__txt("#dlg"))&&/다시 보이게 할 수 있어요/.test(__txt("#dlg"))'),'F16: the hide dialog shows the content and says it can be shown again');await C('[data-d=go]');await sleep(250);
+   await C('[data-act=kind][data-v=orders]');await C('[data-fk=row-o0]');await b.ev('__set("#ed-noteHidden","보임")');await C('[data-d=save]');await sleep(150);
+   ok(await T('S.d.orders.find(o=>o.id==="o0").noteHidden===false&&/민지 님의 주문 요청사항을 다시 보이게 했어요/.test(__txt("#activity"))'),'F16: a hidden note can be shown again, and it is logged');
+   /* 3. removal consistency */
+   await open();
+   await C('[data-act=memall]');await C('[data-fk=mem-m9]');await C('[data-d=ask]');
+   ok(await T('/진행 중인 주문 1건은 일거리에 남아요/.test(__txt("#dlg"))&&!/더 이상 앱에 들어올 수 없어요/.test(__txt("#dlg"))&&!/새로 초대/.test(__txt("#dlg"))&&/나중에 다시 가입해도 이전 기록은 이어지지 않아요/.test(__txt("#dlg"))'),'F22/F6: removal dialog mentions in-progress orders and makes no promise about invitations or blocking');
+   await C('[data-d=remove]');await sleep(200);
+   ok(await T('(()=>{const bt=document.querySelector("[data-fk=wk-o6]");return bt.getAttribute("aria-disabled")!=="true"&&/여기서 픽업으로 끝내기/.test(bt.textContent)&&/앱에서 받았다고 누를 수 없어요/.test(__txt("#work"))})()'),'F6: a removed customer\'s 준비완료 order can be closed by the owner, with the reason shown');
+   await C('[data-fk=wk-o6]');ok(await T('S.d.orders.find(o=>o.id==="o6").state==="픽업"&&/여기서 끝냈어요/.test(__txt("#activity"))'),'F6: closing it works and is logged');
+   /* two removed customers stay distinct */
+   await C('[data-fk=mem-m3]');await C('[data-d=ask]');await C('[data-d=remove]');await sleep(150);
+   await C('[data-fk=mem-m4]');await C('[data-d=ask]');await C('[data-d=remove]');await sleep(150);
+   ok(await T('(()=>{const o=S.d.orders.find(x=>x.cid==="m4"&&x.state==="픽업");const before=S.d.stamps.map(s=>s.n);KIND.orders.del(S.d,o);const after=S.d.stamps.map(s=>s.n);const diff=after.map((n,i)=>n-before[i]).filter(x=>x!==0);return o.cust==="나간 손님"&&diff.length===1&&S.d.stamps.find(s=>s.cid==="m4").n===before[S.d.stamps.findIndex(s=>s.cid==="m4")]-1&&S.d.stamps.find(s=>s.cid==="m3").n===before[S.d.stamps.findIndex(s=>s.cid==="m3")]})()'),'F7: deleting one removed customer\'s order only touches that person\'s stamps, even though both show as 나간 손님');
+   ok(await T('S.d.stamps.filter(s=>s.cust==="나간 손님").length===3'),'F7: both removed customers stay separate records');
+   /* removing a 직원 */
+   await open();await C('[data-act=memall]');await C('[data-fk=mem-m1]');await C('[data-d=ask]');
+   ok(await T('/남긴 기록은 없어요/.test(__txt("#dlg"))&&!/주문 0건/.test(__txt("#dlg"))'),'F8: removing a 직원 does not talk about 0 orders as 손님 records');
+   await C('[data-d=remove]');await sleep(150);
+   ok(await T('/사장님이 직원 1명을 앱에서 뺐어요/.test(__txt("#activity"))&&!/손님 1명을/.test(__txt("#activity"))'),'F8/F9: the removal is logged with who and the right role word (직원)');
+   /* change-log: role change, report close say who and which */
+   await C('[data-fk=wk-k-r0]');
+   ok(await T('/사장님이 민지 님의 주문 요청사항 신고를 확인한 것으로 표시했어요/.test(__txt("#activity"))'),'F9: closing a report says which one');
+   /* blocked click gives a reaction */
+   await C('[data-fk=wk-o5]');ok(await T('/손님이 앱에서 받았다고 눌러야 끝나요/.test(__txt("#toast"))'),'F-small: pressing an unavailable step explains why');
+   /* club wording and removals */
+   await open('app=club');
+   ok(await T('!/바로 들어올 수/.test(__txt("#todo"))&&/가입 신청이 와요/.test(__txt("#todo"))'),'F23: club to-do no longer says people come straight in');
+   ok(await T('!/중 한 곳/.test(__txt("#work"))&&/중에서 정해 두었어요/.test(__txt("#work"))&&/설계서에는 아직 이 설정 화면이 없어서/.test(__txt("#work"))'),'F25/F31: 일거리 text fixed and says plainly that the sheet has no such screen yet');
+   ok(await T('!document.querySelector("#data .piinote")'),'F32: club data card does not talk about contacts that are not there');
+   await C('[data-act=kind][data-v=posts]');await C('[data-fk=row-p1]');await b.ev('__set("#ed-title","모임 공지")');await C('[data-d=save]');await sleep(150);
+   ok(await T('/글 제목을 “신입 환영해요”에서 “모임 공지”로 바꿨어요/.test(__txt("#activity"))'),'F31: particle after “모임 공지” is 로');
+   await b.ev('document.querySelector("#zone summary").click()');await C('[data-fk=z-pause]');await C('[data-d=go]');await C('[data-act=resume]');
+   ok(await T('/회원이 앱을 열 수 있어요/.test(__txt("#toast"))&&!/손님/.test(__txt("main")+__txt("#toast"))'),'F31: the club app says 회원 when it restarts');
+   await C('[data-fk=mem-m1]');await C('[data-d=ask]');await C('[data-d=remove]');await sleep(150);
+   ok(await T('/회장님이 운영진 1명을 앱에서 뺐어요/.test(__txt("#activity"))||/회장님이 운영진 1명/.test(__txt("#activity"))'),'F8: club 운영진 removal is logged with its own role word');
+   await C('[data-fk=wk-k-r0]');ok(await T('/회장님이 “이번 주 모임 장소 투표” 글 신고를 확인한 것으로 표시했어요/.test(__txt("#activity"))'),'F9 club: report close says which post');
+   ok(await T('/회장이 쓴 글에 대한 신고예요/.test(__txt("#work [data-w=reports]"))&&/신고된 내용: “모임 공지”/.test(__txt("#work [data-w=reports]"))'),'F20/F15 club: the report about the 회장\'s own post says so plainly and shows the post');
+   await open('app=club');await C('[data-fk=wk-h-r0]');await C('[data-d=go]');await sleep(200);
+   await C('[data-act=kind][data-v=posts]');await C('[data-fk=row-p0]');
+   ok(await T('document.querySelector("#ed-hidden").value==="가려짐"'),'F16 club: a hidden post can be shown again from its row');
+   await b.ev('__set("#ed-hidden","보임")');await C('[data-d=save]');await sleep(150);ok(await T('S.d.posts.find(p=>p.id==="p0").hidden===false'),'F16 club: shown again');
+   await fit('v5 end');await con('v5 end');await hit('v5 end');
+   /* confirm dialog wording: what ends the undo */
+   await open();await C('[data-fk=row-o2]');await C('[data-d=ask]');
+   ok(await T('!/몇 초/.test(__txt("#dlg"))&&/버튼이 보이는 동안에는 되살릴 수 있어요/.test(__txt("#dlg"))'),'F27: the delete dialog says what ends the undo, no invented seconds');await C('[data-d=close]');
   }catch(e){fails++;console.log('  EXCEPTION',e.message)}
   const lg=b.logs.filter(x=>!/favicon/i.test(x));ok(lg.length===0,'no console errors '+lg.join(';'));
   b.close();

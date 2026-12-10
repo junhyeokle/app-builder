@@ -23,6 +23,9 @@ a{color:var(--primary)}
 :focus-visible{outline:2px solid var(--primary);outline-offset:2px;box-shadow:0 0 0 5px #fff}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 h1,h2,h3,p,ul{margin:0}
+.brand h1{font-size:inherit;font-weight:700;letter-spacing:-.03em}
+details.ro summary{display:flex;align-items:center;min-height:44px;cursor:pointer;color:var(--primary);font-weight:600}
+.q{display:block;font-size:13px;color:var(--dark)}
 ul{padding:0;list-style:none}
 
 /* top bar with the 설계서 | 대시보드 tab pair */
@@ -225,6 +228,31 @@ dialog::backdrop{background:rgba(30,30,38,.45)}
 .toast button{min-height:44px;padding:0 14px;border:1px solid #fff;border-radius:9px;background:none;color:#fff;font-weight:700}
 .toast .x{border-color:transparent;font-weight:400}
 
+.btn[aria-disabled=true]{opacity:1;color:var(--muted);background:var(--surface-muted);cursor:not-allowed}
+/* work area */
+.wsrc{padding:0 18px 8px;font-size:13px;color:var(--muted)}
+.wlink{padding:0 10px 8px}
+.wk{padding:12px 18px;border-top:1px solid var(--border)}
+.wk-h{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.wk-h h3{font-size:14.5px;font-weight:700}
+.mode{display:inline-flex;align-items:center;min-height:24px;padding:0 10px;border:1px solid var(--border-strong);border-radius:99px;background:var(--surface-muted);font-size:12.5px;font-weight:600;color:var(--dark)}
+.wn{font-size:13px;color:var(--muted)}
+.wk-n{margin-top:4px;font-size:13px;color:var(--muted)}
+.wi{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px dashed var(--border)}
+.wk-h+.wk-n+ul .wi:first-child{border-top:0}
+.wi .t{flex:1;min-width:0}
+.wi .t b{font-weight:600}
+.wi .t>span{display:block;font-size:13px;color:var(--muted)}
+.wi .acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.rs{display:block;margin-top:2px;font-size:12.5px;color:var(--red)}
+.lk{display:inline-block;margin-top:2px;font-size:12.5px;color:var(--muted)}
+.lk b{color:var(--dark)}
+.dnote .btn{min-height:44px}
+.wm{display:flex;flex-direction:column;gap:2px;width:100%}
+.vl{width:100%;border-collapse:collapse;font-size:13.5px}
+.vl th{text-align:left;font-size:12.5px;font-weight:600;color:var(--muted);padding:4px 6px 4px 0;border-bottom:1px solid var(--border)}
+.vl td{padding:8px 6px 8px 0;border-bottom:1px solid var(--border);vertical-align:top}
+.ed input[type=text],.ed input[type=number],.ed select{width:100%;min-height:44px;padding:0 10px;border:1px solid var(--border-strong);border-radius:9px;background:#fff}
 @media (max-width:1100px){
   .head{grid-template-columns:minmax(0,1fr) 300px}
 }
@@ -252,6 +280,8 @@ dialog::backdrop{background:rgba(30,30,38,.45)}
   .fact .k{flex:0 0 100%}
   .todo li{padding:10px 16px;flex-wrap:wrap}
   .todo li .btn{flex:1 0 100%}
+  .wi{flex-wrap:wrap}.wi .acts{justify-content:stretch;width:100%}.wi .acts .btn{flex:1 1 100%}
+  .wk,.wsrc{padding-left:16px;padding-right:16px}
   .zrow{flex-wrap:wrap}.zrow .btn{flex:1 0 100%}
   .card-h{padding:14px 16px 6px}
   .share{flex-direction:column;align-items:stretch}
@@ -267,7 +297,7 @@ dialog::backdrop{background:rgba(30,30,38,.45)}
 <body>
 
 <header class="topbar">
-  <div class="brand"><div class="brand-mark" id="mark" aria-hidden="true">우</div><b id="appName">우리 카페</b><span id="appKind">카페 주문 앱</span></div>
+  <div class="brand"><div class="brand-mark" id="mark" aria-hidden="true">우</div><h1 id="appName">우리 카페</h1><span id="appKind">카페 주문 앱</span></div>
   <nav class="tabs" aria-label="앱 화면">
     <a href="../design-board/index.html">설계서</a>
     <a href="#top" aria-current="page">대시보드</a>
@@ -285,6 +315,7 @@ dialog::backdrop{background:rgba(30,30,38,.45)}
       <button type="button" data-mock="status" data-v="bad" aria-pressed="false">문제 있음</button>
       <button type="button" data-mock="status" data-v="off" aria-pressed="false">멈춤</button></div>
     <div class="grp"><button type="button" data-mock="loading">데이터 불러오는 중 보기</button></div>
+    <div class="wm" role="group" aria-label="일거리 처리 위치 (설계서에서 정하는 값)"><span class="lbl">일거리를 어디서 처리할지 (실제로는 설계서에서 정해요)</span><div id="workMock"></div></div>
   </div>
 </details>
 
@@ -299,6 +330,7 @@ dialog::backdrop{background:rgba(30,30,38,.45)}
       <div id="tiles" class="tiles" role="navigation" aria-label="바로 가기"></div>
     </div>
   </div>
+  <section id="work" class="card work" aria-labelledby="workH"></section>
   <div class="cols">
     <section id="members" class="card" aria-labelledby="memH"></section>
     <section id="activity" class="card" aria-labelledby="actH"></section>
@@ -324,15 +356,16 @@ const ago=m=>m<1?'방금 전':m<60?m+'분 전':m<1440?Math.floor(m/60)+'시간 �
 const phone=(i)=>'010-'+String(2000+((i*7919)%7999)).padStart(4,'0')+'-'+String(1000+((i*4871)%8999)).padStart(4,'0');
 const maskPhone=p=>p.slice(0,4)+'••••'+p.slice(8);
 const clone=o=>JSON.parse(JSON.stringify(o));
+const num=n=>n.toLocaleString('ko-KR');
 
 /* ---------- scripted fake data ---------- */
 const APPS={
  cafe:{name:'우리 카페',kind:'카페 주문 앱',mark:'우',roles:['사장','직원','손님'],owner:'사장',link:'mapp.link/ourcafe',live:'버전 3',since:'12월 8일',pending:2,
    badMsg:'주문을 저장하지 못한 일이 최근 1시간에 4번 있었어요.',badHelp:'손님 화면에 “잠시 후 다시 해 주세요”가 뜰 수 있어요. 계속되면 설계서에서 고쳐 달라고 말해 보세요.',
-   kinds:['orders','menu','stamps'],actKinds:['주문','도장','사람','알림'],users:100,guest:'손님',dataWords:'주문과 도장'},
+   kinds:['orders','menu','stamps'],actKinds:['주문','도장','사람','알림','변경'],users:100,guest:'손님',dataWords:'주문과 도장'},
  club:{name:'한강 러닝 동아리',kind:'동아리 게시판',mark:'한',roles:['회장','운영진','회원'],owner:'회장',link:'mapp.link/hangang-run',live:'버전 1',since:'12월 9일',pending:0,
    badMsg:'글을 저장하지 못한 일이 최근 1시간에 2번 있었어요.',badHelp:'글을 올릴 때 “잠시 후 다시 해 주세요”가 뜰 수 있어요. 계속되면 설계서에서 고쳐 달라고 말해 보세요.',
-   kinds:['posts','comments','notices'],actKinds:['글','사람'],users:100,guest:'회원',dataWords:'글과 댓글'}
+   kinds:['posts','comments','notices'],actKinds:['글','사람','변경'],users:100,guest:'회원',dataWords:'글과 댓글'}
 };
 function seed(app){
  if(app==='cafe'){
@@ -346,18 +379,20 @@ function seed(app){
    [300,'서연','카페라테 1잔',5000,'픽업'],[380,'도윤','아메리카노 1잔',4500,'픽업'],[1500,'하은','치즈케이크 2조각',11000,'픽업'],[1560,'지호','아메리카노 2잔',9000,'픽업'],
    [1700,'예린','레몬에이드 1잔',5500,'픽업'],[1900,'태오','카페라테 1잔',5000,'픽업'],[2000,'민지','바닐라라테 2잔',11000,'픽업'],[4300,'준서','콜드브루 2잔',10000,'픽업'],
    [5800,'서연','아메리카노 1잔 · 쿠키 1개',6500,'픽업'],[7200,'예린','카페라테 1잔',5000,'픽업'],[52000,'서연','아메리카노 1잔',4500,'픽업',1],[53100,'준서','카페라테 1잔',5000,'픽업',1]];
-  const orders=O.map((o,i)=>({id:'o'+i,min:o[0],cust:o[1],items:o[2],total:o[3],state:o[4],settled:!!o[5],note:i%3===0?'얼음 적게 해 주세요':'없음'}));
+  const orders=O.map((o,i)=>({id:'o'+i,min:o[0],cust:o[1],cid:members.find(m=>m.name===o[1]).id,items:o[2],total:o[3],state:o[4],settled:!!o[5],note:i%3===0?'얼음 적게 해 주세요':'없음'}));
   const menu=[['아메리카노','커피',4500,'판매 중','진한 에스프레소에 물을 더했어요.'],['카페라테','커피',5000,'판매 중','우유를 듬뿍 넣었어요.'],['바닐라라테','커피',5500,'판매 중','바닐라 향이 나요.'],['콜드브루','커피',5000,'판매 중','12시간 우려냈어요.'],['레몬에이드','음료',5500,'판매 중','직접 만든 레몬청이에요.'],['치즈케이크','디저트',5500,'판매 중','하루 10조각만 만들어요.'],['크루아상','디저트',3500,'판매 중','아침에 구워요.'],['쿠키','디저트',2500,'품절','오늘은 다 나갔어요.']].map((m,i)=>({id:'e'+i,name:m[0],cat:m[1],price:m[2],sale:m[3],desc:m[4]}));
   const sc=[['민지',6,170],['준서',4,240],['서연',8,300],['도윤',3,380],['하은',5,1500],['지호',2,1560],['예린',7,1700],['태오',1,95],['유나',9,130]];
-  const stamps=sc.map((s,i)=>({id:'s'+i,cust:s[0],n:s[1],min:s[2]}));
-  const act=[[3,'주문','민지 님이 아메리카노 2잔을 주문했어요'],[8,'주문','준서 님이 카페라테 1잔과 치즈케이크 1조각을 주문했어요'],[12,'주문','서연 님이 바닐라라테 1잔을 주문했어요'],[25,'주문','도윤 님이 콜드브루 1잔을 주문했어요'],[35,'알림','도윤 님에게 “준비됐어요” 알림을 보냈어요',1],[95,'도장','태오 님이 도장 1개를 받았어요'],[130,'도장','유나 님이 도장 1개를 받았어요'],[1100,'사람','유나 님이 새로 가입했어요'],[1420,'사람','지호 님이 새로 가입했어요'],[2900,'주문','하은 님이 치즈케이크 2조각을 주문했어요']].map((a,i)=>({id:'a'+i,min:a[0],kind:a[1],text:a[2],conn:!!a[3]}));
-  return {members,orders,menu,stamps,activity:act,connected:false,reports:[{id:'r0',text:'서연 님이 “준서 님의 주문 메모에 거친 말이 있어요”라고 알렸어요.'}],alerts:412,alertLimit:500,storage:0.3,storageLimit:1,planBasic:false,viewLog:0};
+  const stamps=sc.map((s,i)=>({id:'s'+i,cust:s[0],cid:members.find(m=>m.name===s[0]).id,n:s[1],min:s[2]}));
+  orders.forEach(o=>{const ms=menu.filter(m=>o.items.includes(m.name));o.mids=ms.map(m=>m.id);o.mn=Object.fromEntries(ms.map(m=>[m.id,m.name]))});
+  const act=[[3,'주문','민지 님이 아메리카노 2잔을 주문했어요'],[8,'주문','준서 님이 카페라테 1잔과 치즈케이크 1조각을 주문했어요'],[12,'주문','서연 님이 바닐라라테 1잔을 주문했어요'],[25,'주문','도윤 님이 콜드브루 1잔을 주문했어요'],[95,'도장','태오 님이 도장 1개를 받았어요'],[130,'도장','유나 님이 도장 1개를 받았어요'],[1100,'사람','유나 님이 새로 가입했어요'],[1420,'사람','지호 님이 새로 가입했어요'],[2900,'주문','하은 님이 치즈케이크 2조각을 주문했어요']].map((a,i)=>({id:'a'+i,min:a[0],kind:a[1],text:a[2],conn:!!a[3]}));
+  return {members,orders,menu,stamps,activity:act,connected:false,reports:[{id:'r0',text:'서연 님이 민지 님의 주문 요청사항을 신고했어요.',target:{kind:'orders',id:'o0'}}],alerts:0,alertLimit:500,storage:0.3,storageLimit:1,planBasic:false,viewLog:[],wm:{orders:'both',reports:'dash',stock:'app'}};
  }
  const members=[['하준','회장',40,3],['소이','운영진',30,4],['다온','회원',1,5]].map((m,i)=>({id:'m'+i,name:m[0],role:m[1],days:m[2],phone:phone(m[3])}));
- const posts=[{id:'p0',min:120,author:'소이',title:'이번 주 모임 장소 투표',body:'토요일 아침 7시, 반포와 여의도 중에 골라 주세요.'},{id:'p1',min:1500,author:'하준',title:'신입 환영해요',body:'처음 오신 분들은 가볍게 걸으며 인사해요.'}];
+ const posts=[{id:'p0',min:120,author:'소이',title:'이번 주 모임 장소 투표',body:'토요일 아침 7시, 반포와 여의도 중에 골라 주세요.',pinned:false},{id:'p1',min:1500,author:'하준',title:'신입 환영해요',body:'처음 오신 분들은 가볍게 걸으며 인사해요.',pinned:false}];
  const comments=[{id:'c0',min:60,author:'다온',post:'p1',text:'반가워요! 토요일에 갈게요.'}];
  const act=[[60,'글','다온 님이 “신입 환영해요”에 댓글을 달았어요'],[120,'글','소이 님이 “이번 주 모임 장소 투표” 글을 올렸어요'],[1400,'사람','다온 님이 새로 가입했어요']].map((a,i)=>({id:'a'+i,min:a[0],kind:a[1],text:a[2]}));
- return {members,posts,comments,notices:[],activity:act,connected:false,reports:[],alerts:12,alertLimit:500,storage:0.05,storageLimit:1,planBasic:false,viewLog:0};
+ const joinReqs=[{id:'j0',name:'라온',min:90,phone:phone(6)},{id:'j1',name:'세아',min:600,phone:phone(7)}];
+ return {members,posts,comments,notices:[],activity:act,connected:false,joinReqs,reports:[{id:'r0',text:'다온 님이 소이 님의 글을 신고했어요.',target:{kind:'posts',id:'p0'}},{id:'r1',text:'소이 님이 하준 님의 글을 신고했어요.',target:{kind:'posts',id:'p1'}}],alerts:0,alertLimit:500,storage:0.05,storageLimit:1,planBasic:false,viewLog:[],wm:{joins:'both',reports:'dash'}};
 }
 
 /* ---------- kinds: how each kind of thing looks to a person ---------- */
@@ -367,53 +402,69 @@ const KIND={
   list:d=>d.orders,cells:r=>[ago(r.min),r.cust,r.items,won(r.total),r.settled?`<span class="lockt">마감된 주문</span>`:`<span class="st ${stClass[r.state]}">${r.state}</span>`],
   order:[2,1,0,3,4],search:r=>r.cust+' '+r.items+' '+r.state,
   tile:'주문',title:r=>ofWho(r.cust,'주문'),
-  detail:r=>[['손님',r.cust],['주문',r.items],['합계',won(r.total)],['상태',r.state],['받은 때',ago(r.min)],...contact(r.cust),['요청사항',r.note]],
+  person:r=>r.cust,
+  detail:r=>[['손님',r.cust],['주문',r.items],['합계',won(r.total)],['상태',r.state],['받은 때',ago(r.min)],...contact(r.cust),['요청사항',r.noteHidden?'가려졌어요':r.note]],
+  edit:r=>({fields:r.noteHidden?[{key:'noteHidden',label:'요청사항',type:'select',opts:['가려짐','보임'],get:r=>r.noteHidden?'가려짐':'보임',set:(r,v)=>{r.noteHidden=v==='가려짐'},log:r=>`${ofWho(r.cust,'주문')} 요청사항을 다시 보이게 했어요`}]:[],locks:{'합계':r.settled?'마감된 주문이라 합계가 정해져 있어요.':'메뉴 가격과 수량으로 자동 계산돼요.','상태':r.settled?'마감된 주문이라 바꿀 수 없어요.':S.d.wm.orders==='app'?`앱의 ‘주문 관리’ 화면에서 바꿔요.`:'일거리에서 한 단계씩 바꿔요.','주문':'손님이 고른 메뉴라 고칠 수 없어요.',...(r.noteHidden?{}:{'요청사항':'손님이 쓴 내용이라 고칠 수 없어요.'})}}),
   lock:r=>r.settled?'지난달에 마감된 주문이에요. 합계가 어긋나지 않게 설계서에 정한 규칙으로 막아 두었어요. 규칙은 설계서에서 바꿀 수 있어요.':null,
   empty:{t:'아직 주문이 없어요',s:'앱 링크를 손님에게 보여 주면 주문이 여기에 모여요.'},
   fx:(d,r)=>{const L=[];const today=r.min<720;if(today)L.push(`오늘 합계가 ${won(r.total)} 줄어요.`);
-    if(r.state==='픽업'){const c=d.stamps.find(s=>s.cust===r.cust);if(c&&c.n>0)L.push(`${who(r.cust)}의 도장이 1개 줄어요 (${c.n}개 → ${c.n-1}개).`)}
-    if(r.state!=='픽업'&&!r.settled)L.push('아직 받지 않은 주문이라 손님에게는 주문이 취소돼요.');
+    if(r.state==='픽업'){const c=d.stamps.find(s=>s.cid===r.cid);if(c&&c.n>0)L.push(`${who(r.cust)}의 도장이 1개 줄어요 (${c.n}개 → ${c.n-1}개).`)}
+    if(r.state!=='픽업'&&!r.settled)L.push('아직 끝나지 않은 주문이라 일거리 목록에서도 빠져요.');
     L.push(`주문 수가 ${d.orders.length}건에서 ${d.orders.length-1}건으로 줄어요.`);return L},
   top:'이 주문을 지우면 합계와 도장도 함께 바뀌어요.',
-  del:(d,r)=>{d.orders=d.orders.filter(x=>x.id!==r.id);if(r.state==='픽업'){const c=d.stamps.find(s=>s.cust===r.cust);if(c&&c.n>0)c.n--}},
-  noun:'주문 1건'},
+  del:(d,r)=>{d.orders=d.orders.filter(x=>x.id!==r.id);if(r.state==='픽업'){const c=d.stamps.find(s=>s.cid===r.cid);if(c&&c.n>0)c.n--}},
+  noun:'주문 1건',cat:'주문',lg:r=>`${ofWho(r.cust,'주문')}을`},
  menu:{label:'메뉴',unit:'개',cols:'1fr 80px 88px 80px',h:['이름','분류','가격','판매'],
   list:d=>d.menu,cells:r=>[r.name,r.cat,won(r.price),r.sale==='품절'?`<span class="st s1">품절</span>`:`<span class="st s3">판매 중</span>`],
   order:[0,1,2,3],search:r=>r.name+' '+r.cat,title:r=>r.name,
   detail:r=>[['이름',r.name],['분류',r.cat],['가격',won(r.price)],['판매',r.sale],['설명',r.desc]],lock:()=>null,
+  edit:r=>({fields:[
+    {key:'name',label:'이름',type:'text',max:20,check:v=>!v?'이름을 적어 주세요.':S.d.menu.some(m=>m.id!==r.id&&m.name===v)?'같은 이름의 메뉴가 이미 있어요.':'',get:r=>r.name,set:(r,v)=>{r.name=v},log:(r,o,n)=>`${o}의 이름을 ${ro(n)} 바꿨어요`},
+    {key:'price',label:'가격',type:'number',get:r=>String(r.price),set:(r,v)=>{r.price=+v},check:v=>/^\d+$/.test(v)&&+v<=100000?'':'가격은 0원부터 100,000원 사이의 숫자로 적어 주세요.',hint:'이미 받은 주문의 합계는 그대로예요.',log:(r,o,n)=>`${r.name}의 가격을 ${won(+o)}에서 ${ro(won(+n))} 바꿨어요`},
+    ...(r.sale==='품절'&&S.d.wm.stock==='app'?[]:[{key:'sale',label:'판매',type:'select',opts:['판매 중','품절'],get:r=>r.sale,set:(r,v)=>{r.sale=v},log:(r,o,n)=>`${josa(r.name,'을','를')} ${ro(n)} 바꿨어요`}]),
+    {key:'desc',label:'설명',type:'text',max:60,get:r=>r.desc,set:(r,v)=>{r.desc=v},log:r=>`${r.name}의 설명을 고쳤어요`}],
+    locks:{'분류':'설계서에서 정한 분류라 여기서 바꿀 수 없어요.',...(r.sale==='품절'&&S.d.wm.stock==='app'?{'판매':'품절을 푸는 일은 앱의 ‘메뉴 관리’ 화면에서 해요.'}:{})}}),
   empty:{t:'아직 메뉴가 없어요',s:'설계서에서 메뉴를 정하면 여기에 나와요.'},
-  fx:(d,r)=>['손님 화면의 메뉴에서 바로 사라져요.','이미 들어온 주문은 그대로 남아요.'],top:'이 메뉴를 지우면 손님 화면에서 사라져요.',
-  del:(d,r)=>{d.menu=d.menu.filter(x=>x.id!==r.id)},noun:'메뉴 1개'},
+  fx:(d,r)=>{const n=d.orders.filter(o=>o.state==='접수'&&(o.mids||[]).includes(r.id)).length;return ['손님 화면의 메뉴에서 바로 사라져요.','이미 들어온 주문은 그대로 남아요.',...(n?[`아직 받지 않은 주문 ${n}건은 받을 수 없게 돼요.`]:[])]},top:'이 메뉴를 지우면 손님 화면에서 사라져요.',
+  del:(d,r)=>{d.menu=d.menu.filter(x=>x.id!==r.id)},noun:'메뉴 1개',cat:'변경',lg:r=>`${r.name} 메뉴를`},
  stamps:{label:'도장',unit:'장',cols:'1fr 120px 100px',h:['손님','모은 도장','마지막으로 받은 때'],
   list:d=>d.stamps,cells:r=>[r.cust,`${r.n} / 10개`,ago(r.min)],order:[0,1,2],search:r=>r.cust,tile:'도장 카드',title:r=>ofWho(r.cust,'도장 카드'),
-  detail:r=>[['손님',r.cust],['모은 도장',r.n+' / 10개'],['마지막 적립',ago(r.min)],...contact(r.cust)],lock:()=>null,
+  person:r=>r.cust,
+  detail:r=>[['손님',r.cust],['모은 도장',r.n+' / 10개'],['마지막으로 받은 때',ago(r.min)],...contact(r.cust)],lock:()=>null,
+  edit:()=>({fields:[],locks:{'모은 도장':'주문이 끝날 때마다 자동으로 쌓여요. 직접 바꿀 수 없어요.','마지막으로 받은 때':'자동으로 기록돼요.'}}),
   empty:{t:'아직 도장 카드가 없어요',s:'손님이 첫 주문을 하면 도장 카드가 생겨요.'},
   fx:(d,r)=>[`${who(r.cust)}이 모은 도장 ${r.n}개가 사라져요.`,'다음 주문부터 처음부터 다시 모아요.'],top:'이 도장 카드를 지우면 모은 도장이 모두 사라져요.',
-  del:(d,r)=>{d.stamps=d.stamps.filter(x=>x.id!==r.id)},noun:'도장 카드 1장'},
+  del:(d,r)=>{d.stamps=d.stamps.filter(x=>x.id!==r.id)},noun:'도장 카드 1장',cat:'도장',lg:r=>`${ofWho(r.cust,'도장 카드')}를`},
  posts:{label:'글',unit:'개',cols:'1fr 76px 88px 72px',h:['올린 때','쓴 사람','제목','댓글'],
-  list:d=>d.posts,cells:(r,d)=>[ago(r.min),r.author,r.title,d.comments.filter(c=>c.post===r.id).length+'개'],order:[2,1,0,3],search:r=>r.title+' '+r.author+' '+r.body,title:r=>r.title,
-  detail:r=>[['제목',r.title],['쓴 사람',r.author],['올린 때',ago(r.min)],['내용',r.body]],lock:()=>null,
+  list:d=>d.posts,cells:(r,d)=>[ago(r.min),r.author,(r.hidden?'(가려짐) ':'')+(r.pinned?'(고정) ':'')+r.title,d.comments.filter(c=>c.post===r.id).length+'개'],order:[2,1,0,3],search:r=>r.title+' '+r.author+' '+r.body,title:r=>r.title,
+  detail:r=>[['제목',r.title],['쓴 사람',r.author],['올린 때',ago(r.min)],['내용',r.body],['댓글',S.d.comments.filter(c=>c.post===r.id).length+'개'],['맨 위 고정',r.pinned?'고정됨':'고정 안 함'],['공개',r.hidden?'가려졌어요':'보임']],lock:()=>null,
+  edit:r=>{const mine=r.author===ownerName(),why='다른 사람이 쓴 글이라 고칠 수 없어요. 가리거나 지우는 건 할 수 있어요.';return {fields:[
+    {key:'pinned',label:'맨 위 고정',type:'select',opts:['고정 안 함','고정됨'],get:r=>r.pinned?'고정됨':'고정 안 함',set:(r,v)=>{r.pinned=v==='고정됨'},log:(r,o,n)=>`“${r.title}” 글을 ${n==='고정됨'?'맨 위에 고정했어요':'고정에서 풀었어요'}`},
+    ...((!mine||r.hidden)?[{key:'hidden',label:'공개',type:'select',opts:['보임','가려짐'],get:r=>r.hidden?'가려짐':'보임',set:(r,v)=>{r.hidden=v==='가려짐'},log:(r,o,n)=>`“${r.title}” 글을 ${n==='가려짐'?'가렸어요':'다시 보이게 했어요'}`}]:[]),
+    ...(mine?[{key:'title',label:'제목',type:'text',max:40,get:r=>r.title,set:(r,v)=>{r.title=v},check:v=>v.trim()?'':'제목을 적어 주세요.',log:(r,o,n)=>`글 제목을 “${o}”에서 “${n}”${pp(n)} 바꿨어요`},{key:'body',label:'내용',type:'text',max:120,get:r=>r.body,set:(r,v)=>{r.body=v},log:r=>`“${r.title}” 글의 내용을 고쳤어요`}]:[])],
+    locks:{...(mine?(r.hidden?{}:{'공개':`${josa(A().owner,'이','가')} 쓴 글은 가릴 수 없어요.`}):{'제목':why,'내용':why}),'쓴 사람':'글을 쓴 사람은 바꿀 수 없어요.','댓글':'달린 댓글 수에 따라 자동으로 정해져요.'}}},
   empty:{t:'아직 글이 없어요',s:'앱 링크를 친구에게 알려 주면 글이 여기에 모여요.'},
   fx:(d,r)=>{const n=d.comments.filter(c=>c.post===r.id).length;return [n?`달린 댓글 ${n}개도 함께 지워져요.`:'달린 댓글은 없어요.','글 수가 '+d.posts.length+'개에서 '+(d.posts.length-1)+'개로 줄어요.']},
   top:'이 글을 지우면 달린 댓글도 함께 지워져요.',
-  del:(d,r)=>{d.posts=d.posts.filter(x=>x.id!==r.id);d.comments=d.comments.filter(c=>c.post!==r.id)},noun:'글 1개'},
+  del:(d,r)=>{d.posts=d.posts.filter(x=>x.id!==r.id);d.comments=d.comments.filter(c=>c.post!==r.id)},noun:'글 1개',cat:'글',lg:r=>`“${r.title}” 글을`},
  comments:{label:'댓글',unit:'개',cols:'1fr 76px 88px',h:['단 때','쓴 사람','내용'],
   list:d=>d.comments,cells:r=>[ago(r.min),r.author,r.text],order:[2,1,0],search:r=>r.text+' '+r.author,title:r=>r.author+' 님의 댓글',
   detail:r=>[['쓴 사람',r.author],['단 때',ago(r.min)],['내용',r.text]],lock:()=>null,
+  edit:()=>({fields:[],locks:{'내용':'다른 사람이 쓴 댓글이라 고칠 수 없어요.'}}),
   empty:{t:'아직 댓글이 없어요',s:'글에 댓글이 달리면 여기에 모여요.'},
   fx:()=>['이 댓글만 지워져요.'],top:'이 댓글을 지우면 글에서 바로 사라져요.',
-  del:(d,r)=>{d.comments=d.comments.filter(x=>x.id!==r.id)},noun:'댓글 1개'},
+  del:(d,r)=>{d.comments=d.comments.filter(x=>x.id!==r.id)},noun:'댓글 1개',cat:'글',lg:r=>`${r.author} 님의 댓글을`},
  notices:{label:'공지',unit:'개',cols:'1fr',h:['제목'],list:d=>d.notices,cells:r=>[r.title],order:[0],search:r=>r.title,title:r=>r.title,detail:r=>[['제목',r.title]],lock:()=>null,
-  empty:{t:'아직 공지가 없어요',s:'공지를 올리면 회원이 앱에서 바로 볼 수 있어요.'},fx:()=>[],top:'',del:(d,r)=>{d.notices=d.notices.filter(x=>x.id!==r.id)},noun:'공지 1개'}
+  empty:{t:'아직 공지가 없어요',s:'공지를 올리면 회원이 앱에서 바로 볼 수 있어요.'},fx:()=>[],top:'',del:(d,r)=>{d.notices=d.notices.filter(x=>x.id!==r.id)},noun:'공지 1개',cat:'변경',lg:r=>`“${r.title}” 공지를`}
 };
 
 /* ---------- state ---------- */
 const TOAST_MS=+(new URLSearchParams(location.search).get('toastms'))||8000;
-const S={app:'cafe',status:'ok',d:seed('cafe'),bar:null,kind:'orders',q:'',st:'',page:0,loading:false,actF:'전체',actAll:false,memAll:false,undo:null,checked:0};
+const S={app:'cafe',status:'ok',d:seed('cafe'),bar:null,kind:'orders',q:'',st:'',page:0,loading:false,actF:'전체',actAll:false,memAll:false,undo:null,checked:0,nowOff:false};
 window.S=S;
 const PAGE=8;
 const A=()=>APPS[S.app];
-function resetApp(app){S.app=app;S.d=seed(app);S.kind=APPS[app].kinds[0];S.q='';S.st='';S.page=0;S.actF='전체';S.actAll=false;S.memAll=false;S.undo=null;clearToast();barClear();S.checked=0}
+function resetApp(app){S.app=app;S.d=seed(app);S.kind=APPS[app].kinds[0];S.q='';S.st='';S.page=0;S.actF='전체';S.actAll=false;S.memAll=false;S.undo=null;clearToast();barClear();S.checked=0;S.nowOff=false}
 
 /* ---------- derived numbers (the one source for every count) ---------- */
 const pendingOrders=()=>S.app==='cafe'?S.d.orders.filter(o=>o.state==='접수').length:0;
@@ -436,7 +487,7 @@ function listFor(kind){
  return L;
 }
 const DATA_KEYS=['orders','menu','stamps','posts','comments','notices'];
-function logAct(kind,text){const a={id:'a'+Date.now()+Math.random(),min:0,kind,text};S.d.activity.push(a);return a}
+function logAct(kind,text){const a={id:'a'+Date.now()+Math.random(),min:0,kind,text};S.d.activity.unshift(a);return a}
 /* any other change makes the undo stale, so it goes away */
 function dismissUndo(){S.undo=null;barClear()}
 
@@ -450,7 +501,7 @@ function qrSVG(){
 function renderHero(){
  const a=A(),p=a.pending;
  const pill=S.status==='ok'?'<span class="pill ok"><i></i>정상이에요</span>':S.status==='bad'?'<span class="pill bad"><i></i>문제 있음</span>':'<span class="pill off"><i></i>멈춰 있어요</span>';
- const when=S.status==='ok'?'마지막 확인 1분 전':S.status==='bad'?(S.checked?'방금 다시 확인했어요':'마지막 확인 1분 전'):'12분 전에 멈췄어요';
+ const when=S.status==='ok'?'마지막 확인 1분 전':S.status==='bad'?(S.checked?'방금 다시 확인했어요':'마지막 확인 1분 전'):(S.nowOff?'방금 멈췄어요':'12분 전에 멈췄어요');
  let why='',acts='';
  if(S.status==='bad'){why=`<p class="why bad"><b>${esc(a.badMsg)}</b><br>${esc(a.badHelp)}${S.checked?'<br><b>다시 확인했는데 아직 같은 문제가 있어요.</b>':''}</p>`;acts=`<button class="btn" type="button" data-act="recheck">다시 확인하기</button><a class="btn" href="../design-board/index.html">설계서에서 고치기</a>`}
  if(S.status==='off'){why=`<p class="why off"><b>지금은 ${a.guest}이 앱을 열 수 없어요.</b><br>데이터는 그대로 있어요. 다시 시작하면 바로 열려요.</p>`;acts=`<button class="btn pri" type="button" data-act="resume">다시 시작하기</button>`}
@@ -458,7 +509,7 @@ function renderHero(){
  $('#hero').innerHTML=`<div class="hero-l"><h2 class="sr" id="heroH">앱 상태</h2>
   <div class="status">${pill}<span class="when">${when}</span></div>${why}
   ${acts?`<div class="hero-acts">${acts}</div>`:''}
-  <div class="facts"><div class="fact"><span class="k">${a.guest}이 쓰는 앱</span><span><b>${a.since}에 올린 것</b> · ${a.live}</span></div>${chg}</div></div>`;
+  <div class="facts"><div class="fact"><span class="k">${a.guest}이 쓰는 앱</span><span><b>${a.since}에 올린 것</b></span></div>${chg}</div></div>`;
  $('#share').className='card sharec'+(S.status==='off'?' paused':'');
  $('#share').innerHTML=`<h2 class="share-h" id="shareH">${a.guest}에게 앱 보내기</h2>
   <div class="share"><div class="qr">${qrSVG()}<small>QR 그림 (목업)</small></div>
@@ -470,17 +521,18 @@ function renderHero(){
 function todos(){
  const d=S.d,mine=[],acct=[];
  const pn=pendingOrders();
- if(pn)mine.push({k:'pend',tx:`접수 대기 주문 ${pn}건`,sub:`${A().guest}이 기다리고 있어요.`,act:'주문 보기'});
- if(d.reports.length)mine.push({k:'report',tx:`확인 안 한 신고 ${d.reports.length}건`,sub:'앱을 쓰는 사람이 알려 왔어요.',act:'확인하기'});
- if(S.app==='club'&&d.members.length<5)mine.push({k:'share',tx:'친구에게 앱을 알려 주세요',sub:`지금 ${d.members.length}명이에요. 주소를 보내면 바로 들어올 수 있어요.`,act:'주소 복사'});
+ if(pn)mine.push({ro:d.wm.orders==='app',k:'pend',tx:`접수 대기 주문 ${pn}건`,sub:`${A().guest}이 기다리고 있어요.`,act:'일거리 보기'});
+ if(d.reports.length)mine.push({ro:d.wm.reports==='app',k:'report',tx:`확인 안 한 신고 ${d.reports.length}건`,sub:'앱을 쓰는 사람이 알려 왔어요.',act:'일거리 보기'});
+ if(d.joinReqs&&d.joinReqs.length)mine.push({ro:d.wm.joins==='app',k:'join',tx:`가입 신청 ${d.joinReqs.length}건`,sub:'받아 줄지 정해 주세요.',act:'일거리 보기'});
+ if(S.app==='club'&&d.members.length<5)mine.push({k:'share',tx:'친구에게 앱을 알려 주세요',sub:`지금 ${d.members.length}명이에요. 주소를 보내면 가입 신청이 와요.`,act:'주소 복사'});
  if(!d.connected)acct.push({k:'connect',tx:'알림 보내기 켜기',sub:'한 번 연결해야 켜져요. 켜기 전에는 알림이 가지 않아요.',act:'연결하기'});
  for(const m of meters()){const q=pct(m);if(m.off||q<80)continue;
-  acct.push({k:'plan',m:m.k,tx:q>=100?`${josa(m.label,'이','가')} 한도를 넘었어요`:`${josa(m.label,'이','가')} 한도의 ${q}%예요`,sub:`${m.v}${m.u} / ${m.max}${m.u}`+(m.k==='alerts'?' · 넘으면 알림이 멈춰요.':''),act:'요금제 보기'})}
+  acct.push({k:'plan',m:m.k,tx:m.v>m.max?`${josa(m.label,'이','가')} 한도를 넘었어요`:m.v===m.max?`${josa(m.label,'이','가')} 한도에 이르렀어요`:`${josa(m.label,'이','가')} 한도의 ${q}%예요`,sub:`${num(m.v)}${m.u} / ${num(m.max)}${m.u}`+(m.k==='alerts'?' · 넘으면 알림이 멈춰요.':''),act:'요금제 보기'})}
  return {mine,acct};
 }
 function renderTodo(){
  const g=todos(),n=g.mine.length+g.acct.length;
- const grp=(title,L)=>L.length?`<h3>${title}</h3><ul>${L.map(x=>`<li><div class="t"><b>${esc(x.tx)}</b><span>${esc(x.sub)}</span></div><button class="btn${x.k==='pend'?' pri':''}" type="button" data-act="todo" data-k="${x.k}" data-fk="todo-${x.k}${x.m?'-'+x.m:''}">${x.act}</button></li>`).join('')}</ul>`:'';
+ const grp=(title,L)=>L.length?`<h3>${title}</h3><ul>${L.map(x=>`<li><div class="t"><b>${esc(x.tx)}</b><span>${esc(x.sub)}</span></div><button class="btn${x.k==='pend'&&!x.ro?' pri':''}" type="button" data-act="todo" data-k="${x.k}" data-fk="todo-${x.k}${x.m?'-'+x.m:''}">${x.ro?'목록 보기':x.act}</button></li>`).join('')}</ul>`:'';
  $('#todo').innerHTML=`<div class="card-h"><h2 id="todoH">할 일</h2><small>${n?`${n}개`:''}</small></div>`+
  (n?grp('내 앱',g.mine)+grp('계정·요금',g.acct):`<div class="empty"><b>지금 할 일이 없어요</b>새 소식이 생기면 여기에 알려 드려요.</div>`);
 }
@@ -522,10 +574,10 @@ function renderData(){
  <div class="kinds" role="group" aria-label="데이터 종류">${K.map(k=>`<button type="button" data-act="kind" data-v="${k}" aria-pressed="${S.kind===k}">${KIND[k].label}<small>${KIND[k].list(d).length}</small></button>`).join('')}</div>
  <div class="tools"><label class="sr" for="q">${KIND[S.kind].label} 찾기</label><input id="q" type="search" placeholder="${KIND[S.kind].label} 찾기" value="${esc(S.q)}" autocomplete="off">
  ${S.kind==='orders'?`<label class="sr" for="stSel">상태</label><select id="stSel"><option value="">상태: 모두</option>${['접수','확정','준비완료','픽업'].map(x=>`<option${S.st===x?' selected':''}>${x}</option>`).join('')}</select>`:''}</div>
- <p class="piinote">${A().guest}의 연락처는 가려져 있어요. 열어 보면 누가 언제 봤는지 기록이 남아요.</p>
+ ${KIND[S.kind].person?`<p class="piinote">${A().guest}의 연락처는 가려져 있어요. 열어 보면 누가 언제 봤는지 기록이 남아요.</p>`:''}
  <div id="undoSlot" role="status" aria-live="polite"></div>
  <div id="dataList"></div>
- <p class="dnote">개인정보를 본 기록 ${d.viewLog}건</p>`;
+ <p class="dnote" id="dnote">${dnoteHTML()}</p>`;
  renderList();renderBar();
 }
 function renderList(){
@@ -548,15 +600,17 @@ const pp=w=>ro(w).slice(w.length);
 const josa=(w,a,b)=>{const c=w.charCodeAt(w.length-1)-0xac00;return w+((c>=0&&c<11172&&c%28!==0)?a:b)};
 const who=n=>n.startsWith('나간')?n:n+' 님';
 const ofWho=(n,w)=>n.startsWith('나간')?`${n}의 ${w}`:`${n} 님의 ${w}`;
-const contact=n=>{const m=S.d.members.find(x=>x.name===n);return m?[['연락처','PII',m.phone]]:[['연락처','볼 수 없어요']]};
+const contact=n=>{const m=S.d.members.find(x=>x.name===n);return m?[['연락처','PII',m.phone]]:[['연락처','볼 수 없어요 · 앱에서 나가서 지워졌어요']]};
+const ownerName=()=>{const m=S.d.members.find(x=>x.role===A().owner);return m?m.name:''};
+const logView=n=>{const m=S.d.members.find(x=>x.name===n);S.d.viewLog.push({who:`${A().owner} ${ownerName()}`,whose:n,wid:m?m.id:null,min:0})};
 const WHAT={orders:'주문',menu:'메뉴',stamps:'도장 카드',posts:'글',comments:'댓글',notices:'공지'};
 const esc2=v=>/^<span/.test(String(v))?v:esc(v);
 
 /* ---------- 6. usage ---------- */
 function renderUsage(){
  const d=S.d;
- const mt=m=>{const q=pct(m),hi=q>=80&&!m.off;const sub=m.off?'켜기 전이라 아직 보내지 않았어요':q>=100?'한도를 넘었어요':hi?'한도에 가까워요':'';
-  return `<div class="meter${hi?' hi':''}"><div class="top"><span>${m.label}</span><b>${m.v}${m.u} / ${m.max}${m.u}</b></div><div class="bar" role="img" aria-label="${m.label} ${q}%"><i style="width:${Math.min(100,q)}%"></i></div>${sub?`<div class="sub">${sub}</div>`:''}</div>`};
+ const mt=m=>{const q=pct(m),hi=q>=80&&!m.off;const sub=m.off?'켜기 전이라 아직 보내지 않았어요':m.v>m.max?'한도를 넘었어요':m.v===m.max?'한도에 이르렀어요':hi?'한도에 가까워요':'';
+  return `<div class="meter${hi?' hi':''}"><div class="top"><span>${m.label}</span><b>${num(m.v)}${m.u} / ${num(m.max)}${m.u}</b></div><div class="bar" role="img" aria-label="${m.label} ${q}%"><i style="width:${Math.min(100,q)}%"></i></div>${sub?`<div class="sub">${sub}</div>`:''}</div>`};
  $('#usage').innerHTML=`<div class="card-h"><h2 id="useH">이번 달 사용량</h2><small>${d.planBasic?'기본 요금제':'무료 체험 · 12월 31일까지'}</small></div><div class="card-b">${meters().map(mt).join('')}</div>
  <p class="plan">한도에 가까워지면 할 일에 알려 드려요.</p>`;
 }
@@ -568,9 +622,94 @@ function renderZone(){
  <div class="zrow"><div><b>앱 지우기</b><span>앱과 모든 데이터가 사라지고 되돌릴 수 없어요.</span></div><button class="btn danger" type="button" data-act="wipe" data-fk="z-wipe">지우기</button></div>`;
 }
 
+/* ---------- 5b. 일거리: what the sheet says to handle here ---------- */
+const MODE={app:'앱에서',dash:'대시보드에서',both:'앱과 대시보드 둘 다'};
+const WORK={
+ cafe:[{id:'orders',label:'주문 접수',noun:'진행 중인 주문',unit:'건',count:d=>d.orders.filter(o=>o.state!=='픽업').length,extra:d=>{const p=d.orders.filter(o=>o.state==='접수').length;return p?`접수 대기 ${p}건`:''},where:'앱의 ‘주문 관리’ 화면'},
+  {id:'reports',label:'신고 처리',noun:'확인 안 한 신고',unit:'건',count:d=>d.reports.length,where:'앱의 ‘신고 관리’ 화면'},
+  {id:'stock',label:'품절 풀기',noun:'품절인 메뉴',unit:'개',count:d=>d.menu.filter(m=>m.sale==='품절').length,where:'앱의 ‘메뉴 관리’ 화면'}],
+ club:[{id:'joins',label:'가입 승인',noun:'기다리는 가입 신청',unit:'건',count:d=>d.joinReqs.length,where:'앱의 ‘가입 신청’ 화면'},
+  {id:'reports',label:'신고 처리',noun:'확인 안 한 신고',unit:'건',count:d=>d.reports.length,where:'앱의 ‘신고 관리’ 화면'}]};
+const ORDER_NEXT={접수:['확정','확정하기'],확정:['준비완료','준비완료로 바꾸기'],준비완료:['픽업','픽업으로 바꾸기']};
+const isGone=o=>!S.d.members.some(m=>m.id===o.cid);
+const goneReady=o=>o.state==='준비완료'&&!o.settled&&isGone(o);
+/* the same rules the app uses: a step that is not allowed says why. Rules look at menu identity (id), not at display text */
+const orderBlock=o=>{
+ if(o.settled)return '마감된 주문이라 바꿀 수 없어요.';
+ if(o.state==='준비완료')return goneReady(o)?'':'손님이 앱에서 받았다고 눌러야 끝나요. 여기서는 바꿀 수 없어요.';
+ if(o.state==='접수'){
+  const sold=[],lost=[];(o.mids||[]).forEach(id=>{const m=S.d.menu.find(x=>x.id===id);if(!m)lost.push(o.mn[id]);else if(m.sale==='품절')sold.push(m.name)});
+  if(lost.length)return `‘${lost.join('’, ‘')}’ 메뉴가 지워져서 받을 수 없어요. 이 주문은 데이터에서 지울 수 있어요.`;
+  if(sold.length)return `${josa(sold.join(', '),'이','가')} 품절이라 받을 수 없어요. 품절을 풀면 받을 수 있어요.`}
+ return ''};
+const targetOf=r=>{const K=KIND[r.target.kind];return K.list(S.d).find(x=>x.id===r.target.id)};
+const reportLabel=r=>{const t=targetOf(r);if(!t)return '지워진 내용';return r.target.kind==='orders'?`${ofWho(t.cust,'주문')} 요청사항`:`“${t.title}” 글`};
+const reportQuote=r=>{const t=targetOf(r);if(!t)return '이미 지워진 내용이에요';
+ if(r.target.kind==='orders')return t.noteHidden?'(가려진 내용)':`“${t.note}”`;
+ return `“${t.title}” — ${t.body}${t.hidden?' (가려진 글)':''}`};
+const hideBlock=r=>{const t=targetOf(r);if(!t)return '이미 지워진 내용이에요.';
+ if(r.target.kind==='orders'&&t.settled)return '마감된 주문이라 내용을 바꿀 수 없어요.';
+ if(r.target.kind==='posts'&&t.author===ownerName())return `${josa(A().owner,'이','가')} 쓴 글은 신고로 가릴 수 없어요. 규칙은 설계서에서 바꿀 수 있어요.`;
+ if(t.hidden||t.noteHidden)return '이미 가려진 내용이에요.';return ''};
+const joinBlock=()=>S.d.members.length>=A().users?`사용자가 한도(${A().users}명)에 이르러 더 받을 수 없어요.`:'';
+function wkBtn(fk,wk,id,label,aria,reason,cls){
+ const rid=`rs-${fk}`;
+ return `<button class="btn${cls||''}" type="button" data-act="wk" data-wk="${wk}" data-id="${id}" data-fk="${fk}" aria-label="${esc(aria)}"${reason?` aria-disabled="true" aria-describedby="${rid}"`:''}>${label}</button>`}
+const rsn=(fk,reason)=>reason?`<span class="rs" id="rs-${fk}">${esc(reason)}</span>`:'';
+/* ro: read-only list for work that is set to be handled in the app */
+function workItems(w,ro){
+ const d=S.d,id=w.id,R=(fk,r)=>ro?'':rsn(fk,r),AC=h=>ro?'':`<div class="acts">${h}</div>`;
+ if(id==='orders'){const ord={접수:0,확정:1,준비완료:2};
+  return d.orders.filter(o=>o.state!=='픽업').sort((a,b)=>ord[a.state]-ord[b.state]||b.min-a.min).map(o=>{const bl=orderBlock(o),fk='wk-'+o.id,gr=goneReady(o),lab=gr?'여기서 픽업으로 끝내기':ORDER_NEXT[o.state][1];
+   return `<li class="wi"><div class="t"><b>${esc(o.cust)}</b> · ${esc(o.items)}<span><span class="st ${stClass[o.state]}">${o.state}</span> · ${won(o.total)} · ${ago(o.min)}</span>${R(fk,bl)}${gr&&!ro?'<span class="lk">손님이 앱에서 나가서 앱에서 받았다고 누를 수 없어요. 여기서 끝낼 수 있어요.</span>':''}</div>${AC(wkBtn(fk,'o-next',o.id,lab,`${ofWho(o.cust,'주문')} ${lab}`,bl,o.state==='접수'?' pri':''))}</li>`})}
+ if(id==='reports')return d.reports.map(r=>{const bl=hideBlock(r),fk='wk-h-'+r.id,t=targetOf(r),own=t&&r.target.kind==='posts'&&t.author===ownerName();const lb=reportLabel(r);
+  return `<li class="wi"><div class="t"><b>${esc(r.text)}</b><span class="q">신고된 내용: ${esc(reportQuote(r))}</span>${own?`<span class="lk">${esc(A().owner)}이 쓴 글에 대한 신고예요.</span>`:''}${R(fk,bl)}</div>${AC(wkBtn('wk-k-'+r.id,'r-ok',r.id,'문제없어요',`${lb} 신고는 문제없어요로 닫기`,'')+wkBtn(fk,'r-hide',r.id,'내용 가리기',`${lb} 가리기`,bl))}</li>`});
+ if(id==='stock')return d.menu.filter(m=>m.sale==='품절').map(m=>`<li class="wi"><div class="t"><b>${esc(m.name)}</b><span>지금 품절이에요</span></div>${AC(wkBtn('wk-s-'+m.id,'s-sell',m.id,'다시 팔기',`${m.name} 다시 팔기`,''))}</li>`);
+ if(id==='joins'){const bl=joinBlock();return d.joinReqs.map(j=>`<li class="wi"><div class="t"><b>${esc(j.name)}</b> 님<span>${ago(j.min)}에 신청했어요${ro?'':` · 받아 주면 ‘${A().guest}’으로 들어와요`}</span>${R('wk-j-'+j.id,bl)}</div>${AC(wkBtn('wk-j-'+j.id,'j-ok',j.id,'받아 주기',`${j.name} 님 받아 주기`,bl,' pri')+wkBtn('wk-n-'+j.id,'j-no',j.id,'거절',`${j.name} 님 거절`,''))}</li>`)}
+ return []}
+function renderWork(){
+ const ws=WORK[S.app];
+ $('#work').innerHTML=`<div class="card-h"><h2 id="workH" tabindex="-1">일거리</h2><small>이 앱에서 해야 하는 일이에요. 일거리는 앱마다 달라요.</small></div>
+ <p class="wsrc"><span class="src">설계서에서 정한 대로</span>일마다 처리할 곳을 ‘앱에서’, ‘대시보드에서’, ‘둘 다’ 중에서 정해 두었어요. 대시보드에서 하는 일도 앱과 같은 규칙을 따라요. 설계서에는 아직 이 설정 화면이 없어서, 이 목업에서는 ‘목업 조작’에서 바꿔 볼 수 있어요.</p><div class="wlink"><a class="btn quiet" href="../design-board/index.html" data-fk="work-sheet">설계서 열기</a></div>
+ ${ws.map(w=>{const m=S.d.wm[w.id],n=w.count(S.d),ex=w.extra?w.extra(S.d):'';let body='';
+  const cnt=n?`${w.noun} ${n}${w.unit}${ex?` · ${ex}`:''}`:`${josa(w.noun,'이','가')} 없어요`;
+  if(m==='app'){const L=workItems(w,true);
+   body=`<p class="wk-n">${n?`${esc(josa(`${w.noun} ${n}${w.unit}`,'이','가'))} 있어요${ex?` (${esc(ex)})`:''}. 여기서는 처리하지 않아요. ${esc(w.where)}에서 처리해요.`:`${esc(josa(w.noun,'이','가'))} 없어요. 생기면 ${esc(w.where)}에서 처리해요.`}</p>`+(L.length?`<details class="ro"><summary>목록 보기 (보기만 할 수 있어요)</summary><ul>${L.join('')}</ul></details>`:'')}
+  else{const L=workItems(w,false);body=`<p class="wk-n">${m==='both'?'앱에서도 같은 일을 할 수 있어요. 어느 쪽에서 해도 같은 규칙을 따라요.':'이 일은 대시보드에서만 해요.'}</p>`+(L.length?`<ul>${L.join('')}</ul>`:`<p class="wk-n"><b>지금 처리할 일이 없어요</b></p>`)}
+  return `<div class="wk" data-w="${w.id}"><div class="wk-h"><h3>${w.label}</h3><span class="mode">${MODE[m]}</span><span class="wn">${esc(cnt)}</span></div>${body}</div>`}).join('')}`;
+}
+function renderMock(){
+ const ws=WORK[S.app];
+ $('#workMock').innerHTML=ws.map(w=>`<div class="grp" role="group" aria-label="${w.label} 처리 위치"><span class="lbl">${w.label}</span>${['app','dash','both'].map(v=>`<button type="button" data-mock="work" data-w="${w.id}" data-v="${v}" aria-pressed="${S.d.wm[w.id]===v}">${MODE[v]}</button>`).join('')}</div>`).join('');
+}
+function wkFocus(fk){const e=document.querySelector(`[data-fk="${fk}"]`);(e||$('#workH')).focus()}
+function workAct(b){
+ if(b.getAttribute('aria-disabled')==='true'){const r=document.getElementById(b.getAttribute('aria-describedby'));if(r)toast(r.textContent);return}
+ const t=b.dataset.wk,id=b.dataset.id,d=S.d,own=`${A().owner}님이`;
+ if(t==='o-next'){const o=d.orders.find(x=>x.id===id);if(!o||orderBlock(o))return;const nx=ORDER_NEXT[o.state][0],gr=goneReady(o);dismissUndo();o.state=nx;
+  const tx=`${ofWho(o.cust,'주문')} 상태를 ${ro(nx)} 바꿨어요`;logAct('변경',`${own} ${tx}${gr?' (손님이 나가서 여기서 끝냈어요)':''}`);
+  if(nx==='준비완료'&&d.connected&&!isGone(o)){d.alerts++;logAct('알림',`${who(o.cust)}에게 “준비됐어요” 알림을 보냈어요`)}
+  renderAll();toast(tx);wkFocus('wk-'+id)}
+ else if(t==='s-sell'){const m=d.menu.find(x=>x.id===id);if(!m)return;dismissUndo();m.sale='판매 중';logAct('변경',`${own} ${josa(m.name,'을','를')} 다시 팔기로 했어요`);renderAll();toast(`${josa(m.name,'을','를')} 다시 팔아요`);wkFocus('workH')}
+ else if(t==='r-ok'){const r=d.reports.find(x=>x.id===id);if(!r)return;dismissUndo();const lb=reportLabel(r);d.reports=d.reports.filter(x=>x.id!==id);logAct('변경',`${own} ${lb} 신고를 확인한 것으로 표시했어요`);renderAll();toast('신고를 확인한 것으로 표시했어요');wkFocus('workH')}
+ else if(t==='r-hide'){const r=d.reports.find(x=>x.id===id);if(r&&!hideBlock(r))openHide(b,id)}
+ else if(t==='j-ok'){const j=d.joinReqs.find(x=>x.id===id);if(!j||joinBlock())return;dismissUndo();d.joinReqs=d.joinReqs.filter(x=>x.id!==id);
+  d.members.push({id:'m'+Date.now(),name:j.name,role:A().guest,days:0,phone:j.phone});logAct('사람',`${own} ${j.name} 님의 가입을 받아 줬어요`);renderAll();toast(`${j.name} 님이 ${A().guest}으로 들어왔어요`);wkFocus('workH')}
+ else if(t==='j-no'){const j=d.joinReqs.find(x=>x.id===id);if(!j)return;dismissUndo();d.joinReqs=d.joinReqs.filter(x=>x.id!==id);logAct('사람',`${own} ${j.name} 님의 가입 신청을 거절했어요`);renderAll();toast(`${j.name} 님의 신청을 거절했어요`);wkFocus('workH')}
+}
+function openHide(opener,id){
+ const r=S.d.reports.find(x=>x.id===id);if(!r)return;const t=targetOf(r),club=S.app==='club';
+ openDlg(opener,'#workH',()=>({title:'이 내용을 가릴까요?',
+  body:`<p>${esc(r.text)}</p><p class="q">가릴 내용: ${esc(reportQuote(r))}</p><div class="box warn"><ul><li>${club?`“${esc(t.title)}” 글이 앱에서 보이지 않게 돼요.`:`${esc(ofWho(t.cust,'주문'))} 요청사항이 앱에서 보이지 않게 돼요.`}</li><li>${club?'글은 지워지지 않고, 댓글도 그대로 남아요.':'주문은 그대로 남아요.'}</li><li>나중에 데이터에서 그 항목을 열어 다시 보이게 할 수 있어요.</li><li>가린 뒤에는 신고가 확인한 것으로 표시돼요.</li></ul></div>`,
+  actions:`<button class="btn pri" type="button" data-d="close">취소</button><button class="btn danger fill" type="button" data-d="go">가리기</button>`}));
+ D.on=a=>{if(a==='close')closeDlg();else if(a==='go'){const tt=targetOf(r);if(!tt||hideBlock(r)){closeDlg();return}
+  dismissUndo();if(club)tt.hidden=true;else tt.noteHidden=true;S.d.reports=S.d.reports.filter(x=>x.id!==id);
+  logAct('변경',`${A().owner}님이 ${club?`“${tt.title}” 글을 가렸어요`:`${ofWho(tt.cust,'주문')} 요청사항을 가렸어요`}`);closeDlg();renderAll();toast('내용을 가렸어요')}};
+}
+
 function renderAll(){
  $('#appName').textContent=A().name;$('#appKind').textContent=A().kind;$('#mark').textContent=A().mark;
- renderHero();renderTodo();renderTiles();renderMembers();renderActivity();renderData();renderUsage();renderZone();syncMock();
+ renderHero();renderTodo();renderWork();renderTiles();renderMembers();renderActivity();renderData();renderUsage();renderZone();renderMock();syncMock();
 }
 function syncMock(){
  document.querySelectorAll('[data-mock=app]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===S.app)));
@@ -620,33 +759,64 @@ dlg.addEventListener('click',e=>{
 });
 const piiHTML=(p,shown)=>shown?`<span class="pii" id="pii" tabindex="-1">${esc(p)} <span class="muted">· 본 기록이 남았어요</span></span>`:`<span class="pii" id="pii" tabindex="-1">${esc(maskPhone(p))} <button class="btn" type="button" data-d="reveal">보기</button></span><br><span class="muted" style="font-size:12.5px">보면 누가 언제 봤는지 기록이 남아요.</span>`;
 
-/* row detail + delete */
+/* row detail, edit and delete */
+function fieldHTML(f,v){
+ const val=esc(v.vals[f.key]);
+ if(f.type==='select')return `<select id="ed-${f.key}" data-ed="${f.key}">${f.opts.map(o=>`<option${o===v.vals[f.key]?' selected':''}>${o}</option>`).join('')}</select>`;
+ return `<input id="ed-${f.key}" data-ed="${f.key}" type="${f.type==='number'?'number':'text'}"${f.type==='number'?' min="0" max="100000" step="1" inputmode="numeric"':` maxlength="${f.max}"`} value="${val}" autocomplete="off">`+(f.hint?`<span class="lk">${esc(f.hint)}</span>`:'');
+}
 function openRow(opener,kind,id){
  const K=KIND[kind],r=K.list(S.d).find(x=>x.id===id);if(!r)return;
- const v={step:'detail',shown:false};
+ const v={step:'detail',shown:false,err:'',vals:{}};
+ const cur=()=>K.list(S.d).find(x=>x.id===id)||r;
+ const E=()=>{const row=cur();const e=K.edit?K.edit(row,S.d):{fields:[],locks:{}};return {fields:K.lock(row)?[]:e.fields,locks:e.locks}};
+ E().fields.forEach(f=>{v.vals[f.key]=f.get(r)});
  const view=()=>{
-  const row=K.list(S.d).find(x=>x.id===id)||r;
+  const row=cur();
   if(v.step==='confirm'){
    const fx=K.fx(S.d,row);
    return {title:`이 ${josa(WHAT[kind],'을','를')} 지울까요?`,
-    body:`<p><b>${K.top}</b></p>${fx.length?`<div class="box warn"><ul>${fx.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`:''}<p class="muted">지운 뒤 몇 초 동안은 되돌릴 수 있어요.</p>`,
+    body:`<p><b>${K.top}</b></p>${fx.length?`<div class="box warn"><ul>${fx.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`:''}<p class="muted">지운 뒤 “되돌리기” 버튼이 보이는 동안에는 되살릴 수 있어요. 다른 일을 하거나 버튼이 사라지면 되살릴 수 없어요.</p>`,
     actions:`<button class="btn" type="button" data-d="back">취소</button><button class="btn danger fill" type="button" data-d="del">지우기</button>`};
   }
-  const lock=K.lock(row);
+  const lock=K.lock(row),e=E(),fm=Object.fromEntries(e.fields.map(f=>[f.label,f]));
+  const used=new Set();
+  const det=K.detail(row);
+  const dl=det.map(([k,val,p])=>{const f=fm[k];used.add(k);
+   if(f)return `<dt><label for="ed-${f.key}">${k}</label></dt><dd class="ed">${fieldHTML(f,v)}</dd>`;
+   const why=e.locks[k];
+   return `<dt>${k}</dt><dd>${val==='PII'?piiHTML(p,v.shown):esc(val)}${why?`<br><span class="lk"><b>잠김</b> · ${esc(why)}</span>`:''}</dd>`}).join('');
+  const extra=e.fields.filter(f=>!used.has(f.label)).map(f=>`<dt><label for="ed-${f.key}">${f.label}</label></dt><dd class="ed">${fieldHTML(f,v)}</dd>`).join('');
+  const hasLocks=Object.keys(e.locks).some(k=>det.some(x=>x[0]===k));
+  const quick=(kind==='menu'&&!lock&&e.fields.some(f=>f.key==='sale'))?`<button class="btn" type="button" data-d="sold">${row.sale==='품절'?'다시 팔기':'품절로 바꾸기'}</button>`:'';
   return {title:esc(K.title(row)),
-   body:`<dl class="kv">${K.detail(row).map(([k,val,p])=>`<dt>${k}</dt><dd>${val==='PII'?piiHTML(p,v.shown):esc(val)}</dd>`).join('')}</dl>${lock?`<div class="box bad"><b>지울 수 없어요</b><br>${esc(lock)}</div><a class="btn" href="../design-board/index.html">설계서 보기</a>`:''}`,
-   actions:`${lock?'':'<button class="btn danger" type="button" data-d="ask">지우기</button>'}<button class="btn pri" type="button" data-d="close">닫기</button>`};
+   body:`<dl class="kv">${dl}${extra}</dl>${v.err?`<p class="err" role="alert">${esc(v.err)}</p>`:''}${lock?`<div class="box bad"><b>지울 수 없어요</b><br>${esc(lock)}</div><a class="btn" href="../design-board/index.html">설계서 보기</a>`:hasLocks?`<p class="lk">잠긴 항목은 설계서에 정한 규칙 때문이에요.</p><a class="btn quiet" href="../design-board/index.html">설계서에서 보기</a>`:''}`,
+   actions:`${lock?'':'<button class="btn danger" type="button" data-d="ask">지우기</button>'}${quick}${e.fields.length?'<button class="btn pri" type="button" data-d="save">저장</button>':''}<button class="btn${e.fields.length?'':' pri'}" type="button" data-d="close">닫기</button>`};
  };
  openDlg(opener,'#dataH',view);
+ const setv=e=>{const k=e.target.dataset&&e.target.dataset.ed;if(k)v.vals[k]=e.target.value};
+ dlg.onchange=setv;dlg.oninput=setv;
+ const applyChanges=fs=>{
+  const row=cur();const ch=fs.filter(f=>String(v.vals[f.key]).trim()!==f.get(row));
+  for(const f of ch){const nv=String(v.vals[f.key]).trim();
+   const m=f.check?f.check(nv):(f.type==='text'&&!nv&&f.key!=='desc'?`${f.label}을 적어 주세요.`:'');
+   if(m){v.err=m;paintDlg('#ed-'+f.key);return}}
+  if(!ch.length){closeDlg();toast('바뀐 곳이 없어요');return}
+  dismissUndo();
+  for(const f of ch){const o=f.get(row),nv=String(v.vals[f.key]).trim();const t=f.log(row,o,nv);f.set(row,nv);logAct('변경',`${A().owner}님이 ${t}`)}
+  closeDlg();renderAll();toast(`${ch.length}곳을 바꿨어요`);
+ };
  D.on=(a)=>{
   if(a==='close')closeDlg();
-  else if(a==='reveal'){v.shown=true;S.d.viewLog++;paintDlg('#pii');renderData_viewLog()}
+  else if(a==='reveal'){v.shown=true;logView(K.person(cur()));paintDlg('#pii');renderData_viewLog()}
   else if(a==='ask'){v.step='confirm';paintDlg('title')}
   else if(a==='back'){v.step='detail';paintDlg('title')}
+  else if(a==='save'){v.err='';applyChanges(E().fields)}
+  else if(a==='sold'){v.err='';v.vals.sale=cur().sale==='품절'?'판매 중':'품절';applyChanges(E().fields)}
   else if(a==='del'){
    const row=K.list(S.d).find(x=>x.id===id);if(!row)return;
    const snap={};DATA_KEYS.forEach(k=>{if(S.d[k])snap[k]=clone(S.d[k])});
-   K.del(S.d,row);const act=logAct(A().actKinds[0],`${A().owner}님이 ${josa(K.noun,'을','를')} 지웠어요`);
+   K.del(S.d,row);const act=logAct(K.cat,`${A().owner}님이 ${K.lg(row)} 지웠어요`);
    S.undo={snap,act:act.id,kind:S.kind,id:row.id};
    closeDlg();if(LAST){LAST.opener=null;LAST.fallback='#undoSlot [data-act=undo]'}
    renderAll();barShow(`${josa(K.noun,'을','를')} 지웠어요`,true);
@@ -654,7 +824,14 @@ function openRow(opener,kind,id){
   }
  };
 }
-function renderData_viewLog(){const n=$('#data .dnote');if(n)n.textContent=`개인정보를 본 기록 ${S.d.viewLog}건`}
+const dnoteHTML=()=>`개인정보를 본 기록 ${S.d.viewLog.length}건 <button class="btn quiet" type="button" data-act="viewlog" data-fk="viewlog">기록 열어 보기</button>`;
+function renderData_viewLog(){const n=$('#dnote');if(n)n.innerHTML=dnoteHTML()}
+function openViewLog(opener){
+ openDlg(opener,'#dataH',()=>{const L=[...S.d.viewLog].reverse();return {title:'개인정보를 본 기록',
+  body:L.length?`<table class="vl"><caption class="sr">연락처를 본 기록</caption><thead><tr><th scope="col">본 사람</th><th scope="col">누구의 연락처</th><th scope="col">언제</th></tr></thead><tbody>${L.map(x=>`<tr><td>${esc(x.who)}</td><td>${esc(x.whose.startsWith('나간')?x.whose:x.whose+' 님')}</td><td>${ago(x.min)}</td></tr>`).join('')}</tbody></table><p class="muted">연락처를 열어 볼 때마다 한 줄씩 남아요.</p>`:`<p>아직 본 기록이 없어요.</p><p class="muted">연락처를 열어 볼 때마다 한 줄씩 남아요.</p>`,
+  actions:`<button class="btn pri" type="button" data-d="close">닫기</button>`}});
+ D.on=a=>{if(a==='close')closeDlg()};
+}
 
 /* member dialog */
 function openMember(opener,id){
@@ -664,9 +841,9 @@ function openMember(opener,id){
  const view=()=>{
   const [a,b]=cnt();
   if(v.step==='remove'){
-   const gone='나간 '+A().guest;
-   const mine=S.app==='cafe'?`${m.name} 님이 남긴 주문 ${a}건과 도장 ${b}개는 “${gone}”${pp(gone)} 바뀌어 남아요. 합계는 그대로예요.`:`${m.name} 님이 쓴 글 ${a}개와 댓글 ${b}개는 “${gone}”${pp(gone)} 바뀌어 남아요.`;
-   return {title:`${esc(m.name)} 님을 앱에서 뺄까요?`,body:`<div class="box warn"><ul><li>${esc(m.name)} 님은 더 이상 앱에 들어올 수 없어요.</li><li>${esc(mine)}</li><li>연락처와 이름은 더 이상 볼 수 없어요. 소식에서도 이름이 사라져요.</li><li>다시 들어오려면 새로 초대해야 하고, 이전 기록은 이어지지 않아요.</li></ul></div>`,
+   const gone='나간 '+A().guest;const open=S.app==='cafe'?S.d.orders.filter(o=>o.cid===m.id&&o.state!=='픽업').length:0;
+   const mine=(a+b===0)?'남긴 기록은 없어요.':S.app==='cafe'?`${m.name} 님이 남긴 주문 ${a}건과 도장 ${b}개는 “${gone}”${pp(gone)} 바뀌어 남아요. 합계는 그대로예요.`:`${m.name} 님이 쓴 글 ${a}개와 댓글 ${b}개는 “${gone}”${pp(gone)} 바뀌어 남아요.`;
+   return {title:`${esc(m.name)} 님을 앱에서 뺄까요?`,body:`<div class="box warn"><ul><li>${esc(m.name)} 님은 사람 목록에서 빠져요.</li><li>${esc(mine)}</li><li>연락처는 지워지고 되돌릴 수 없어요. 이름도 소식과 신고, 연락처를 본 기록에서 “${esc(gone)}”${pp(gone)} 바뀌어요.</li>${open?`<li>진행 중인 주문 ${open}건은 일거리에 남아요. 앱에서 받았다고 누를 사람이 없는 주문은 여기서 끝낼 수 있어요.</li>`:''}<li>나중에 다시 가입해도 이전 기록은 이어지지 않아요.</li></ul></div>`,
     actions:`<button class="btn" type="button" data-d="back">취소</button><button class="btn danger fill" type="button" data-d="remove">앱에서 빼기</button>`};
   }
   return {title:esc(m.name),body:`<dl class="kv"><dt>가입</dt><dd>${m.days===0?'오늘':m.days+'일 전'}</dd><dt>활동</dt><dd>${S.app==='cafe'?`주문 ${a}건 · 도장 ${b}개`:`글 ${a}개 · 댓글 ${b}개`}</dd><dt>연락처</dt><dd>${piiHTML(m.phone,v.shown)}</dd></dl>
@@ -677,16 +854,16 @@ function openMember(opener,id){
  dlg.onchange=e=>{if(e.target.id==='roleSel')v.role=e.target.value};
  D.on=a=>{
   if(a==='close')closeDlg();
-  else if(a==='reveal'){v.shown=true;S.d.viewLog++;paintDlg('#pii');renderData_viewLog()}
+  else if(a==='reveal'){v.shown=true;logView(m.name);paintDlg('#pii');renderData_viewLog()}
   else if(a==='ask'){v.step='remove';paintDlg('title')}
   else if(a==='back'){v.step='main';paintDlg('title')}
-  else if(a==='save'){dismissUndo();const old=m.role;m.role=v.role;if(old!==v.role)logAct('사람',`${m.name} 님의 역할이 ${ro(v.role)} 바뀌었어요`);closeDlg();renderAll();toast(old===v.role?'역할은 그대로예요':`${m.name} 님을 ${ro(v.role)} 바꿨어요`)}
+  else if(a==='save'){dismissUndo();const old=m.role;m.role=v.role;if(old!==v.role)logAct('사람',`${A().owner}님이 ${m.name} 님의 역할을 ${ro(v.role)} 바꿨어요`);closeDlg();renderAll();toast(old===v.role?'역할은 그대로예요':`${m.name} 님을 ${ro(v.role)} 바꿨어요`)}
   else if(a==='remove'){
    S.d.members=S.d.members.filter(x=>x.id!==m.id);
    dismissUndo();const gone='나간 '+A().guest;
-   if(S.app==='cafe'){S.d.orders.forEach(o=>{if(o.cust===m.name)o.cust=gone});S.d.stamps.forEach(s=>{if(s.cust===m.name)s.cust=gone})}else{S.d.posts.forEach(o=>{if(o.author===m.name)o.author=gone});S.d.comments.forEach(o=>{if(o.author===m.name)o.author=gone})}
-   S.d.activity.forEach(x=>{x.text=x.text.split(m.name+' 님').join(gone)});
-   logAct('사람',`${A().guest} 1명을 앱에서 뺐어요`);closeDlg();renderAll();toast(`${m.name} 님을 앱에서 뺐어요`);const mh=$('#memH');if(mh)mh.focus();
+   if(S.app==='cafe'){S.d.orders.forEach(o=>{if(o.cid===m.id)o.cust=gone});S.d.stamps.forEach(s=>{if(s.cid===m.id)s.cust=gone})}else{S.d.posts.forEach(o=>{if(o.author===m.name)o.author=gone});S.d.comments.forEach(o=>{if(o.author===m.name)o.author=gone})}
+   S.d.activity.forEach(x=>{x.text=x.text.split(m.name+' 님').join(gone)});S.d.reports.forEach(x=>{x.text=x.text.split(m.name+' 님').join(gone)});S.d.viewLog.forEach(x=>{if(x.wid===m.id)x.whose=gone});
+   logAct('사람',`${A().owner}님이 ${m.role} 1명을 앱에서 뺐어요`);closeDlg();renderAll();toast(`${m.name} 님을 앱에서 뺐어요`);const mh=$('#memH');if(mh)mh.focus();
   }
  };
 }
@@ -694,29 +871,23 @@ function openMember(opener,id){
 /* platform to-dos */
 function openConnect(opener){
  openDlg(opener,'#todoH',()=>({title:'알림 보내기 켜기',body:`<p>${esc(A().guest)}에게 알림을 보내려면 한 번 연결해야 해요.</p><p class="muted">연결해도 요금은 바뀌지 않아요.</p>`,actions:`<button class="btn" type="button" data-d="close">나중에</button><button class="btn pri" type="button" data-d="go">연결하기</button>`}));
- D.on=a=>{if(a==='close')closeDlg();else if(a==='go'){dismissUndo();S.d.connected=true;closeDlg();renderAll();toast('연결했어요. 이제 알림이 가요')}};
+ D.on=a=>{if(a==='close')closeDlg();else if(a==='go'){dismissUndo();S.d.connected=true;logAct('변경',`${A().owner}님이 알림 보내기를 연결했어요`);closeDlg();renderAll();toast('연결했어요. 이제 알림이 가요')}};
 }
 function openPlan(opener){
- openDlg(opener,'#todoH',()=>({title:'요금제',body:`<p>지금 쓰는 양: 사용자 ${S.d.members.length}명 / ${A().users}명, 알림 ${alertsUsed()}건 / ${alertLimit()}건.</p><dl class="kv"><dt>무료 체험</dt><dd>알림 ${S.d.alertLimit}건 · 사용자 ${A().users}명까지</dd><dt>기본</dt><dd>알림 5,000건</dd></dl><div class="box"><b>기본으로 바꾸면</b><ul><li>달라지는 것: 알림 한도가 5,000건으로 늘어요.</li><li>그대로인 것: 사용자 수와 저장 공간 한도는 아직 정해지지 않아서 이 화면에서 늘릴 수 없어요.</li><li>가격은 정해지면 알려 드려요.</li></ul></div>`,
+ openDlg(opener,'#todoH',()=>({title:'요금제',body:`<p>지금 쓰는 양: 사용자 ${S.d.members.length}명 / ${A().users}명, 알림 ${num(alertsUsed())}건 / ${num(alertLimit())}건.</p><dl class="kv"><dt>무료 체험</dt><dd>알림 ${S.d.alertLimit}건 · 사용자 ${A().users}명까지</dd><dt>기본</dt><dd>알림 5,000건</dd></dl><div class="box"><b>기본으로 바꾸면</b><ul><li>달라지는 것: 알림 한도가 5,000건으로 늘어요.</li><li>그대로인 것: 사용자 수와 저장 공간 한도는 아직 정해지지 않아서 이 화면에서 늘릴 수 없어요.</li><li>가격은 정해지면 알려 드려요.</li></ul></div>`,
   actions:`<button class="btn" type="button" data-d="close">닫기</button>${S.d.planBasic?'':'<button class="btn pri" type="button" data-d="go">기본으로 바꾸기</button>'}`}));
- D.on=a=>{if(a==='close')closeDlg();else if(a==='go'){dismissUndo();S.d.planBasic=true;closeDlg();renderAll();toast('기본 요금제로 바꿨어요')}};
+ D.on=a=>{if(a==='close')closeDlg();else if(a==='go'){dismissUndo();S.d.planBasic=true;logAct('변경',`${A().owner}님이 요금제를 기본으로 바꿨어요`);closeDlg();renderAll();toast('기본 요금제로 바꿨어요')}};
 }
-function openReport(opener){
- const r=S.d.reports[0];if(!r)return;
- openDlg(opener,'#todoH',()=>({title:'신고',body:`<p>${esc(r.text)}</p><p class="muted">내용을 보고 직접 정해 주세요. 앱 안의 일은 만든 분이 정해요.</p>`,actions:`<button class="btn" type="button" data-d="close">닫기</button><button class="btn pri" type="button" data-d="go">확인했어요</button>`}));
- D.on=a=>{if(a==='close')closeDlg();else if(a==='go'){dismissUndo();S.d.reports.shift();closeDlg();renderAll();toast('신고를 확인한 것으로 표시했어요')}};
-}
-
 /* danger zone */
 function openPause(opener){
  openDlg(opener,'#zone summary',()=>({title:'앱을 잠시 멈출까요?',body:`<div class="box warn"><ul><li>${esc(A().guest)}이 앱을 열 수 없어요. 주소로 들어와도 열리지 않아요.</li><li>${esc(A().dataWords)} 같은 데이터는 그대로 있어요.</li><li>언제든 “다시 시작하기”로 바로 열 수 있어요.</li></ul></div>`,actions:`<button class="btn" type="button" data-d="close">취소</button><button class="btn pri" type="button" data-d="go">멈추기</button>`}));
- D.on=a=>{if(a==='close')closeDlg();else if(a==='go'){dismissUndo();S.status='off';closeDlg();renderAll();toast('앱을 멈췄어요')}};
+ D.on=a=>{if(a==='close')closeDlg();else if(a==='go'){dismissUndo();S.status='off';S.nowOff=true;logAct('변경',`${A().owner}님이 앱을 멈췄어요`);closeDlg();renderAll();toast('앱을 멈췄어요')}};
 }
 function openHandover(opener){
  const v={err:'',mail:''};
  openDlg(opener,'#zone summary',()=>({title:'앱을 다른 사람에게 넘길까요?',body:`<div class="box warn"><ul><li>받은 분이 새 주인이 되고, 넘기면 이 앱을 관리할 수 없어요.</li><li>앱은 멈추지 않고 ${esc(A().guest)}은 그대로 써요. 데이터도 그대로 넘어가요.</li><li>상대가 받기 전에는 계속 내가 주인이에요.</li></ul></div><div><label for="hoMail">받을 분의 이메일</label><input id="hoMail" type="email" autocomplete="off" placeholder="name@example.com" value="${esc(v.mail)}">${v.err?`<p class="err" role="alert">${v.err}</p>`:''}</div>`,
   actions:`<button class="btn" type="button" data-d="close">취소</button><button class="btn pri" type="button" data-d="go">초대 보내기</button>`}));
- D.on=a=>{if(a==='close')closeDlg();else if(a==='go'){const m=$('#hoMail').value.trim();v.mail=m;if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m)){v.err='이메일 주소를 확인해 주세요.';paintDlg('#hoMail');return}closeDlg();toast(`${m}으로 초대를 보냈어요. 받으면 주인이 바뀌어요`)}};
+ D.on=a=>{if(a==='close')closeDlg();else if(a==='go'){const m=$('#hoMail').value.trim();v.mail=m;if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m)){v.err='이메일 주소를 확인해 주세요.';paintDlg('#hoMail');return}dismissUndo();logAct('변경',`${A().owner}님이 앱을 넘기는 초대를 ${ro(m)} 보냈어요`);closeDlg();renderAll();toast(`${ro(m)} 초대를 보냈어요. 받으면 주인이 바뀌어요`)}};
 }
 function openWipe(opener){
  const v={err:'',txt:''};
@@ -739,7 +910,8 @@ document.addEventListener('click',e=>{
  if(m){
   const k=m.dataset.mock;
   if(k==='app'){dismissUndo();resetApp(m.dataset.v);renderAll()}
-  else if(k==='status'){dismissUndo();S.status=m.dataset.v;S.checked=0;renderAll()}
+  else if(k==='status'){dismissUndo();S.status=m.dataset.v;S.checked=0;S.nowOff=false;renderAll()}
+  else if(k==='work'){S.d.wm[m.dataset.w]=m.dataset.v;renderAll();const f=document.querySelector(`[data-mock=work][data-w="${m.dataset.w}"][data-v="${m.dataset.v}"]`);if(f)f.focus()}
   else if(k==='loading'){S.loading=true;renderList();setTimeout(()=>{S.loading=false;renderList()},1400)}
   return;
  }
@@ -750,10 +922,10 @@ document.addEventListener('click',e=>{
  switch(act){
   case'copy':copyLink();break;
   case'recheck':S.checked=1;renderHero();$('[data-act=recheck]').focus();break;
-  case'resume':dismissUndo();S.status='ok';renderAll();toast('다시 시작했어요. 손님이 앱을 열 수 있어요');break;
+  case'resume':dismissUndo();S.status='ok';S.nowOff=false;logAct('변경',`${A().owner}님이 앱을 다시 시작했어요`);renderAll();toast(`다시 시작했어요. ${josa(A().guest,'이','가')} 앱을 열 수 있어요`);break;
   case'todo':{const k=b.dataset.k;
-    if(k==='pend'){S.kind='orders';S.st='접수';S.q='';S.page=0;renderData();jump('dataH')}
-    else if(k==='connect')openConnect(b);else if(k==='plan')openPlan(b);else if(k==='report')openReport(b);else if(k==='share')copyLink();break}
+    if(k==='pend'||k==='report'||k==='join')jump('workH');
+    else if(k==='connect')openConnect(b);else if(k==='plan')openPlan(b);else if(k==='share')copyLink();break}
   case'member':openMember(b,b.dataset.id);break;
   case'memall':S.memAll=!S.memAll;renderMembers();document.querySelector('[data-fk=memall]').focus();break;
   case'actf':S.actF=b.dataset.v;S.actAll=false;renderActivity();document.querySelector(`[data-act=actf][data-v="${b.dataset.v}"]`).focus();break;
@@ -766,6 +938,8 @@ document.addEventListener('click',e=>{
   case'undo':if(S.undo){const u=S.undo;DATA_KEYS.forEach(k=>{if(u.snap[k])S.d[k]=u.snap[k]});S.d.activity=S.d.activity.filter(a=>a.id!==u.act);S.kind=u.kind;S.q='';S.st='';const i=listFor(S.kind).findIndex(r=>r.id===u.id);S.page=i<0?0:Math.floor(i/PAGE);S.undo=null;renderAll();barShow('되돌렸어요',false);const r=document.querySelector(`[data-fk=row-${u.id}]`);if(r)r.focus()}break;
   case'toastx':clearToast();break;
   case'barx':S.undo=null;barClear();break;
+  case'wk':workAct(b);break;
+  case'viewlog':openViewLog(b);break;
   case'pause':openPause(b);break;
   case'handover':openHandover(b);break;
   case'wipe':openWipe(b);break;

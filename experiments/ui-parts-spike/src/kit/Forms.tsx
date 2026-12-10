@@ -5,6 +5,7 @@ import { useTokens } from './TokenProvider';
 import { useInteract } from './base';
 import { Text } from './Text';
 import { IconButton } from './Buttons';
+import type { LucideIcon } from 'lucide-react-native';
 
 export type TextFieldProps = {
   /** Always visible above the field. A placeholder is not a label. */
@@ -126,12 +127,30 @@ export type StepperProps = {
   max?: number;
   /** @default 1 */
   step?: number;
+  /** At the minimum, show only a round "+" (add to cart) instead of "− 0 +". @default false */
+  collapseAtMin?: boolean;
 };
 
-export function Stepper({ value, onChange, label, min = 0, max = 99, step = 1 }: StepperProps) {
+function Round({ icon: Icon, label, onPress, disabled, filled }: { icon: LucideIcon; label: string; onPress: () => void; disabled?: boolean; filled?: boolean }) {
+  const t = useTokens();
+  const x = useInteract();
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress} {...x.bind} style={{ width: t.minTouch, height: t.minTouch, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.4 : 1 }}>
+      {({ pressed }) => (
+        <View style={[{ width: 32, height: 32, borderRadius: t.r.pill ? 16 : 0, alignItems: 'center', justifyContent: 'center', backgroundColor: filled ? t.c.primary : x.pressed(pressed) ? t.c.surfaceAlt : t.c.surface, borderWidth: filled ? 0 : t.cardElev === 0 ? t.bw : 1, borderColor: t.cardElev === 0 ? t.c.border : t.c.border }, x.ring]}>
+          <Icon size={18} color={filled ? t.c.onPrimary : t.c.text} strokeWidth={2.25} />
+        </View>
+      )}
+    </Pressable>
+  );
+}
+
+/** Quantity control. Round 32 pt buttons inside 44 pt tap areas. */
+export function Stepper({ value, onChange, label, min = 0, max = 99, step = 1, collapseAtMin }: StepperProps) {
   const t = useTokens();
   const dec = () => onChange(Math.max(min, value - step));
   const inc = () => onChange(Math.min(max, value + step));
+  const collapsed = collapseAtMin && value <= min;
   return (
     <View
       accessibilityRole="adjustable"
@@ -139,11 +158,11 @@ export function Stepper({ value, onChange, label, min = 0, max = 99, step = 1 }:
       accessibilityValue={{ min, max, now: value, text: `${value}개` }}
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
       onAccessibilityAction={(e) => (e.nativeEvent.actionName === 'increment' ? inc() : dec())}
-      style={{ flexDirection: 'row', alignItems: 'center', borderWidth: t.bw, borderColor: t.c.border, borderRadius: t.r.md, backgroundColor: t.c.surface, flexShrink: 0 }}
+      style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 0, marginRight: -6 }}
     >
-      <IconButton icon={Minus} accessibilityLabel={`${label} 줄이기`} onPress={dec} disabled={value <= min} />
-      <View style={{ minWidth: 36, alignItems: 'center' }}><Text variant="body" weight="bold" align="center">{value}</Text></View>
-      <IconButton icon={Plus} accessibilityLabel={`${label} 늘리기`} onPress={inc} disabled={value >= max} />
+      {collapsed ? null : <Round icon={Minus} label={`${label} 줄이기`} onPress={dec} disabled={value <= min} />}
+      {collapsed ? null : <View style={{ minWidth: 24, alignItems: 'center' }}><Text variant="headline" weight="bold" align="center" numeric>{value}</Text></View>}
+      <Round icon={Plus} label={`${label} 늘리기`} onPress={inc} disabled={value >= max} filled={!!collapsed} />
     </View>
   );
 }
@@ -154,22 +173,44 @@ export type SegmentedTabsProps = {
   onChange: (v: string) => void;
   /** Few options share the width; many options scroll sideways. @default false */
   scrollable?: boolean;
+  /** segmented = a grey track with a white raised piece (switch a view); underline = text tabs with an accent line (categories of content). @default "segmented" */
+  variant?: 'segmented' | 'underline';
 };
 
-export function SegmentedTabs({ options, value, onChange, scrollable }: SegmentedTabsProps) {
+export function SegmentedTabs({ options, value, onChange, scrollable, variant = 'segmented' }: SegmentedTabsProps) {
   const t = useTokens();
+  if (variant === 'underline') {
+    const tabs = options.map((o) => <UnderlineTab key={o.value} label={o.label} selected={o.value === value} onPress={() => onChange(o.value)} />);
+    return (
+      <View style={{ borderBottomWidth: 1, borderBottomColor: t.cardElev === 0 ? t.c.border : t.c.hairline }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" style={{ flexGrow: 0 }} contentContainerStyle={{ flexDirection: 'row', gap: t.s.xl }}>{tabs}</ScrollView>
+      </View>
+    );
+  }
   const items = options.map((o) => <Segment key={o.value} label={o.label} selected={o.value === value} onPress={() => onChange(o.value)} grow={!scrollable} />);
-  const box = { backgroundColor: t.c.surfaceAlt, borderRadius: t.r.md, padding: t.s.xs } as const;
+  const box = { backgroundColor: t.c.surfaceAlt, borderRadius: t.r.md, padding: 3, borderWidth: t.cardElev === 0 ? t.bw : 0, borderColor: t.c.border } as const;
   return scrollable ? (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" style={{ flexGrow: 0 }} contentContainerStyle={[box, { flexDirection: 'row', gap: t.s.xs }]}>{items}</ScrollView>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" style={{ flexGrow: 0 }} contentContainerStyle={[box, { flexDirection: 'row', gap: 2 }]}>{items}</ScrollView>
   ) : (
-    <View accessibilityRole="tablist" style={[box, { flexDirection: 'row', gap: t.s.xs }]}>{items}</View>
+    <View accessibilityRole="tablist" style={[box, { flexDirection: 'row', gap: 2 }]}>{items}</View>
+  );
+}
+
+function UnderlineTab({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
+  const t = useTokens();
+  const x = useInteract();
+  return (
+    <Pressable accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected }} onPress={onPress} {...x.bind} style={[{ minHeight: t.minTouch, minWidth: t.minTouch, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 2 }, x.ring]}>
+      <Text variant="label" weight={selected ? 'bold' : 'semibold'} color={selected ? 'text' : 'textMuted'}>{label}</Text>
+      <View style={{ position: 'absolute', left: 0, right: 0, bottom: -1, height: 3, borderRadius: 2, backgroundColor: selected ? t.c.primary : 'transparent' }} />
+    </Pressable>
   );
 }
 
 function Segment({ label, selected, onPress, grow }: { label: string; selected: boolean; onPress: () => void; grow: boolean }) {
   const t = useTokens();
   const x = useInteract();
+  const flat = t.cardElev === 0;
   return (
     <Pressable
       accessibilityRole="tab"
@@ -177,9 +218,13 @@ function Segment({ label, selected, onPress, grow }: { label: string; selected: 
       accessibilityState={{ selected }}
       onPress={onPress}
       {...x.bind}
-      style={({ pressed }) => [{ flex: grow ? 1 : undefined, flexShrink: grow ? 1 : 0, minHeight: t.minTouch, minWidth: t.minTouch, paddingHorizontal: t.s.md, borderRadius: Math.max(t.r.md - 2, 0), alignItems: 'center', justifyContent: 'center', backgroundColor: selected ? t.c.primary : x.pressed(pressed) ? t.c.surface : 'transparent' }, x.ring]}
+      style={({ pressed }) => [
+        { flex: grow ? 1 : undefined, flexShrink: grow ? 1 : 0, minHeight: t.minTouch, minWidth: t.minTouch, paddingHorizontal: t.s.md, borderRadius: Math.max(t.r.md - 3, 0), alignItems: 'center', justifyContent: 'center',
+          backgroundColor: selected ? t.c.surface : 'transparent', borderWidth: flat && selected ? t.bw : 0, borderColor: t.c.border, opacity: !selected && x.pressed(pressed) ? 0.6 : 1 },
+        selected ? t.elev[1] : null, x.ring,
+      ]}
     >
-      <Text variant="label" color={selected ? 'onPrimary' : 'text'} align="center">{label}</Text>
+      <Text variant="label" weight={selected ? 'bold' : 'semibold'} color={selected ? 'text' : 'textMuted'} align="center">{label}</Text>
     </Pressable>
   );
 }

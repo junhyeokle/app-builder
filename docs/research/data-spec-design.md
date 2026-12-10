@@ -2,6 +2,8 @@
 
 상태: 구현용 설계다. 코드와 DB에는 아무것도 적용하지 않았다.
 
+**2026-12-07 갱신:** 그날 정한 소유자 결정은 `owner-decisions-2026-12-07.md`에 있고, 이 문서와 다르면 그쪽이 우선한다.
+
 **전제(소유자 결정, 2026-12-06, 다시 열지 않음)**
 - 만들기·시험 중인 앱은 공유 DB에 산다. 모델은 SQL을 쓰지 않는다. 모델은 타입이 정해진 설계서를 채우고, 플랫폼 코드가 그것을 컴파일한다.
 - 공개하는 앱은 자기 Supabase 프로젝트로 간다(B).
@@ -262,7 +264,14 @@ revoke all on public.app_builder_apps, public.app_builder_app_users, public.app_
 | 벽 | 제한 정책 `app_builder_wall` + `app_builder_open`(닫힌 앱) + 쓰기 동결 |
 | `fields` | `BEFORE UPDATE` 플랫폼 트리거가 역할별 바꿀 수 있는 칸 밖의 변경을 거절 |
 | `transitions` | 같은 `BEFORE UPDATE` 트리거가 (old, new, 역할) 조합을 검사 |
-| `limits` | `BEFORE INSERT` 트리거. `max = 1`이면 부분 고유 인덱스, 아니면 `pg_advisory_xact_lock(앱·표·사용자 해시)` 뒤 기간 안 개수 확인 |
+| `limits` | `BEFORE INSERT` 트리거가 기간 안 개수를 확인한다. 잠금은 쓰지 않는다. 동시에 들어온 요청은 데이터베이스(SERIALIZABLE)가 충돌로 잡고 PostgREST가 다시 실행한다 (R5) |
+| `invariants` (R5) | 항상 참이어야 하는 조건 하나당 확인 함수 하나와, 두 표에 거는 `deferrable initially deferred` 제약 트리거(커밋 때 확인). 한 부모 표, 한 자식 표(ref 칸으로 연결), 개수 또는 한두 칸 곱의 합, 필드=값 거르기 하나. `합 = 합계 칸`, `개수 <= 정원 칸`, `합 >= 0` 꼴만 된다 |
+| 동시성 (R5) | 마이그레이션이 `alter role anon, authenticated set default_transaction_isolation = 'serializable'`을 걸고 `notify pgrst, 'reload config'`를 보낸다. 액션의 `lock_actor`와 `serialize` 키는 없어졌다. `verify_app` / `verify_dedicated`가 이 설정이 빠진 것을 알린다 |
+| 동시성 실패 시 닫힘 (R6) | 액션 가드, 한도 트리거, 불변식 트리거는 먼저 `app_builder.is_serializable()`을 확인하고 아니면 `not_serializable`로 거절한다(40001이 아니라서 PostgREST가 다시 시도하지 않는다). 플랫폼 관리 연결은 SERIALIZABLE로 연다 |
+| 저장 값 (R6) | 액션이 저장하는 모든 값은 "단순"(인자, 리터럴, 호출자, now(), 그 행 자신의 칸, 한 행의 칸을 그대로 복사)이어야 한다. 그 밖은 계산된 값이라 `합 = 칸` 불변식이 그 칸에 있어야 하고, 불변식이 설명할 수 없으면 명세를 거절한다 |
+| 저장 값, 열 단위 추적 (R7) | 다른 표의 칸에서 채워지는 칸(복사 포함)을 모든 액션에 걸쳐 끝까지 따라간다. 그런 칸에 산술, CASE, COALESCE, 함수를 쓰면(자기 행 칸이어도) 계산된 값이라 `합 = 칸` 불변식이 필요하다. 인자와 리터럴만으로 늘고 주는 카운터는 그대로 허용 |
+| 서버 전용 칸의 출처 (R7) | action_only, copy, 상한 불변식 칸은 멤버가 직접 쓸 수 있는 칸에서(다른 칸을 거쳐도) 채울 수 없다. 거절 메시지가 출처 칸을 알려 준다. `= 합` 불변식이 걸린 칸은 DB가 커밋 때 검사하므로 예외 |
+| 모든 표의 닫힘 (R7) | 모든 앱 표에 `app_builder_serial_i/_u/_d`(restrictive)가 있어 SERIALIZABLE이 아닌 쓰기는 한도·불변식이 없는 표에서도 거절된다 |
 | 그룹 `member` | 컴파일러가 `P.is_member_<group>(id)`(SQL 표준, `security definer`, `app_P_owner` 소유)를 만든다. 정책이 그룹 구성원 표를 직접 읽지 않으므로 정책 순환(ISS-0018)이 생기지 않는다 |
 | 권한 | `grant select, insert, update, delete on … to authenticated`. `truncate`, `references`, `trigger`는 주지 않음. 공개 읽기면 `grant select … to anon` |
 
